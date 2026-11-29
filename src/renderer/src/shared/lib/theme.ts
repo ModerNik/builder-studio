@@ -1,12 +1,6 @@
-// The light/dark class on <html>, and token colours for code that needs a JS colour (three.js, canvas).
-// Main sets nativeTheme.themeSource from Settings → Appearance, so prefers-color-scheme is the user's choice;
-// public/theme.js applies it before first paint, this keeps it in step afterwards.
+// The theme on screen is the dark class on <html> (the app sets it from public/theme.js), and token colours
+// for code that needs a JS colour (three.js, canvas). Nothing touches the DOM at import, so it renders on a server.
 import { useSyncExternalStore } from 'react'
-
-const media = matchMedia('(prefers-color-scheme: dark)')
-media.addEventListener('change', (e) =>
-  document.documentElement.classList.toggle('dark', e.matches)
-)
 
 const subscribe = (onChange: () => void): (() => void) => {
   const watch = new MutationObserver(onChange)
@@ -16,8 +10,9 @@ const subscribe = (onChange: () => void): (() => void) => {
 const current = (): 'dark' | 'light' =>
   document.documentElement.classList.contains('dark') ? 'dark' : 'light'
 
-/** The theme on screen; re-renders when it changes. */
-export const useResolvedTheme = (): 'dark' | 'light' => useSyncExternalStore(subscribe, current)
+/** The theme on screen; re-renders when it changes. Server renders assume dark, the default theme. */
+export const useResolvedTheme = (): 'dark' | 'light' =>
+  useSyncExternalStore(subscribe, current, () => 'dark')
 
 let pixel: CanvasRenderingContext2D | null = null
 /** A token's current value as `rgb(r,g,b)` (three.js cannot parse oklch); call again after a theme change. */

@@ -1,12 +1,6 @@
 import type { ReactElement } from 'react'
-import {
-  BlockChip,
-  CoordinateReadout,
-  FileRef,
-  KeyValueList,
-  Stat,
-  Swatch
-} from '@/shared/ui/data/values'
+import { BlockChip } from '@/shared/ui/data/BlockChip'
+import { CoordinateReadout, FileRef, KeyValueList, Stat, Swatch } from '@/shared/ui/data/values'
 import { Cell, Grid, Narrow, Sub } from '../composites-demo'
 
 export const meta = { group: 'Data display', title: 'Values and read-outs' }

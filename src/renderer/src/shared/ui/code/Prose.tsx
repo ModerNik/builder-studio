@@ -3,7 +3,6 @@ import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { cn } from '@/shared/lib/utils'
 import { Link } from '@/shared/ui/primitives/link'
-import '@/shared/ui/common/composites.css'
 
 const GFM = [remarkGfm]
 const VARIANT = { docs: 'prose-docs', chat: 'prose-chat', log: 'prose-log' } as const

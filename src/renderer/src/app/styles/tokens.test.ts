@@ -1,9 +1,9 @@
-// WCAG 2.2 contrast of the colour tokens in main.css, both themes: text 4.5:1, UI parts and focus 3:1.
+// WCAG 2.2 contrast of the colour tokens in tokens.css, both themes: text 4.5:1, UI parts and focus 3:1.
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 
-const css = readFileSync(join(__dirname, 'main.css'), 'utf8').replace(/\r\n/g, '\n')
+const css = readFileSync(join(__dirname, 'tokens.css'), 'utf8').replace(/\r\n/g, '\n')
 
 /** Custom properties of the top-level `selector {` blocks (not the ones inside @media). */
 function props(selector: string): Record<string, string> {
