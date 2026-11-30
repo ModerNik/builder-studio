@@ -5,7 +5,6 @@ import { cn } from '@/shared/lib/utils'
 import { formatElapsed } from '@/shared/ui/common/time'
 import type { JobState } from './state'
 import { StatusDot } from './StatusDot'
-import '@/shared/ui/common/composites.css'
 import { stageProgress, type SegmentState, type Stage } from './stages'
 
 const SEGMENT: Record<SegmentState, string> = {

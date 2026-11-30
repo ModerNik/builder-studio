@@ -1,10 +1,9 @@
-// Small read-outs of exact things: key/value lists, stats, block chips and swatches, coordinates, file paths.
+// Small read-outs of exact things: key/value lists, stats, colour swatches, coordinates, file paths.
 import type { ReactElement, ReactNode } from 'react'
 import { FolderOpen } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { CopyButton } from '@/shared/ui/common/CopyButton'
 import { IconAction } from '@/shared/ui/common/Tip'
-import { splitState } from './blocks'
 
 export type KeyValue = { label: string; value: ReactNode; mono?: boolean; copy?: string }
 
@@ -76,7 +75,7 @@ export function Stat({
   )
 }
 
-/** A block's colour; `color` comes from the measured block colours, missing means unknown (dashed outline). */
+/** A colour as a small square; missing `color` means unknown (dashed outline). */
 export function Swatch({
   color,
   size = 'sm',
@@ -95,46 +94,9 @@ export function Swatch({
         !color && 'border-dashed border-fg-muted',
         className
       )}
-      // block colours are data, not chrome, so they come in as values
+      // the colour is data, not chrome, so it comes in as a value
       style={{ background: color ?? 'transparent' }}
     />
-  )
-}
-
-/** A block: swatch, short id in mono, optionally its properties and a count. The full state is the tooltip. */
-export function BlockChip({
-  state,
-  color,
-  count,
-  showProps = false,
-  className
-}: {
-  state: string
-  color?: string | null
-  count?: number
-  showProps?: boolean
-  className?: string
-}): ReactElement {
-  const { id, props } = splitState(state)
-  return (
-    <span
-      className={cn(
-        'inline-flex max-w-full min-w-0 items-center gap-1.5 font-mono text-sm',
-        className
-      )}
-      title={state}
-    >
-      <Swatch color={color} />
-      <span className="truncate">
-        {id}
-        {showProps && props && <span className="text-fg-muted">[{props}]</span>}
-      </span>
-      {count !== undefined && (
-        <span className="ml-auto shrink-0 pl-2 text-fg-secondary tabular-nums">
-          {count.toLocaleString('en-US')}
-        </span>
-      )}
-    </span>
   )
 }
 
