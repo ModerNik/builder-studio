@@ -59,7 +59,7 @@ function SelectTrigger({
       data-variant={variant}
       className={cn(
         TRIGGER_VARIANTS[variant],
-        "focus-ring flex w-full min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-md px-2.5 text-start text-(length:--density-text) whitespace-nowrap text-fg transition-[border-color,background-color,color] duration-fast ease-standard aria-invalid:border-danger-solid aria-invalid:focus-visible:outline-danger-solid disabled:cursor-not-allowed disabled:opacity-50 data-placeholder:text-fg-muted data-[size=default]:h-(--density-control) data-[size=sm]:h-(--density-control-sm) data-[size=sm]:px-2 *:data-[slot=select-value]:flex *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 *:data-[slot=select-value]:truncate [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&[data-state=open]_[data-slot=select-chevron]]:rotate-180",
+        "focus-ring flex w-full min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-md px-2.5 text-start text-(length:--density-text) whitespace-nowrap text-fg transition-[border-color,background-color,color] duration-fast ease-standard aria-invalid:border-danger-solid aria-invalid:focus-visible:outline-danger-solid disabled:cursor-not-allowed disabled:opacity-50 data-placeholder:text-fg-muted data-[size=default]:h-(--density-control) data-[size=sm]:h-(--density-control-sm) data-[size=sm]:px-2 **:data-[slot=select-value]:block **:data-[slot=select-value]:min-w-0 **:data-[slot=select-value]:truncate [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&[data-state=open]_[data-slot=select-chevron]]:rotate-180",
         className
       )}
       {...props}
@@ -102,7 +102,8 @@ function SelectContent({
         {...props}
       >
         <SelectScrollUpButton />
-        <SelectPrimitive.Viewport className="flex flex-col gap-0.5 p-1.5">
+        {/* shrink-0: rows only have a min-height, so they would shrink and overlap in a scrolling list */}
+        <SelectPrimitive.Viewport className="flex flex-col gap-0.5 p-1.5 *:shrink-0">
           {children}
         </SelectPrimitive.Viewport>
         <SelectScrollDownButton />
@@ -139,11 +140,11 @@ function SelectItem({
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
-      className={cn(menuTrailingChoiceItem, description && 'items-start py-1.5', className)}
+      className={cn(menuTrailingChoiceItem, description && 'items-start py-0.5', className)}
       {...props}
     >
-      {icon && <span className={cn('shrink-0', description && 'mt-0.5')}>{icon}</span>}
-      <span className="flex min-w-0 flex-1 flex-col">
+      {icon && <span className={cn('shrink-0', description && 'mt-1.5')}>{icon}</span>}
+      <span className="flex min-w-0 flex-1 flex-col py-1 wrap-anywhere">
         <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
         {description && (
           <span className="text-xs font-normal text-fg-secondary">{description}</span>

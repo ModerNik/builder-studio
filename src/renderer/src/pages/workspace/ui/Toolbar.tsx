@@ -32,7 +32,6 @@ import {
   DropdownMenuTrigger
 } from '@/shared/ui/primitives/dropdown-menu'
 import { versionName, type BuildVersion } from '@/entities/build/model/workspace'
-import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 import { useProjection } from '@/entities/viewer/model/projection'
 import type { ComparisonMode } from '@/widgets/version-compare/ui/Compare'
 
@@ -97,12 +96,7 @@ function VersionSelect({
       </SelectTrigger>
       <SelectContent>
         {versions.map((v) => (
-          <SelectItem
-            key={v.path}
-            value={v.path}
-            className="font-mono"
-            description={`Minecraft Java ${v.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION}`}
-          >
+          <SelectItem key={v.path} value={v.path} className="font-mono">
             {versionName(v.path)}
           </SelectItem>
         ))}
