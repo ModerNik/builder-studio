@@ -66,7 +66,7 @@ export default function DataTableSection(): ReactElement {
       </Specimens>
       <Guidance>
         Click a sortable header to sort ascending, again for descending, a third time to clear; the header
-        carries aria-sort. Selected rows get the patina tint and aria-selected. Numbers line up with
+        carries aria-sort. Selected rows get the primary-subtle tint and aria-selected. Numbers line up with
         tabular figures.
       </Guidance>
     </div>

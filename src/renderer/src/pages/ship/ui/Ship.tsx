@@ -117,7 +117,7 @@ function FormatSelector({
             className={cn(
               'focus-ring flex min-w-36 flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors duration-fast ease-standard disabled:cursor-not-allowed disabled:opacity-50',
               selected
-                ? 'border-accent-solid bg-accent-subtle text-fg'
+                ? 'border-primary-solid bg-primary-subtle text-fg'
                 : 'border-border-default bg-surface-sunken text-fg-secondary can-hover:border-border-strong can-hover:text-fg'
             )}
           >
@@ -213,7 +213,7 @@ function Export({ name }: { name: string }): ReactElement {
           <Link
             to="/settings"
             search={{ section: 'linter' }}
-            className="text-accent-text underline-offset-4 can-hover:hover:underline"
+            className="text-primary-text underline-offset-4 can-hover:hover:underline"
           >
             Open Settings › Linter
           </Link>
@@ -318,7 +318,7 @@ function Export({ name }: { name: string }): ReactElement {
                 <Link
                   to="/build/$name/log"
                   params={{ name }}
-                  className="text-accent-text underline-offset-4 can-hover:hover:underline"
+                  className="text-primary-text underline-offset-4 can-hover:hover:underline"
                 >
                   Open Design log
                 </Link>
@@ -401,7 +401,7 @@ function Export({ name }: { name: string }): ReactElement {
                 <Link
                   to="/settings"
                   search={{ section: 'minecraft' }}
-                  className="text-accent-text underline-offset-4 can-hover:hover:underline"
+                  className="text-primary-text underline-offset-4 can-hover:hover:underline"
                 >
                   Settings › Minecraft
                 </Link>
