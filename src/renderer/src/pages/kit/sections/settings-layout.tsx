@@ -67,7 +67,7 @@ function Demo({ p }: { p: string }): ReactElement {
             type="checkbox"
             checked={dry}
             onChange={(e) => setDry(e.target.checked)}
-            className="size-4 accent-(--accent-solid)"
+            className="size-4 accent-(--primary-solid)"
           />
         </SettingsRow>
         <SettingsRow

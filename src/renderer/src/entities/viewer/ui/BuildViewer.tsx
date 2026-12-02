@@ -60,9 +60,9 @@ export interface EditBox {
 }
 const BOX_TONES = {
   hover: '--fg',
-  place: '--accent-solid',
+  place: '--primary-solid',
   erase: '--danger-solid',
-  select: '--accent-solid'
+  select: '--primary-solid'
 } as const
 /** A drag that draws (DESIGN › Drawing on the view): it starts on the build, moves, then ends or is cancelled. */
 export type StrokePhase = 'start' | 'move' | 'end' | 'cancel'
@@ -905,7 +905,7 @@ export function BuildViewer({
     }
     const planes =
       clipY !== null ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), clipY + 0.501)] : []
-    renderer.setSelection(selected, cssColor('--accent-solid'), planes)
+    renderer.setSelection(selected, cssColor('--primary-solid'), planes)
     const obj = main()
     if (obj) obj.visible = !overlayLatest.current.hideBuild
     renderer.invalidate()
@@ -1230,7 +1230,7 @@ export function BuildViewer({
       depthWrite: false
     })
     const mesh = new THREE.InstancedMesh(geo, mat, ghost.length)
-    const [accent, danger] = [cssColor('--accent-solid'), cssColor('--danger-solid')]
+    const [accent, danger] = [cssColor('--primary-solid'), cssColor('--danger-solid')]
     const m = new THREE.Matrix4()
     const c = new THREE.Color()
     ghost.forEach((g, i) => {

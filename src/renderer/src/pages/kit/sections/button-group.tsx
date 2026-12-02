@@ -28,7 +28,7 @@ export default function ButtonGroupSection(): ReactElement {
           <Button>Export</Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton label="More export options" variant="default" className="border-s border-s-accent-on-solid/25">
+              <IconButton label="More export options" variant="default" className="border-s border-s-primary-on-solid/25">
                 <ChevronDownIcon />
               </IconButton>
             </DropdownMenuTrigger>
