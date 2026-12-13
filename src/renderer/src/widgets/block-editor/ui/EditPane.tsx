@@ -61,11 +61,14 @@ export function EditPane({
         <BlockPicker
           blocks={e.blocks}
           recent={e.recent}
+          starred={e.favorites}
           value={e.place?.info.id ?? null}
           onChange={(info) => {
             e.setPlace({ info, props: {} })
             if (!tool.block) e.setTool('place')
           }}
+          onForget={e.forget}
+          onClearRecent={e.clearRecent}
           icon={e.icon}
           color={e.color}
           className="w-full"

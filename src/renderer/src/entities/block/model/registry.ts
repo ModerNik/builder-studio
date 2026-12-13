@@ -4,14 +4,18 @@ import type { BlockInfo } from '@shared/api'
 export type { BlockInfo, BlockProp } from '@shared/api'
 
 export const CATEGORIES = [
+  { id: 'starred', label: 'Starred' },
   { id: 'recent', label: 'Recent' },
+  { id: 'all', label: 'All' },
   { id: 'building', label: 'Building' },
-  { id: 'colored', label: 'Colored' },
-  { id: 'natural', label: 'Natural' },
-  { id: 'functional', label: 'Functional' },
+  { id: 'colored', label: 'Color' },
+  { id: 'natural', label: 'Nature' },
+  { id: 'functional', label: 'Utility' },
   { id: 'redstone', label: 'Redstone' }
 ] as const
-export type Category = Exclude<(typeof CATEGORIES)[number]['id'], 'recent'>
+/** The picker's chips; Starred, Recent and All are lists rather than a block's own type. */
+export type CategoryId = (typeof CATEGORIES)[number]['id']
+export type Category = Exclude<CategoryId, 'starred' | 'recent' | 'all'>
 
 export const SHAPES = [
   { id: 'full', label: 'Full' },
@@ -19,9 +23,17 @@ export const SHAPES = [
   { id: 'slab', label: 'Slab' },
   { id: 'wall', label: 'Wall' },
   { id: 'fence', label: 'Fence' },
-  { id: 'door', label: 'Door' }
+  { id: 'door', label: 'Door' },
+  { id: 'other', label: 'Other' }
 ] as const
-export type Shape = (typeof SHAPES)[number]['id'] | 'other'
+export type Shape = (typeof SHAPES)[number]['id']
+
+export const SORTS = [
+  { id: 'game', label: 'Game order' },
+  { id: 'name', label: 'Name' },
+  { id: 'color', label: 'Color' }
+] as const
+export type Sort = (typeof SORTS)[number]['id']
 
 const COLORS =
   '(?:white|orange|magenta|light_blue|yellow|lime|pink|gray|light_gray|cyan|purple|blue|brown|green|red|black)'
@@ -97,26 +109,64 @@ export function fullState(block: BlockInfo, props: Record<string, string> = {}):
   return formatState(block.id, out)
 }
 
-/** The blocks a picker shows: a search over every block, or a category narrowed to some shapes. */
+// colors by hue then lightness, grays after them by lightness, blocks of unknown color last
+function colorKey(css: string | null): number[] {
+  const [r, g, b] = css?.match(/\d+/g)?.map((v) => Number(v) / 255) ?? []
+  if (b === undefined) return [2, 0]
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const d = max - min
+  if (d < 0.08) return [1, max]
+  const hue = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return [0, Math.round(hue * 2), max + min]
+}
+
+const byKey = (a: number[], b: number[]): number => {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]
+  return 0
+}
+
+/** The blocks a picker shows: one type (or the starred, recent or all list), its search and shapes, sorted. */
 export function filterBlocks(
   blocks: BlockInfo[],
   {
     category,
     shapes,
     search,
-    recent
-  }: { category: string; shapes: Shape[]; search: string; recent: string[] }
-): BlockInfo[] {
-  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const shaped = (b: BlockInfo): boolean => !shapes.length || shapes.includes(shapeOf(b.id))
-  if (words.length)
-    return blocks.filter((b) => {
-      const text = `${b.id} ${b.label}`.toLowerCase().replace(/_/g, ' ')
-      return words.every((w) => text.includes(w)) && shaped(b)
-    })
-  if (category === 'recent') {
-    const byId = new Map(blocks.map((b) => [b.id, b]))
-    return recent.flatMap((id) => byId.get(id) ?? []).filter(shaped)
+    recent,
+    starred,
+    sort,
+    color
+  }: {
+    category: CategoryId
+    shapes: Shape[]
+    search: string
+    recent: string[]
+    starred: string[]
+    sort: Sort
+    color: (id: string) => string | null
   }
-  return blocks.filter((b) => categoryOf(b.id) === category && shaped(b))
+): BlockInfo[] {
+  const byId = new Map(blocks.map((b) => [b.id, b]))
+  const pick = (ids: string[]): BlockInfo[] => ids.flatMap((id) => byId.get(id) ?? [])
+  const scope =
+    category === 'recent'
+      ? pick(recent)
+      : category === 'starred'
+        ? pick(starred)
+        : category === 'all'
+          ? blocks
+          : blocks.filter((b) => categoryOf(b.id) === category)
+  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const shown = scope.filter((b) => {
+    const text = `${b.id} ${b.label}`.toLowerCase().replace(/_/g, ' ')
+    return (
+      (!shapes.length || shapes.includes(shapeOf(b.id))) && words.every((w) => text.includes(w))
+    )
+  })
+  // Recent stays newest first whatever the sort
+  if (category === 'recent' || sort === 'game') return shown
+  if (sort === 'name') return [...shown].sort((a, b) => a.label.localeCompare(b.label))
+  const keys = new Map(shown.map((b) => [b.id, colorKey(color(b.id))]))
+  return [...shown].sort((a, b) => byKey(keys.get(a.id)!, keys.get(b.id)!))
 }

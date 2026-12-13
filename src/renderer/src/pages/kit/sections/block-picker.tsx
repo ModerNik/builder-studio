@@ -81,6 +81,11 @@ export default function BlockPickerSection(): ReactElement {
   const [picked, setPicked] = useState<BlockInfo>(STAIRS)
   const [props, setProps] = useState<Record<string, string>>({ facing: 'east' })
   const [star, setStar] = useState(false)
+  const [recent, setRecent] = useState([
+    'minecraft:oak_stairs',
+    'minecraft:stone_bricks',
+    'minecraft:glass'
+  ])
   const none = (): undefined => undefined
   return (
     <div className="flex flex-col gap-6">
@@ -94,17 +99,23 @@ export default function BlockPickerSection(): ReactElement {
         <Specimen label="no color known">
           <BlockTile label="Structure Void" />
         </Specimen>
+        <Specimen label="removable (hover)">
+          <BlockTile label="Bricks" color={color('bricks')} onRemove={() => {}} />
+        </Specimen>
       </Specimens>
       <Specimens>
         <Specimen label="Block picker, in a 300px dock" className="w-[18.75rem] max-w-full">
           <BlockPicker
             blocks={BLOCKS}
-            recent={['minecraft:oak_stairs', 'minecraft:stone_bricks']}
+            recent={recent}
+            starred={star ? [picked.id] : []}
             value={picked.id}
             onChange={(b) => {
               setPicked(b)
               setProps({})
             }}
+            onForget={(id) => setRecent((r) => r.filter((x) => x !== id))}
+            onClearRecent={() => setRecent([])}
             icon={none}
             color={color}
             className="w-full"
@@ -144,8 +155,11 @@ export default function BlockPickerSection(): ReactElement {
       </Specimens>
       <Guidance>
         In the app, tiles show each block drawn from the game&apos;s textures; here, without a pack,
-        they show the block&apos;s color. Search looks through every category. Category chips pick
-        one at a time, shape chips any number. The grid is one tab stop: arrow keys move through it.
+        they show the block&apos;s color. Type chips pick one at a time and search looks only inside
+        the chosen type. Variant takes any number of shapes, Sort reorders every type but Recent.
+        Recent tiles show a × on hover and Delete removes the focused one. Starred stays empty until
+        you star the block in the state editor. The grid is one tab stop: arrow keys move through
+        it.
       </Guidance>
     </div>
   )
