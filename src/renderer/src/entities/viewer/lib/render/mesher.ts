@@ -1,5 +1,5 @@
 // Schematic -> chunked BufferGeometry, one geometry per 16^3 chunk and material bucket. Faces against opaque
-// neighbours are dropped; each block state's mesh is built once per neighbour pattern and copied into place.
+// neighbors are dropped; each block state's mesh is built once per neighbor pattern and copied into place.
 import * as THREE from 'three'
 import { mat4 } from 'gl-matrix'
 import {
@@ -18,7 +18,7 @@ import { isAir, type Schematic, type Vec3 } from './schematic'
 export const BUCKETS = [OPAQUE, CUTOUT, TRANSLUCENT, LIQUID]
 const CHUNK = 16
 const STRIDE = 11 // per vertex: x y z, nx ny nz, u v, r g b
-// neighbour bits, in this order: up, down, north (-z), south (+z), west (-x), east (+x)
+// neighbor bits, in this order: up, down, north (-z), south (+z), west (-x), east (+x)
 const DIRS = [
   ['up', 0, 1, 0],
   ['down', 0, -1, 0],
@@ -31,13 +31,13 @@ const DIRS = [
 interface Info {
   state: BlockState
   air: boolean
-  opaque: boolean // a full cube of opaque texels: hides its neighbours' faces
+  opaque: boolean // a full cube of opaque texels: hides its neighbors' faces
   selfCull: boolean // hides faces against the same block (glass, water)
   wet: boolean
 }
 type Template = Float32Array[] // per bucket, quads of 4 vertices
 
-/** Block colours by id (0..1 rgb), for the colour-only fallback. */
+/** Block colors by id (0..1 rgb), for the color-only fallback. */
 export type BlockColorMap = Record<string, number[]>
 
 class Buf {
@@ -141,7 +141,7 @@ function fullCube(t: Template): boolean {
   return faces.size === 6
 }
 
-// deepslate's tint table, with grass and foliage in the plains biome's colours (the engine sheets' sky too)
+// deepslate's tint table, with grass and foliage in the plains biome's colors (the engine sheets' sky too)
 const DS_GRASS = BlockColors.grass_block?.({})
 const DS_FOLIAGE = BlockColors.oak_leaves?.({})
 const rgb = (c: number): Color => [(c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255]
@@ -249,7 +249,7 @@ export class Mesher {
     return flatten(mesh, res)
   }
 
-  /** The fallback: a cube in the block's measured colour. */
+  /** The fallback: a cube in the block's measured color. */
   private cube(info: Info, cull: Cull): Template {
     const c = this.colors?.[info.state.getName().toString()] ?? [0.6, 0.6, 0.6]
     const faces: Record<string, number[]> = {
@@ -326,7 +326,7 @@ export class Mesher {
           const key = p * 64 + mask
           let t = this.templates.get(key)
           if (!t) this.templates.set(key, (t = this.template(info, mask)))
-          // cells are centred on integer coordinates: cell y spans [y - 0.5, y + 0.5]
+          // cells are centered on integer coordinates: cell y spans [y - 0.5, y + 0.5]
           const [ox, oy, oz] = [x + min[0] - 0.5, y + min[1] - 0.5, z + min[2] - 0.5]
           t.forEach((a, b) => a.length && bufs[b].push(a, ox, oy, oz))
         }
@@ -349,7 +349,7 @@ export class Mesher {
     if (meshes.length) group?.add(...meshes)
   }
 
-  /** Mesh every chunk into `group` (cell centres on integer schematic coordinates). Yields to the event loop
+  /** Mesh every chunk into `group` (cell centers on integer schematic coordinates). Yields to the event loop
    *  now and then; stops early (returning false) once `stale` says so. */
   async build(
     group: THREE.Group,

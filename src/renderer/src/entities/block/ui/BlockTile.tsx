@@ -1,4 +1,4 @@
-// A block as a square button: its isometric icon from the game's textures, or its colour without them.
+// A block as a square button: its isometric icon from the game's textures, or its color without them.
 import type { ComponentProps, ReactElement } from 'react'
 import { cn } from '@/shared/lib/utils'
 import { Swatch } from '@/shared/ui/data/values'
@@ -10,7 +10,7 @@ export function BlockIcon({
   color,
   className
 }: {
-  /** An image URL; '' or undefined falls back to the colour. */
+  /** An image URL; '' or undefined falls back to the color. */
   icon?: string
   color?: string | null
   className?: string

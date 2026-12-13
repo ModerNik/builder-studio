@@ -29,7 +29,7 @@ describe('transform', () => {
     expect(moved(at({ flip: [false, true, false] }))).toBe(true)
   })
 
-  it('turns the box about its centre and moves it by the offset', () => {
+  it('turns the box about its center and moves it by the offset', () => {
     expect(landing(box, at({ turns: 1 }))).toEqual({ min: [10, 5, 19], max: [11, 5, 21] })
     expect(landing(box, at({ offset: [1, 2, 3] }))).toEqual({ min: [11, 7, 23], max: [13, 7, 24] })
   })

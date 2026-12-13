@@ -45,8 +45,8 @@ export function EditPane({
                 onChange={(props) => e.setPlace({ info: block.info, props })}
                 icon={e.icon(fullState(block.info, block.props))}
                 color={e.color(block.info.id)}
-                favourite={e.favourites.includes(block.info.id)}
-                onFavourite={() => e.toggleFavourite(block.info.id)}
+                favorite={e.favorites.includes(block.info.id)}
+                onFavorite={() => e.toggleFavorite(block.info.id)}
               />
             ) : (
               <p className="text-sm text-fg-secondary">

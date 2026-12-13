@@ -36,16 +36,16 @@ export function clearLights(group: THREE.Group): void {
 
 /** Per-face Minecraft shading: ambient base + one directional light per axis side. */
 export function buildGameLights(
-  centre?: THREE.Vector3,
+  center?: THREE.Vector3,
   opts?: { ambient?: number; top?: number; ns?: number; ew?: number; staticMatrix?: boolean }
 ): THREE.Light[] {
   const ambient = opts?.ambient ?? 0.5
   const top = opts?.top ?? 0.5
   const ns = opts?.ns ?? 0.3
   const ew = opts?.ew ?? 0.1
-  const cx = centre?.x ?? 0
-  const cy = centre?.y ?? 0
-  const cz = centre?.z ?? 0
+  const cx = center?.x ?? 0
+  const cy = center?.y ?? 0
+  const cz = center?.z ?? 0
   const dirs: readonly [number, number, number, number][] = [
     [top, 0, 1, 0],
     [ns, 0, 0, 1],
@@ -58,7 +58,7 @@ export function buildGameLights(
     ...dirs.map(([intensity, x, y, z]) => {
       const l = new THREE.DirectionalLight(0xffffff, intensity * K)
       l.position.set(cx + x, cy + y, cz + z)
-      if (centre) l.target.position.copy(centre)
+      if (center) l.target.position.copy(center)
       return l
     })
   ]

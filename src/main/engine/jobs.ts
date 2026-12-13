@@ -110,7 +110,7 @@ export class JobService {
     const child = this.procs.get(id)
     const job = this.jobs.find((j) => j.id === id)
     if (!child || !job) return
-    job.state = 'cancelled'
+    job.state = 'canceled'
     killTree(child)
   }
 

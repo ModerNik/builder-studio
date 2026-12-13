@@ -91,7 +91,7 @@ export default function BlockPickerSection(): ReactElement {
         <Specimen label="selected">
           <BlockTile label="Oak Planks" color={color('oak_planks')} selected />
         </Specimen>
-        <Specimen label="no colour known">
+        <Specimen label="no color known">
           <BlockTile label="Structure Void" />
         </Specimen>
       </Specimens>
@@ -116,8 +116,8 @@ export default function BlockPickerSection(): ReactElement {
             props={props}
             onChange={setProps}
             color={color(picked.id)}
-            favourite={star}
-            onFavourite={() => setStar((s) => !s)}
+            favorite={star}
+            onFavorite={() => setStar((s) => !s)}
             className="w-full"
           />
         </Specimen>
@@ -128,23 +128,23 @@ export default function BlockPickerSection(): ReactElement {
               props={{}}
               onChange={() => {}}
               color={color(WIRE.id)}
-              favourite
-              onFavourite={() => {}}
+              favorite
+              onFavorite={() => {}}
             />
             <BlockStateEditor
               block={BLOCKS[0]}
               props={{}}
               onChange={() => {}}
               color={color('stone')}
-              favourite={false}
-              onFavourite={() => {}}
+              favorite={false}
+              onFavorite={() => {}}
             />
           </div>
         </Specimen>
       </Specimens>
       <Guidance>
         In the app, tiles show each block drawn from the game&apos;s textures; here, without a pack,
-        they show the block&apos;s colour. Search looks through every category. Category chips pick
+        they show the block&apos;s color. Search looks through every category. Category chips pick
         one at a time, shape chips any number. The grid is one tab stop: arrow keys move through it.
       </Guidance>
     </div>

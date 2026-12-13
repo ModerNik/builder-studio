@@ -279,7 +279,7 @@ it('cancels during scanning, staging and activation, rejecting concurrent ops an
   await expect(f2.service.run(p2.id)).rejects.toThrow(/cancel|abort/i)
   expect(readdirSync(f2.destination)).toEqual(['keep.txt'])
   expect(tree(f2.source)).toEqual(before)
-  expect(f2.service.state).toMatchObject({ busy: false, stage: 'cancelled' })
+  expect(f2.service.state).toMatchObject({ busy: false, stage: 'canceled' })
 
   const f3 = fixture()
   const p3 = await f3.service.preview(f3.request)
