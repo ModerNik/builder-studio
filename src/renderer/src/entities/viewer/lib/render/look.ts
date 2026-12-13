@@ -12,7 +12,7 @@ export interface LookOptions {
   shadow: number // shadow map size (sun look)
   ao: number // SSAO: times the default per-camera strength (0 = off)
   aoradius?: number // SSAO radius in blocks (0 or unset: the per-camera default)
-  bg: string // background colour (the PNG sheets use the game's plains sky, 78a7ff)
+  bg: string // background color (the PNG sheets use the game's plains sky, 78a7ff)
   fog: number
   glass?: 'blend' | 'opaque' // opaque: stained glass drawn as tinted panes
 }
@@ -32,11 +32,11 @@ const SSAO = {
   isometric: { aoRadius: 0.3, distanceFalloff: 0.1, intensity: 0.8 }
 }
 
-// Lambert divides by pi, so a light of intensity pi lights a face facing it to its full texture colour.
+// Lambert divides by pi, so a light of intensity pi lights a face facing it to its full texture color.
 const K = Math.PI
 
 export interface Scene {
-  centre: THREE.Vector3
+  center: THREE.Vector3
   radius: number
   bg: THREE.Color
 }
@@ -50,19 +50,19 @@ export function fitDirectionalShadow(
   includeGroundShadow = false
 ): void {
   const dir = lightDir.clone().normalize()
-  const centre = box.getCenter(new THREE.Vector3())
+  const center = box.getCenter(new THREE.Vector3())
   const size = box.getSize(new THREE.Vector3())
   const radius = Math.max(size.length() / 2, 1)
 
-  sun.position.copy(centre).addScaledVector(dir, radius * 2.5)
-  sun.target.position.copy(centre)
+  sun.position.copy(center).addScaledVector(dir, radius * 2.5)
+  sun.target.position.copy(center)
   sun.updateMatrixWorld(true)
   sun.target.updateMatrixWorld(true)
 
   const cam = sun.shadow.camera
   cam.up.set(0, Math.abs(dir.y) > 0.995 ? 0 : 1, Math.abs(dir.y) > 0.995 ? -1 : 0)
   cam.position.copy(sun.position)
-  cam.lookAt(centre)
+  cam.lookAt(center)
   cam.updateMatrixWorld(true)
 
   const inv = cam.matrixWorldInverse
@@ -136,14 +136,14 @@ export function applyLook(r: Renderer, LOOK: LookOptions): Scene {
   const box = new THREE.Box3()
   for (const o of r.getAllSchematics()) box.expandByObject(o.group)
   if (box.isEmpty()) box.set(new THREE.Vector3(), new THREE.Vector3())
-  const centre = box.getCenter(new THREE.Vector3())
+  const center = box.getCenter(new THREE.Vector3())
   const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1)
   const bg = new THREE.Color().setHex(parseInt(LOOK.bg, 16), THREE.LinearSRGBColorSpace)
 
   const dirLight = (intensity: number, [x, y, z]: number[]): THREE.DirectionalLight => {
     const l = new THREE.DirectionalLight(0xffffff, intensity * K)
-    l.position.set(centre.x + x, centre.y + y, centre.z + z)
-    l.target.position.copy(centre)
+    l.position.set(center.x + x, center.y + y, center.z + z)
+    l.target.position.copy(center)
     return l
   }
 
@@ -155,7 +155,7 @@ export function applyLook(r: Renderer, LOOK: LookOptions): Scene {
   if (LOOK.look === 'flat') r.lights.add(new THREE.AmbientLight(0xffffff, K))
   else if (LOOK.look === 'game') {
     // per-face shade as in the game: up 1.0, down 0.5, N/S 0.8, E/W 0.6 (ambient 0.5 + one light per axis side)
-    r.lights.add(...buildGameLights(centre))
+    r.lights.add(...buildGameLights(center))
   } else {
     // a sun at a set compass bearing and elevation, casting shadows, plus sky and ground fill
     const d = sunDirection(LOOK.sun[0], LOOK.sun[1])
@@ -204,5 +204,5 @@ export function applyLook(r: Renderer, LOOK: LookOptions): Scene {
   )
   scene.background = bg
   r.invalidate()
-  return { centre, radius, bg }
+  return { center, radius, bg }
 }

@@ -148,7 +148,7 @@ the Edit tab shows how many blocks you changed and whether they are saved.
   category (Recent, Building, Colored, Natural, Functional, Redstone) and any shapes (Full, Stairs,
   Slab, Wall, Fence, Door). Choosing a block switches to Place.
 - **Block** sets the block's state: facing, half, waterlogged and so on. The star makes it a
-  favourite, first in Recent.
+  favorite, first in Recent.
 - **History** lists every edit. Click a row to undo or redo to it; **Start** is the build as you
   opened it. **Ctrl Z** undoes and **Ctrl Y** (or Ctrl Shift Z) redoes; in a text field they edit
   the text instead. History lasts until you close the Workspace. **Discard hand edits…** in its ⋯

@@ -21,7 +21,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger
 } from '@/shared/ui/primitives/collapsible'
-import { ColourField } from '@/shared/ui/primitives/colour-field'
+import { ColorField } from '@/shared/ui/primitives/color-field'
 import { Field } from '@/shared/ui/primitives/field'
 import { SegmentedControl, SegmentedControlItem } from '@/shared/ui/primitives/toggle-group'
 import {
@@ -310,7 +310,7 @@ export function StudioRail({
 
           {(settings.backdrop === 'studio' || settings.backdrop === 'solid') && (
             <Field label="Background color">
-              <ColourField value={settings.bgColor} onChange={set('bgColor', true)} />
+              <ColorField value={settings.bgColor} onChange={set('bgColor', true)} />
             </Field>
           )}
 

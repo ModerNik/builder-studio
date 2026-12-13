@@ -223,5 +223,5 @@ export async function readSchematic(buf: ArrayBuffer | Uint8Array): Promise<Sche
   const t = (root.Schematic as Compound | undefined) ?? root
   if ('Regions' in t) return litematic(t)
   if ('Width' in t) return sponge(t)
-  throw new Error(`unrecognised schematic (keys ${Object.keys(t).slice(0, 8).join(', ')})`)
+  throw new Error(`unrecognized schematic (keys ${Object.keys(t).slice(0, 8).join(', ')})`)
 }

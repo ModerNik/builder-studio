@@ -23,14 +23,14 @@ export const SHAPES = [
 ] as const
 export type Shape = (typeof SHAPES)[number]['id'] | 'other'
 
-const COLOURS =
+const COLORS =
   '(?:white|orange|magenta|light_blue|yellow|lime|pink|gray|light_gray|cyan|purple|blue|brown|green|red|black)'
 // first match wins; the game's creative tabs, by name
 const RULES: [Category, RegExp][] = [
   [
     'colored',
     new RegExp(
-      `^${COLOURS}_(?:wool|carpet|concrete|concrete_powder|terracotta|glazed_terracotta|stained_glass|stained_glass_pane|bed|banner|wall_banner|candle|candle_cake|shulker_box|dye)$`
+      `^${COLORS}_(?:wool|carpet|concrete|concrete_powder|terracotta|glazed_terracotta|stained_glass|stained_glass_pane|bed|banner|wall_banner|candle|candle_cake|shulker_box|dye)$`
     )
   ],
   [

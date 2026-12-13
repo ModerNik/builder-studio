@@ -1,4 +1,4 @@
-// Renderer-side pack acquisition, fallback block colour fetch, and TransformControls theming.
+// Renderer-side pack acquisition, fallback block color fetch, and TransformControls theming.
 // Kept outside lib/render/ so `npm run build:renderer-lib` stays free of app-specific imports.
 import * as THREE from 'three'
 import type { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
@@ -29,7 +29,7 @@ export function releasePack(url: string): void {
   releaseResources(`pack:${url}`)
 }
 
-/** Engine-measured block colours for the colour-only fallback when no texture pack is loaded. */
+/** Engine-measured block colors for the color-only fallback when no texture pack is loaded. */
 export async function fetchBlockColors(): Promise<BlockColorMap | null> {
   try {
     const r = await fetch(resourceUrl('lib/mcb/data/block_colors.json'))
