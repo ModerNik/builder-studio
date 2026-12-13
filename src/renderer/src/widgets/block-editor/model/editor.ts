@@ -18,7 +18,7 @@ import type {
 } from '@/entities/viewer/ui/BuildViewer'
 import { useBlockRegistry } from '@/entities/block/model/blocks'
 import { useBlockIcons } from '@/entities/block/model/icons'
-import { recentIds, useBlockPicks } from '@/entities/block/model/recent'
+import { useBlockPicks } from '@/entities/block/model/recent'
 import { fullState, parseState, type BlockInfo } from '@/entities/block/model/registry'
 import { blockColor, useBlockColor, useBlockColors } from '@/entities/build/model/blocks'
 import { MAX_CELLS, readOf, type Block, type ToolId } from '@/entities/block-edit/model/edit'
@@ -94,9 +94,12 @@ export interface BlockEditor {
   save: SaveState
   icon: (state: string) => string | undefined
   color: (id: string) => string | null
+  /** Block ids placed lately, newest first. */
   recent: string[]
   favorites: string[]
   toggleFavorite: (id: string) => void
+  forget: (id: string) => void
+  clearRecent: () => void
   /** The Ruler's two cells in build coordinates, the second following the pointer until it is clicked. */
   ruler: Measure | null
   clearRuler: () => void
@@ -673,9 +676,11 @@ export function useBlockEditor({
     save,
     icon,
     color,
-    recent: recentIds(picks),
+    recent: picks.recent,
     favorites: picks.favorites,
     toggleFavorite: picks.toggleFavorite,
+    forget: picks.forget,
+    clearRecent: picks.clearRecent,
     ruler: measure && {
       from: measure.from.map((v, i) => v + origin[i]) as Cell,
       to: measure.to.map((v, i) => v + origin[i]) as Cell
