@@ -25,7 +25,7 @@ export default function MenubarSection(): ReactElement {
               New build <MenubarShortcut>Ctrl+N</MenubarShortcut>
             </MenubarItem>
             <MenubarItem>
-              Open… <MenubarShortcut>Ctrl+O</MenubarShortcut>
+              Open <MenubarShortcut>Ctrl+O</MenubarShortcut>
             </MenubarItem>
             <MenubarSeparator />
             <MenubarItem>Export</MenubarItem>

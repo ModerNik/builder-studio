@@ -67,10 +67,10 @@ their Minecraft version, and projects created before this setting use 26.3.
 | `review/round_N.json`            | **Review**                                                                    |
 | `refs/`                          | The **References** board                                                      |
 | `project.json`                   | **New build** and **Rename**                                                  |
-| `minecraft.json`                 | **New build** and **⋯ → Upgrade target…**                                     |
+| `minecraft.json`                 | **New build** and **⋯ → Change version**                                      |
 | `data/edits.json`                | The **Editor** (hand block edits)                                             |
 | `data/terrain.npz`               | **Build location → Write terrain.npz** (confirms before overwriting)          |
-| `data/schematics/`               | **New build → Start from a schematic** and **Import schematic…**              |
+| `data/schematics/`               | **New build → Start from a schematic** and **Import schematic**               |
 | `out/`                           | Build jobs run by the engine                                                  |
 
 ### DESIGN.md
@@ -89,7 +89,7 @@ on disk since you opened it.
 `builds/_archive/<name>/`, so they stay in Git history. Only `out/` (drafts and renders) goes to the
 Recycle Bin. Full builds already exported to the game's schematics folder are not touched.
 
-**⋯ → Delete selected version…** in a build sends one version to the Recycle Bin.
+**⋯ → Delete selected version** in a build sends one version to the Recycle Bin.
 
 ## Git
 
