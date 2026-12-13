@@ -1,6 +1,7 @@
 // What Labs reads besides the bridge tools: the remembered tab, docs/catalog.md and the prefab index.
 import { useState } from 'react'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
+import { readStored, writeStored } from '@/shared/lib/layout'
 import { assetUrl, buildUrl } from '@/shared/lib/urls'
 
 export interface Piece {
@@ -17,20 +18,10 @@ export interface Piece {
 }
 
 export function useLabsTab(): { tab: string; pick: (t: string) => void } {
-  const [tab, setTab] = useState(() => {
-    try {
-      return localStorage.getItem('labs:tab') ?? 'palette'
-    } catch {
-      return 'palette'
-    }
-  })
+  const [tab, setTab] = useState(() => readStored('labs:tab', 'palette'))
   const pick = (t: string): void => {
     setTab(t)
-    try {
-      localStorage.setItem('labs:tab', t)
-    } catch {
-      /* private window: no memory */
-    }
+    writeStored('labs:tab', t)
   }
   return { tab, pick }
 }

@@ -26,7 +26,7 @@ import {
   type StudioCameraPreset,
   type StudioSettings
 } from '@/entities/viewer/lib/cinematic/presets'
-import { RenderStage, type RenderStageHandle } from './RenderStage'
+import { RenderStage, type CaptureSheetOptions, type RenderStageHandle } from './RenderStage'
 import { StudioRail, type StudioRailTab } from './StudioRail'
 import {
   copyCanvasToClipboard,
@@ -112,27 +112,36 @@ export function RenderStudioLightbox({
   }>({ dims: null, emissiveCount: 0, stageAspect: 16 / 9 })
   const [busy, setBusy] = useState(false)
 
+  const captureSheet = (
+    overrides?: Partial<CaptureSheetOptions>
+  ): ReturnType<RenderStageHandle['captureSheet']> => {
+    const handle = stageRef.current
+    if (!handle) return null
+    const size = resolveExportSize(settings.resolution, settings.aspect, stageInfo.stageAspect)
+    return handle.captureSheet({
+      views: settings.sheetViews,
+      width: Math.max(size.width, 1600),
+      ssaa: settings.ssaa,
+      autoCrop: settings.autoCrop,
+      labels: settings.sheetLabels,
+      fov: settings.fov,
+      transparent: settings.backdrop === 'transparent',
+      bgColor: settings.bgColor,
+      ...overrides
+    })
+  }
+
   const renderForExport = (): {
     canvas: HTMLCanvasElement
     tiles?: { id: StudioCameraPreset; label: string; canvas: HTMLCanvasElement }[]
   } | null => {
     const handle = stageRef.current
     if (!handle) return null
-    const size = resolveExportSize(settings.resolution, settings.aspect, stageInfo.stageAspect)
     if (settings.shotMode === 'sheet') {
-      const result = handle.captureSheet({
-        views: settings.sheetViews,
-        width: Math.max(size.width, 1600),
-        ssaa: settings.ssaa,
-        autoCrop: settings.autoCrop,
-        labels: settings.sheetLabels,
-        fov: settings.fov,
-        transparent: settings.backdrop === 'transparent',
-        bgColor: settings.bgColor
-      })
-      if (!result) return null
-      return { canvas: result.sheet, tiles: result.tiles }
+      const result = captureSheet()
+      return result ? { canvas: result.sheet, tiles: result.tiles } : null
     }
+    const size = resolveExportSize(settings.resolution, settings.aspect, stageInfo.stageAspect)
     const canvas = handle.captureSingle(size.width, size.height, settings.ssaa, settings.autoCrop)
     return canvas ? { canvas } : null
   }
@@ -166,46 +175,21 @@ export function RenderStudioLightbox({
 
   const handleBatchSave = (): void =>
     void runAction(async () => {
-      const handle = stageRef.current
-      if (!handle) throw new Error('Renderer is not ready')
-      const size = resolveExportSize(settings.resolution, settings.aspect, stageInfo.stageAspect)
-      const result = handle.captureSheet({
-        views: settings.sheetViews,
-        width: Math.max(size.width, 1600),
-        ssaa: settings.ssaa,
-        autoCrop: settings.autoCrop,
-        labels: settings.sheetLabels,
-        fov: settings.fov,
-        transparent: settings.backdrop === 'transparent',
-        bgColor: settings.bgColor
-      })
+      const result = captureSheet()
       if (!result) throw new Error('Wait for the build to finish loading before exporting')
       await onSaveBatch(result.tiles, result.sheet)
     })
 
   const handleSaveThumbnail = (): void =>
     void runAction(async () => {
-      const handle = stageRef.current
-      if (!handle) throw new Error('Renderer is not ready')
-      const canvas = handle.captureSingle(1280, 800, settings.ssaa, settings.autoCrop)
+      const canvas = stageRef.current?.captureSingle(1280, 800, settings.ssaa, settings.autoCrop)
       if (!canvas) throw new Error('Wait for the build to finish loading first')
       await onSaveBuildPreview(canvas, 'thumbnail')
     })
 
   const handleSaveSheet = (): void =>
     void runAction(async () => {
-      const handle = stageRef.current
-      if (!handle) throw new Error('Renderer is not ready')
-      const result = handle.captureSheet({
-        views: settings.sheetViews,
-        width: 1600,
-        ssaa: settings.ssaa,
-        autoCrop: true,
-        labels: settings.sheetLabels,
-        fov: settings.fov,
-        transparent: false,
-        bgColor: settings.bgColor
-      })
+      const result = captureSheet({ width: 1600, autoCrop: true, transparent: false })
       if (!result) throw new Error('Wait for the build to finish loading first')
       await onSaveBuildPreview(result.sheet, 'sheet')
     })

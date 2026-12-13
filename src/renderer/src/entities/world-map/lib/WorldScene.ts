@@ -4,6 +4,11 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { WorldDimension } from '@shared/api'
 import type { Orientation } from '@/entities/viewer/model/axis-gizmo'
+import {
+  buildGameLights,
+  clearLights,
+  pointerToNdc
+} from '@/entities/viewer/lib/render/three-utils'
 import type { CameraMode, LightingMode, WorldCursor } from '../model/types'
 import { raymarchHeightfield } from './raymarch'
 import { WorldStreamer } from './WorldStreamer'
@@ -269,25 +274,16 @@ export class WorldScene {
     // Fog disabled across all scales and modes so large builds and distant horizons stay crisp
     this.scene.fog = null
 
-    this.lights.clear()
+    clearLights(this.lights)
     if (this.lighting === 'game') {
-      const dir = (intensity: number, x: number, y: number, z: number): THREE.DirectionalLight => {
-        const l = new THREE.DirectionalLight(0xffffff, intensity * K)
-        l.position.set(x, y, z)
-        l.matrixAutoUpdate = false
-        l.updateMatrix()
-        return l
-      }
-      const amb = new THREE.AmbientLight(0xffffff, 0.56 * K)
-      amb.matrixAutoUpdate = false
-      amb.updateMatrix()
       this.lights.add(
-        amb,
-        dir(0.44, 0, 1, 0),
-        dir(0.22, 0, 0, 1),
-        dir(0.22, 0, 0, -1),
-        dir(0.1, 1, 0, 0),
-        dir(0.1, -1, 0, 0)
+        ...buildGameLights(undefined, {
+          ambient: 0.56,
+          top: 0.44,
+          ns: 0.22,
+          ew: 0.1,
+          staticMatrix: true
+        })
       )
     } else {
       // Warm directional sunlight + cool sky/ground fill
@@ -454,12 +450,7 @@ export class WorldScene {
    * (clicks / drags), checks only hires chunks whose bounding sphere intersects the ray first.
    */
   pickTerrain(clientX: number, clientY: number, exactHires = false): WorldCursor | null {
-    const rect = this.gl.domElement.getBoundingClientRect()
-    if (!rect.width || !rect.height) return null
-    this.ndcScratch.set(
-      ((clientX - rect.left) / rect.width) * 2 - 1,
-      -((clientY - rect.top) / rect.height) * 2 + 1
-    )
+    if (!pointerToNdc(this.gl.domElement, clientX, clientY, this.ndcScratch)) return null
     this.raycaster.setFromCamera(this.ndcScratch, this.activeCamera)
     const ray = this.raycaster.ray
 

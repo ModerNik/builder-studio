@@ -2,7 +2,7 @@
 // automatically (setup -> advisory lint -> build -> verify -> save -> DESIGN.md & Git commit).
 // Hollow count, Bill of materials, Dry run, and Rejected variants are omitted; format and
 // destination folder are configurable right inside the card. State and flow: ../model/useExport.ts.
-import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
 import {
   Camera,
@@ -31,6 +31,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger
 } from '@/shared/ui/primitives/collapsible'
+import { RadioCard, RadioGroup } from '@/shared/ui/primitives/radio-group'
 import { Skeleton } from '@/shared/ui/primitives/skeleton'
 import { Alert } from '@/shared/ui/feedback/Alert'
 import { PageHeader } from '@/shared/ui/layout/PageHeader'
@@ -42,17 +43,13 @@ import { endedText, exceedsVanillaStructureLimit } from '../model/ship'
 import { useExport, type ExportStepId } from '../model/useExport'
 import { openRenderStudio } from '@/features/render-studio/model/store'
 
-const STATUS_ICON: Record<CheckStatus, { icon: LucideIcon; cls: string; spoken: string }> = {
-  idle: { icon: Circle, cls: 'text-fg-muted', spoken: 'Not run' },
-  running: {
-    icon: LoaderCircle,
-    cls: 'text-state-running motion-safe:animate-spin',
-    spoken: 'Running'
-  },
-  done: { icon: Check, cls: 'text-success-text', spoken: 'Passed' },
-  failed: { icon: X, cls: 'text-danger-text', spoken: 'Failed' },
-  skipped: { icon: CircleMinus, cls: 'text-fg-muted', spoken: 'Skipped' },
-  warning: { icon: TriangleAlert, cls: 'text-warning-text', spoken: 'Suggestion' }
+const STATUS_ICON: Record<CheckStatus, [icon: LucideIcon, cls: string, spoken: string]> = {
+  idle: [Circle, 'text-fg-muted', 'Not run'],
+  running: [LoaderCircle, 'text-state-running motion-safe:animate-spin', 'Running'],
+  done: [Check, 'text-success-text', 'Passed'],
+  failed: [X, 'text-danger-text', 'Failed'],
+  skipped: [CircleMinus, 'text-fg-muted', 'Skipped'],
+  warning: [TriangleAlert, 'text-warning-text', 'Suggestion']
 }
 
 export function Ship(): ReactElement {
@@ -61,75 +58,12 @@ export function Ship(): ReactElement {
 }
 
 function StepIcon({ status }: { status: CheckStatus }): ReactElement {
-  const look = STATUS_ICON[status]
-  const Icon = look.icon
+  const [Icon, cls, spoken] = STATUS_ICON[status]
   return (
     <>
-      <Icon aria-hidden className={cn('size-4 shrink-0', look.cls)} strokeWidth={2.25} />
-      <span className="sr-only">{look.spoken}</span>
+      <Icon aria-hidden className={cn('size-4 shrink-0', cls)} strokeWidth={2.25} />
+      <span className="sr-only">{spoken}</span>
     </>
-  )
-}
-
-function FormatSelector({
-  formats,
-  value,
-  disabled,
-  onChange
-}: {
-  formats: readonly ExportFormat[]
-  value: ExportFormat
-  disabled: boolean
-  onChange: (format: ExportFormat) => void
-}): ReactElement {
-  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>, index: number): void => {
-    if (disabled || formats.length <= 1) return
-    let next = -1
-    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (index + 1) % formats.length
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp')
-      next = (index - 1 + formats.length) % formats.length
-    else if (e.key === 'Home') next = 0
-    else if (e.key === 'End') next = formats.length - 1
-    if (next < 0) return
-    e.preventDefault()
-    onChange(formats[next])
-    const buttons = e.currentTarget
-      .closest('[role="radiogroup"]')
-      ?.querySelectorAll<HTMLButtonElement>('[role="radio"]')
-    buttons?.[next]?.focus()
-  }
-
-  return (
-    <div role="radiogroup" aria-label="Export format" className="flex flex-wrap gap-2">
-      {formats.map((id, index) => {
-        const info = EXPORT_FORMAT_INFO[id]
-        const selected = id === value
-        return (
-          <button
-            key={id}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            tabIndex={selected ? 0 : -1}
-            disabled={disabled}
-            onClick={() => onChange(id)}
-            onKeyDown={(e) => onKeyDown(e, index)}
-            className={cn(
-              'focus-ring flex min-w-36 flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left transition-colors duration-fast ease-standard disabled:cursor-not-allowed disabled:opacity-50',
-              selected
-                ? 'border-primary-solid bg-primary-subtle text-fg'
-                : 'border-border-default bg-surface-sunken text-fg-secondary can-hover:border-border-strong can-hover:text-fg'
-            )}
-          >
-            <span className="flex items-baseline gap-1.5 text-sm font-medium">
-              <span className="font-mono">{info.extension}</span>
-              <span>{info.label}</span>
-            </span>
-            <span className="text-xs text-fg-muted">{info.description}</span>
-          </button>
-        )
-      })}
-    </div>
   )
 }
 
@@ -356,12 +290,32 @@ function Export({ name }: { name: string }): ReactElement {
                 Target: Minecraft {minecraftVersion}
               </Badge>
             </div>
-            <FormatSelector
-              formats={supportedFormats}
+            <RadioGroup
+              aria-label="Export format"
               value={format}
               disabled={busy}
-              onChange={setFormat}
-            />
+              onValueChange={(v) => setFormat(v as ExportFormat)}
+              className="flex flex-wrap gap-2"
+            >
+              {supportedFormats.map((id) => {
+                const info = EXPORT_FORMAT_INFO[id]
+                return (
+                  <RadioCard
+                    key={id}
+                    value={id}
+                    disabled={busy}
+                    className="min-w-44 flex-1"
+                    title={
+                      <span className="flex items-baseline gap-1.5 text-sm">
+                        <span className="font-mono">{info.extension}</span>
+                        <span>{info.label}</span>
+                      </span>
+                    }
+                    description={info.description}
+                  />
+                )
+              })}
+            </RadioGroup>
             {format === 'nbt' && (
               <p className="text-sm text-fg-muted">
                 Vanilla Structure Blocks cap loading at 48 × 48 × 48 in-game; WorldEdit, Axiom, and

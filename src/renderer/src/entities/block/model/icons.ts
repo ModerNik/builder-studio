@@ -1,13 +1,8 @@
 // Block icons: each block state drawn once, isometric, from the game's textures with the game's face shading,
 // into a cached image URL. A few draw per frame, so a picker grid fills in without a stall.
 import { useEffect, useSyncExternalStore } from 'react'
-import {
-  THREE,
-  acquireResources,
-  loadResources,
-  releaseResources,
-  type Resources
-} from '@/entities/viewer/lib/render'
+import { THREE, type Resources } from '@/entities/viewer/lib/render'
+import { acquirePack, releasePack } from '@/entities/viewer/lib/pack'
 import { BUCKETS, Mesher } from '@/entities/viewer/lib/render/mesher'
 import { CUTOUT, OPAQUE } from '@/entities/viewer/lib/render/resources'
 
@@ -159,20 +154,15 @@ export function useBlockIcons(
   if (pack && !painter) painters.set(pack, (painter = new Painter()))
   useEffect(() => {
     if (!pack || !painter) return
-    const key = `pack:${pack}`
     let live = true
     painter.retain()
-    acquireResources(key, async () => {
-      const res = await fetch(pack)
-      if (!res.ok) throw new Error(`texture pack: ${res.status}`)
-      return loadResources(await res.arrayBuffer())
-    }).then(
+    acquirePack(pack).then(
       (res) => live && painter.attach(res),
       () => {}
     )
     return () => {
       live = false
-      releaseResources(key)
+      releasePack(pack)
       painter.release()
     }
   }, [pack, painter])

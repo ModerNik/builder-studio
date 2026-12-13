@@ -9,7 +9,7 @@ import { EmptyState } from '@/shared/ui/feedback/EmptyState'
 import { ErrorState } from '@/shared/ui/feedback/ErrorState'
 import { LoadingState } from '@/shared/ui/feedback/LoadingState'
 import { ClipHeightControl, PartsToolbar } from '@/entities/viewer/ui/ViewerControls'
-import { ViewerErrorCard, ViewerLoadingCard } from '@/entities/viewer/ui/ViewerCards'
+import { PackStatusCard } from '@/entities/viewer/ui/ViewerCards'
 import { ViewerStage } from '@/entities/viewer/ui/ViewerOverlay'
 import { setFps, type VersionAnalysis } from '@/pages/workspace/model/analysis'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
@@ -153,14 +153,8 @@ export function Stage3D({
             setPartsProgress(`view:${a.source}:${key}`, progress)
           }
         />
-      ) : a.packLoading ? (
-        <ViewerLoadingCard label={`Preparing Minecraft ${minecraftVersion} textures…`} />
       ) : (
-        <ViewerErrorCard
-          title={`Minecraft ${minecraftVersion} textures could not be prepared`}
-          details={String(a.packError ?? '')}
-          actions={settingsLink('minecraft')}
-        />
+        <PackStatusCard version={minecraftVersion} loading={a.packLoading} error={a.packError} />
       )}
       {a.pack && edit.blocked === null && (
         <ToolRail

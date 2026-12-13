@@ -4,9 +4,9 @@ import { readFile } from 'fs/promises'
 import { join } from 'path'
 import { EditsFileSchema, type EditsFile } from '@shared/api'
 import { buildDir } from './projects'
-import { writeAtomic } from './review'
+import { ignoreMissing, writeAtomic } from './paths'
 
-export const MAX_EDIT_CELLS = 1_000_000
+const MAX_EDIT_CELLS = 1_000_000
 
 const file = (repo: string, build: string): string =>
   join(buildDir(repo, build), 'data', 'edits.json')
@@ -14,10 +14,7 @@ const file = (repo: string, build: string): string =>
 /** The build's hand edits, or null when it has none. */
 export async function readEdits(repo: string, build: string): Promise<EditsFile | null> {
   const path = file(repo, build)
-  const text = await readFile(path, 'utf8').catch((e: NodeJS.ErrnoException) => {
-    if (e.code === 'ENOENT') return null
-    throw e
-  })
+  const text = await readFile(path, 'utf8').catch(ignoreMissing(null))
   return text === null ? null : EditsFileSchema.parse(JSON.parse(text))
 }
 

@@ -10,7 +10,7 @@ const text = (v: unknown): string =>
     .join('\n')
 let n = 0
 
-function parseTimestamp(value: unknown): number | undefined {
+export function parseTimestamp(value: unknown): number | undefined {
   if (typeof value === 'number' && Number.isFinite(value))
     return value > 1e12 ? value : value * 1000
   if (typeof value === 'string' && value) {

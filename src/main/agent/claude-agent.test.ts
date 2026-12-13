@@ -4,7 +4,7 @@ import { join } from 'path'
 import { expect, it, vi } from 'vitest'
 import { SettingsSchema } from '@shared/api'
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk'
-import { AgentService, diskSkills } from './agent'
+import { AgentService, diskSkills, type AgentDeps } from './agent'
 import { ReviewQueue } from '../workspace/review'
 
 const sdk = vi.hoisted(() => ({
@@ -24,7 +24,7 @@ const sdk = vi.hoisted(() => ({
 vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
   tool: (
     name: string,
-    _description: string,
+    _desc: string,
     _shape: unknown,
     handler: (args: unknown) => Promise<unknown>
   ) => {
@@ -58,46 +58,47 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
   }
 }))
 vi.mock('../app/settings', () => ({ pythonEnv: () => ({ ...process.env }) }))
-const KEY = 'sk-ant-api03-fixture'
 vi.mock('./provider-config', () => ({ claudePrerequisites: () => null }))
 vi.mock('./agent-resources', () => ({ agentResources: () => ({ instructions: '', critic: '' }) }))
+
+const KEY = 'sk-ant-api03-fixture'
+const turn = {
+  provider: 'claude' as const,
+  build: 'tower',
+  text: 'hi',
+  resume: null,
+  model: null,
+  effort: null
+}
+const planner = (key: string | null = KEY, tools: AgentDeps['tools'] = {} as never): AgentService =>
+  new AgentService({
+    settings: () => SettingsSchema.parse({ workspace: 'workspace' }),
+    emit: vi.fn(),
+    addRule: vi.fn(),
+    apiKey: () => key,
+    tools
+  })
+const callTool = (
+  name: string,
+  input: Record<string, unknown>,
+  toolUseID: string
+): ReturnType<CanUseTool> =>
+  sdk.canUseTool!(name, input, { toolUseID, signal: new AbortController().signal } as never)
 
 it.each(['interrupt', 'close', 'failure'] as const)(
   'cancels Claude reviews on %s',
   async (action) => {
     const queue = new ReviewQueue(vi.fn())
-    const settings = SettingsSchema.parse({
-      workspace: 'workspace',
-      python: '',
-      claude: '',
-      jar: '',
-      pack: '',
-      schematics: ''
+    const agent = planner(KEY, {
+      show: vi.fn(),
+      sheet: vi.fn(),
+      status: vi.fn(),
+      logRound: vi.fn(),
+      versions: async () => ['builds/tower/out/a.litematic'],
+      ask: (req, signal) => queue.ask(req, signal)
     })
-    const agent = new AgentService({
-      settings: () => settings,
-      emit: vi.fn(),
-      addRule: vi.fn(),
-      apiKey: () => KEY,
-      tools: {
-        show: vi.fn(),
-        sheet: vi.fn(),
-        status: vi.fn(),
-        logRound: vi.fn(),
-        versions: async () => ['builds/tower/out/a.litematic'],
-        ask: (req, signal) => queue.ask(req, signal)
-      }
-    })
-    const send = {
-      provider: 'claude' as const,
-      build: 'tower',
-      text: 'review',
-      resume: null,
-      model: null,
-      effort: null
-    }
     try {
-      await agent.send(send)
+      await agent.send({ ...turn, text: 'review' })
       const review = sdk.tools.get('request_review')!({
         build: 'tower',
         question: '?',
@@ -110,7 +111,7 @@ it.each(['interrupt', 'close', 'failure'] as const)(
       } else await agent[action]()
       expect(queue.list()).toEqual([])
       await expect(review).resolves.toMatchObject({ content: [{ text: 'declined' }] })
-      await agent.send(send)
+      await agent.send({ ...turn, text: 'review' })
       const next = sdk.tools.get('request_review')!({
         build: 'tower',
         question: 'again',
@@ -124,31 +125,6 @@ it.each(['interrupt', 'close', 'failure'] as const)(
     }
   }
 )
-
-const planner = (key: string | null = KEY): AgentService =>
-  new AgentService({
-    settings: () =>
-      SettingsSchema.parse({
-        workspace: 'workspace',
-        python: '',
-        claude: '',
-        jar: '',
-        pack: '',
-        schematics: ''
-      }),
-    emit: vi.fn(),
-    addRule: vi.fn(),
-    apiKey: () => key,
-    tools: {} as never
-  })
-const turn = {
-  provider: 'claude' as const,
-  build: 'tower',
-  text: 'hi',
-  resume: null,
-  model: null,
-  effort: null
-}
 
 it('rewinds to the message immediately before a Claude prompt', async () => {
   sdk.history.mockResolvedValue([
@@ -205,7 +181,6 @@ it('forks through a Claude prompt and its reply (including tool results), and ta
 
 it('runs Claude only on the user API key and refuses a subscription login', async () => {
   await expect(planner(null).send(turn)).rejects.toThrow(/Anthropic API key/)
-
   const agent = planner()
   try {
     process.env.CLAUDE_CODE_OAUTH_TOKEN = 'subscription'
@@ -216,7 +191,6 @@ it('runs Claude only on the user API key and refuses a subscription login', asyn
     expect(sdk.env.ANTHROPIC_BASE_URL).toBeUndefined()
     agent.close()
 
-    // the account check before the first turn
     sdk.source = 'none'
     await expect(agent.send(turn)).rejects.toThrow(/subscription login/)
     expect(agent.state).toMatchObject({
@@ -224,7 +198,6 @@ it('runs Claude only on the user API key and refuses a subscription login', asyn
       error: expect.stringMatching(/subscription/)
     })
 
-    // and the init message, should the CLI report a subscription after the check
     sdk.source = 'ANTHROPIC_API_KEY'
     sdk.messages.push({ type: 'system', subtype: 'init', apiKeySource: 'none', session_id: 's' })
     await agent.send(turn)
@@ -243,88 +216,73 @@ it('runs Claude only on the user API key and refuses a subscription login', asyn
 })
 
 it.each([
-  ['allow', undefined, 'default', 'default'],
-  ['allow', 'auto', 'auto', 'default'], // the CLI runs Auto in its own default mode, the app allows each call
-  ['deny', 'auto', 'plan', undefined]
-] as const)(
-  'ExitPlanMode %s (then %s) leaves the mode at %s',
-  async (decision, next, mode, cli) => {
-    const agent = planner()
-    try {
-      await agent.send({
-        provider: 'claude',
-        build: 'tower',
-        text: 'plan it',
-        resume: null,
-        model: null,
-        effort: null,
-        mode: 'plan'
-      })
-      expect(agent.state.mode).toBe('plan')
-      const result = sdk.canUseTool!('ExitPlanMode', { plan: '1. walls' }, {
-        toolUseID: 'exit',
-        signal: new AbortController().signal
-      } as never)
-      await vi.waitFor(() => expect(agent.pending()).toHaveLength(1))
-      expect(agent.pending()[0].rule).toBeNull()
-      agent.permit({ id: 'exit', decision, mode: next })
-      expect(await result).toMatchObject(
-        decision === 'allow'
-          ? { behavior: 'allow', updatedPermissions: [{ type: 'setMode', mode: cli }] }
-          : { behavior: 'deny', message: expect.stringMatching(/keep planning/) }
-      )
-      expect(agent.state.mode).toBe(mode)
-    } finally {
-      agent.close()
-    }
+  { decision: 'allow' as const, mode: 'default', cli: 'default' },
+  {
+    decision: 'allow' as const,
+    next: 'auto' as const,
+    mode: 'auto',
+    cli: 'default',
+    editedPlan: '1. User edited plan'
+  },
+  { decision: 'deny' as const, next: 'auto' as const, mode: 'plan', expectedMsg: /keep planning/ },
+  {
+    decision: 'deny' as const,
+    mode: 'plan',
+    feedback: 'Make walls 20 tall.',
+    expectedMsg: 'Make walls 20 tall.'
   }
-)
+])('ExitPlanMode $decision transitions to $mode', async (c) => {
+  const agent = planner()
+  try {
+    await agent.send({ ...turn, mode: 'plan' })
+    expect(agent.state.mode).toBe('plan')
+    const result = callTool('ExitPlanMode', { plan: '1. walls' }, 'exit')
+    await vi.waitFor(() => expect(agent.pending()).toHaveLength(1))
+    expect(agent.pending()[0].rule).toBeNull()
+    agent.permit({
+      id: 'exit',
+      decision: c.decision,
+      mode: c.next,
+      feedback: c.feedback,
+      editedPlan: c.editedPlan
+    })
+    expect(await result).toMatchObject(
+      c.decision === 'allow'
+        ? {
+            behavior: 'allow',
+            ...(c.editedPlan ? { updatedInput: { plan: c.editedPlan } } : {}),
+            updatedPermissions: [{ type: 'setMode', mode: c.cli }]
+          }
+        : {
+            behavior: 'deny',
+            message:
+              typeof c.expectedMsg === 'string'
+                ? c.expectedMsg
+                : expect.stringMatching(c.expectedMsg!)
+          }
+    )
+    expect(agent.state.mode).toBe(c.mode)
+  } finally {
+    agent.close()
+  }
+})
 
 it('tracks self-entered plan mode so switching back to Auto updates the CLI mode', async () => {
   const agent = planner()
   sdk.setPermissionMode.mockClear()
   try {
-    await agent.send({
-      provider: 'claude',
-      build: 'tower',
-      text: 'build it',
-      resume: null,
-      model: null,
-      effort: null,
-      mode: 'auto'
-    })
+    await agent.send({ ...turn, mode: 'auto' })
     expect(agent.state.mode).toBe('auto')
-    const allowed = await sdk.canUseTool!('EnterPlanMode', {}, {
-      toolUseID: 'enter',
-      signal: new AbortController().signal
-    } as never)
-    expect(allowed).toMatchObject({ behavior: 'allow' })
+    expect(await callTool('EnterPlanMode', {}, 'enter')).toMatchObject({ behavior: 'allow' })
     expect(agent.state.mode).toBe('plan')
-
-    await agent.send({
-      provider: 'claude',
-      build: 'tower',
-      text: 'implement the plan',
-      resume: null,
-      model: null,
-      effort: null,
-      mode: 'auto'
-    })
+    await agent.send({ ...turn, mode: 'auto' })
     expect(sdk.setPermissionMode).toHaveBeenCalledWith('default')
     expect(agent.state.mode).toBe('auto')
     agent.close()
 
     sdk.setPermissionMode.mockClear()
     sdk.messages.push({ type: 'system', subtype: 'status', status: null, permissionMode: 'plan' })
-    await agent.send({
-      provider: 'claude',
-      build: 'tower',
-      text: 'plan again',
-      resume: null,
-      model: null,
-      effort: null,
-      mode: 'auto'
-    })
+    await agent.send({ ...turn, mode: 'auto' })
     await vi.waitFor(() => expect(agent.state.mode).toBe('plan'))
     await agent.setMode('auto')
     expect(sdk.setPermissionMode).toHaveBeenCalledWith('default')
@@ -361,19 +319,8 @@ it.each([
 ] as const)('%s %s a guarded Bash call', async (mode, verb) => {
   const agent = planner()
   try {
-    await agent.send({
-      provider: 'claude',
-      build: 'tower',
-      text: 'ship it',
-      resume: null,
-      model: null,
-      effort: null,
-      mode
-    })
-    const result = sdk.canUseTool!('Bash', { command: 'git push' }, {
-      toolUseID: 'push',
-      signal: new AbortController().signal
-    } as never)
+    await agent.send({ ...turn, mode })
+    const result = callTool('Bash', { command: 'git push' }, 'push')
     if (verb === 'allows') expect(await result).toMatchObject({ behavior: 'allow' })
     else {
       await vi.waitFor(() => expect(agent.pending()).toHaveLength(1))
@@ -412,10 +359,7 @@ it('handles AskUserQuestion interactively even in auto mode, returning answers a
         }
       ]
     }
-    const pending = sdk.canUseTool!('AskUserQuestion', input, {
-      toolUseID: 'ask-1',
-      signal: new AbortController().signal
-    } as never)
+    const pending = callTool('AskUserQuestion', input, 'ask-1')
     await vi.waitFor(() => expect(agent.pending()).toHaveLength(1))
     expect(agent.pending()[0]).toMatchObject({
       kind: 'question',
@@ -439,96 +383,13 @@ it('handles AskUserQuestion interactively even in auto mode, returning answers a
         annotations: { 'Which stone?': { preview: 'deepslate_bricks' } }
       }
     })
-
-    // Skipping returns a friendly deny message
-    const skipped = sdk.canUseTool!('AskUserQuestion', input, {
-      toolUseID: 'ask-2',
-      signal: new AbortController().signal
-    } as never)
+    const skipped = callTool('AskUserQuestion', input, 'ask-2')
     await vi.waitFor(() => expect(agent.pending()).toHaveLength(1))
     agent.permit({ id: 'ask-2', decision: 'deny' })
     expect(await skipped).toMatchObject({
       behavior: 'deny',
       message: expect.stringMatching(/skipped these questions/)
     })
-  } finally {
-    agent.close()
-  }
-})
-
-it('passes ExitPlanMode revision feedback on deny and editedPlan on allow', async () => {
-  const agent = planner()
-  try {
-    await agent.send({ ...turn, mode: 'plan' })
-    const revise = sdk.canUseTool!('ExitPlanMode', { plan: '1. Old plan' }, {
-      toolUseID: 'plan-1',
-      signal: new AbortController().signal
-    } as never)
-    await vi.waitFor(() => expect(agent.pending()).toHaveLength(1))
-    agent.permit({ id: 'plan-1', decision: 'deny', feedback: 'Make the walls 20 blocks tall.' })
-    expect(await revise).toEqual({
-      behavior: 'deny',
-      message: 'Make the walls 20 blocks tall.'
-    })
-    expect(agent.state.mode).toBe('plan')
-
-    const approveEdited = sdk.canUseTool!('ExitPlanMode', { plan: '1. Revised plan' }, {
-      toolUseID: 'plan-2',
-      signal: new AbortController().signal
-    } as never)
-    await vi.waitFor(() => expect(agent.pending()).toHaveLength(1))
-    agent.permit({
-      id: 'plan-2',
-      decision: 'allow',
-      mode: 'auto',
-      editedPlan: '1. User edited plan'
-    })
-    expect(await approveEdited).toMatchObject({
-      behavior: 'allow',
-      updatedInput: { plan: '1. User edited plan' },
-      updatedPermissions: [{ type: 'setMode', mode: 'default', destination: 'session' }]
-    })
-    expect(agent.state.mode).toBe('auto')
-  } finally {
-    agent.close()
-  }
-})
-
-it('forwards prompt_suggestion messages as normalized suggestion events', async () => {
-  const events: { channel: string; payload: unknown }[] = []
-  const agent = new AgentService({
-    settings: () =>
-      SettingsSchema.parse({
-        workspace: 'workspace',
-        python: '',
-        claude: '',
-        jar: '',
-        pack: '',
-        schematics: ''
-      }),
-    emit: (channel, payload) => events.push({ channel, payload }),
-    addRule: vi.fn(),
-    apiKey: () => KEY,
-    tools: {} as never
-  })
-  try {
-    sdk.messages.push({
-      type: 'prompt_suggestion',
-      suggestion: 'Run build.py proto and check the sheet',
-      uuid: 'sug-1',
-      session_id: 's1'
-    })
-    await agent.send(turn)
-    await vi.waitFor(() =>
-      expect(events).toContainEqual({
-        channel: 'agent:msg',
-        payload: {
-          type: 'suggestion',
-          id: 'sug-1',
-          text: 'Run build.py proto and check the sheet'
-        }
-      })
-    )
   } finally {
     agent.close()
   }

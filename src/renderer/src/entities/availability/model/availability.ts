@@ -27,8 +27,6 @@ export function useBridge<M extends BridgeMethod>(
   return useQuery({
     queryKey: ['bridge', method, params, minecraftVersion],
     queryFn: () => studio.bridge.call(method, params!, undefined, minecraftVersion),
-    enabled:
-      params !== null &&
-      !!availability?.features[['render', 'compare'].includes(method) ? 'render' : 'engine'].ok
+    enabled: params !== null && !!availability?.features.engine.ok
   })
 }

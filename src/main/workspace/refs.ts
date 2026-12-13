@@ -6,7 +6,7 @@ import { join } from 'path'
 import { RefsIndexSchema, type Ref, type RefAdd, type RefUpdate } from '@shared/api'
 import { writeAtomic } from './paths'
 
-export const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'webp', 'gif']
+const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'webp', 'gif']
 const MAX_IMAGE = 25 * 1024 * 1024
 
 function readStoredRefs(dir: string): Ref[] {
@@ -89,10 +89,6 @@ export function updateRef(dir: string, id: string, patch: RefUpdate): Ref {
   return next.kind === 'image' && (!next.file || !existsSync(join(dir, next.file)))
     ? { ...next, missing: true }
     : next
-}
-
-export function setRefNote(dir: string, id: string, note: string): void {
-  updateRef(dir, id, { note })
 }
 
 /** Drops the ref from the index; its image goes to the Recycle Bin. */

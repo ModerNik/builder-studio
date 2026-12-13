@@ -26,7 +26,7 @@ import { IconButton } from '@/shared/ui/common/parts'
 import { menuItem } from '@/shared/ui/common/styles'
 import { useWorkbench } from '@/widgets/workbench-shell/model/context'
 import type { WorkbenchPanel } from '@/widgets/workbench-shell/ui/Dock'
-import { useBuilds } from '@/entities/build/model/builds'
+import { buildDisplayName, useBuilds } from '@/entities/build/model/builds'
 import { useReview } from '@/entities/review/model/review'
 import { useVariants } from '@/features/agent-chat/model/variants'
 import { useAgent, useAgentPrefs } from '@/features/agent-chat/model/agent'
@@ -100,11 +100,10 @@ export function Shell(): ReactElement {
   useAppSubscriptions(pathname, current)
 
   const page = !current
-  const labelOf = (id: string): string => builds.find((b) => b.name === id)?.displayName ?? id
   const crumbs: Crumb[] = current
     ? [
         {
-          label: labelOf(current),
+          label: buildDisplayName(builds, current),
           menu: {
             label: 'Switch build',
             items: builds.map((b) => ({ id: b.name, label: b.displayName || b.name })),

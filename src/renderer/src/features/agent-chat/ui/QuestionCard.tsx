@@ -172,32 +172,33 @@ export function QuestionCard({
         >
           {current.options.map((opt) => {
             const isPicked = picked.includes(opt.label)
+            const cardClass = cn(
+              'flex min-h-(--density-row) min-w-0 cursor-pointer items-start gap-2.5 rounded-md border p-2 transition-[border-color,background-color] duration-fast ease-standard',
+              isPicked
+                ? 'border-primary-solid bg-primary-subtle'
+                : 'border-border-default bg-surface-panel can-hover:border-border-strong can-hover:bg-surface-hover'
+            )
+            const previewHandlers = {
+              onMouseEnter: () => opt.preview && setHoveredPreview(opt.preview),
+              onMouseLeave: () => setHoveredPreview(null)
+            }
+            const body = (
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-base font-medium wrap-anywhere text-fg">{opt.label}</span>
+                {opt.description && (
+                  <span className="text-sm wrap-anywhere text-fg-secondary">{opt.description}</span>
+                )}
+              </span>
+            )
             if (current.multiSelect) {
               return (
-                <label
-                  key={opt.label}
-                  onMouseEnter={() => opt.preview && setHoveredPreview(opt.preview)}
-                  onMouseLeave={() => setHoveredPreview(null)}
-                  className={cn(
-                    'flex min-h-(--density-row) min-w-0 cursor-pointer items-start gap-2.5 rounded-md border p-2 transition-[border-color,background-color] duration-fast ease-standard',
-                    isPicked
-                      ? 'border-primary-solid bg-primary-subtle'
-                      : 'border-border-default bg-surface-panel can-hover:border-border-strong can-hover:bg-surface-hover'
-                  )}
-                >
+                <label key={opt.label} {...previewHandlers} className={cardClass}>
                   <Checkbox
                     checked={isPicked}
                     onCheckedChange={() => toggleMulti(opt.label)}
                     className="mt-0.5"
                   />
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="text-base font-medium wrap-anywhere text-fg">{opt.label}</span>
-                    {opt.description && (
-                      <span className="text-sm wrap-anywhere text-fg-secondary">
-                        {opt.description}
-                      </span>
-                    )}
-                  </span>
+                  {body}
                 </label>
               )
             }
@@ -208,15 +209,9 @@ export function QuestionCard({
                 role="radio"
                 aria-checked={isPicked}
                 onClick={() => pickSingle(opt.label)}
-                onMouseEnter={() => opt.preview && setHoveredPreview(opt.preview)}
-                onMouseLeave={() => setHoveredPreview(null)}
+                {...previewHandlers}
                 onFocus={() => opt.preview && setHoveredPreview(opt.preview)}
-                className={cn(
-                  'focus-ring flex min-h-(--density-row) w-full min-w-0 cursor-pointer items-start gap-2.5 rounded-md border p-2 text-left transition-[border-color,background-color] duration-fast ease-standard',
-                  isPicked
-                    ? 'border-primary-solid bg-primary-subtle'
-                    : 'border-border-default bg-surface-panel can-hover:border-border-strong can-hover:bg-surface-hover'
-                )}
+                className={cn('focus-ring w-full text-left', cardClass)}
               >
                 <span
                   aria-hidden
@@ -227,14 +222,7 @@ export function QuestionCard({
                 >
                   {isPicked && <span className="size-2 rounded-full bg-primary-solid" />}
                 </span>
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-base font-medium wrap-anywhere text-fg">{opt.label}</span>
-                  {opt.description && (
-                    <span className="text-sm wrap-anywhere text-fg-secondary">
-                      {opt.description}
-                    </span>
-                  )}
-                </span>
+                {body}
               </button>
             )
           })}

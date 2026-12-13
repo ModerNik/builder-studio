@@ -1,15 +1,16 @@
 // Model hooks for Render Studio: loads build/version/pack/edits and runs IPC image exports.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import type { EditsFile, RenderImageFormat } from '@shared/api'
+import type { RenderImageFormat } from '@shared/api'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 import { queryClient, studio } from '@/shared/api/studio'
 import { buildUrl } from '@/shared/lib/urls'
 import { useBuild } from '@/entities/build/model/builds'
 import { useMinecraftPack, useSettings } from '@/entities/settings/model/settings'
 import { versionName, type BuildVersion } from '@/entities/build/model/workspace'
+import { decodeLayer, viewLayer, type Layer } from '@/entities/block-edit/model/history'
 import { useEdits } from '@/entities/block-edit/model/store'
-import { AIR } from '@/entities/viewer/model/edits'
+import { AIR, keyCell } from '@/entities/viewer/model/edits'
 import { encodeCanvas } from '@/entities/viewer/lib/cinematic/compose'
 import type { PresetId, StudioSettings } from '@/entities/viewer/lib/cinematic/presets'
 import {
@@ -20,23 +21,20 @@ import {
   type SheetViewerItem
 } from './store'
 
-function decodeEditsFile(
-  file: EditsFile,
+const EMPTY_EDITS: [number, number, number, string][] = []
+const EMPTY_LAYER: Layer = new Map()
+
+function layerToCells(
+  layer: Layer,
   origin?: readonly [number, number, number]
 ): [number, number, number, string][] {
-  const [ox = 0, oy = 0, oz = 0] = origin ?? []
-  const out: [number, number, number, string][] = []
-  for (let i = 0; i < file.cells.length; i += 4) {
-    const x = file.cells[i] - ox
-    const y = file.cells[i + 1] - oy
-    const z = file.cells[i + 2] - oz
-    const s = file.cells[i + 3]
-    out.push([x, y, z, s > 0 ? (file.states[s - 1] ?? AIR) : AIR])
-  }
-  return out
+  if (layer.size === 0) return EMPTY_EDITS
+  const shifted = origin ? viewLayer(layer, origin) : layer
+  return [...shifted.entries()].map(([key, state]) => {
+    const [x, y, z] = keyCell(key)
+    return [x, y, z, state ?? AIR]
+  })
 }
-
-const EMPTY_EDITS: [number, number, number, string][] = []
 
 export interface RenderTargetData {
   launch: RenderStudioLaunch | null
@@ -79,12 +77,11 @@ export function useRenderTarget(): RenderTargetData {
   // Read live unsaved hand edits from the block-editor store when viewing this build, else fall back to disk
   const liveEditsBuild = useEdits((s) => s.build)
   const liveLayer = useEdits((s) => s.history.layer)
-  const [diskEdits, setDiskEdits] = useState<{
-    build: string
-    cells: [number, number, number, string][]
-  }>({ build: '', cells: [] })
+  const [diskEdits, setDiskEdits] = useState<{ build: string; layer: Layer }>({
+    build: '',
+    layer: EMPTY_LAYER
+  })
 
-  const origin = version?.origin
   useEffect(() => {
     if (!open || !buildName || !isNewest || liveEditsBuild === buildName) return
     let stale = false
@@ -92,29 +89,24 @@ export function useRenderTarget(): RenderTargetData {
       .read(buildName)
       .then((file) => {
         if (stale) return
-        setDiskEdits({ build: buildName, cells: file ? decodeEditsFile(file, origin) : [] })
+        setDiskEdits({ build: buildName, layer: decodeLayer(file) })
       })
       .catch(() => {
-        if (!stale) setDiskEdits({ build: buildName, cells: [] })
+        if (!stale) setDiskEdits({ build: buildName, layer: EMPTY_LAYER })
       })
     return () => {
       stale = true
     }
-  }, [open, buildName, isNewest, liveEditsBuild, origin])
+  }, [open, buildName, isNewest, liveEditsBuild])
 
-  const edits = useMemo<[number, number, number, string][]>(() => {
-    if (!isNewest) return EMPTY_EDITS
-    if (liveEditsBuild === buildName) {
-      if (liveLayer.size === 0) return EMPTY_EDITS
-      return [...liveLayer.entries()].map(([key, state]) => {
-        const [x, y, z] = key.split(',').map(Number)
-        return [x, y, z, state ?? AIR]
-      })
-    }
-    return diskEdits.build === buildName && diskEdits.cells.length > 0
-      ? diskEdits.cells
-      : EMPTY_EDITS
-  }, [isNewest, liveEditsBuild, buildName, liveLayer, diskEdits])
+  const activeLayer = !isNewest
+    ? null
+    : liveEditsBuild === buildName
+      ? liveLayer
+      : diskEdits.build === buildName
+        ? diskEdits.layer
+        : null
+  const edits = activeLayer ? layerToCells(activeLayer, version?.origin) : EMPTY_EDITS
 
   const sourceUrl = version ? buildUrl(version.path, Math.round(version.mtime)) : null
 

@@ -57,7 +57,7 @@ import {
   useRewindPreview
 } from '@/features/agent-chat/model/panel'
 import type { Item } from '@/features/agent-chat/model/transcript'
-import { type AgentMode, type PermissionAsk, type Permit, type SessionRef } from '@shared/api'
+import { type PermissionAsk, type Permit, type SessionRef } from '@shared/api'
 import { DEFAULT_LINTER_SETTINGS } from '@shared/constants'
 import { hasEnabledLintRule, lintProblems } from '@/shared/lib/format'
 import { useBuild } from '@/entities/build/model/builds'
@@ -372,13 +372,7 @@ function ActiveRewind({
         setPoint(id)
         setError(undefined)
       }}
-      preview={
-        preview.error
-          ? { files: [], unavailable: errorMessage(preview.error) }
-          : preview.isFetching
-            ? undefined
-            : preview.data
-      }
+      preview={rewindPreviewValue(preview)}
       loading={points.isPending}
       error={error ?? (points.error ? errorMessage(points.error) : undefined)}
       running={running}
@@ -388,8 +382,15 @@ function ActiveRewind({
   )
 }
 
-// an approved plan is implemented in Auto, which every provider offers
-const workMode = (): AgentMode => 'auto'
+function rewindPreviewValue(
+  q: ReturnType<typeof useRewindPreview>
+): ReturnType<typeof useRewindPreview>['data'] {
+  return q.error
+    ? { files: [], unavailable: errorMessage(q.error) }
+    : q.isFetching
+      ? undefined
+      : q.data
+}
 
 /** The active thread's transcript, bound to the store. */
 function ActiveTranscript({
@@ -430,11 +431,7 @@ function ActiveTranscript({
       ? editTarget
       : null
   const editPreview = useRewindPreview(activeEdit ? ref : null, build, activeEdit?.point ?? null)
-  const previewValue = editPreview.error
-    ? { files: [], unavailable: errorMessage(editPreview.error) }
-    : editPreview.isFetching
-      ? undefined
-      : editPreview.data
+  const previewValue = rewindPreviewValue(editPreview)
 
   const submitEdit = async (text: string, undoFiles: boolean): Promise<void> => {
     if (!activeEdit || !ref || editSubmitting) return
@@ -571,10 +568,7 @@ function ActiveTranscript({
   )
 }
 
-const reveal = (path: string, sheet: boolean): void =>
-  useShow.setState(
-    sheet ? { path: null, sheet: path, t: Date.now() } : { path, sheet: null, t: Date.now() }
-  )
+const reveal = (path: string): void => useShow.setState({ path, sheet: null, t: Date.now() })
 
 /**
  * The kit transcript with the app's defaults: Allow and Deny go to the Agent panel's own thread unless
@@ -624,7 +618,7 @@ export function Transcript({
       working={working}
       onPermit={(p) => (onPermit ? onPermit(p) : permitActive(p))}
       onSwitchToAuto={onSwitchToAuto}
-      planMode={workMode()}
+      planMode="auto"
       onImplementPlan={onImplementPlan}
       onRevisePlan={onRevisePlan}
       onEditMessage={onEditMessage}
@@ -639,7 +633,7 @@ export function Transcript({
           openSheetViewer({ build, path, mtime: Date.now() })
           return
         }
-        reveal(path, false)
+        reveal(path)
         void navigate({ to: '/build/$name', params: { name: build } })
       }}
       lintProblems={countLint}

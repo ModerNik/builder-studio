@@ -8,7 +8,7 @@ import type { DockPanelSpec, DockSide, SheetSize } from '@/shared/lib/layout'
 import { useWorkbench } from '../model/context'
 import { IconButton, type TabBadgeTone } from '@/shared/ui/common/parts'
 import { focusRing } from '@/shared/ui/common/styles'
-import { useReturnFocus } from '@/shared/lib/focus'
+import { useModalFocus } from '@/shared/lib/focus'
 
 export interface WorkbenchPanel extends DockPanelSpec {
   title: string
@@ -75,20 +75,20 @@ export function PanelSheet({
 }): ReactElement {
   const { dock, tier } = useWorkbench()
   const current = panels.find((p) => p.id === tab) ?? panels[0]
-  const returnFocus = useReturnFocus()
+  const modalFocus = useModalFocus({
+    // start on the sheet, not its first button: a focused button opens its tooltip over the panel
+    onOpenAutoFocus: (e) => {
+      e.preventDefault()
+      ;(e.currentTarget as HTMLElement).focus()
+    }
+  })
   return (
     <Dialog.Root open={!!tab} onOpenChange={(open) => !open && dock({ type: 'close-sheet' })}>
       <Dialog.Portal container={container}>
         <Dialog.Overlay className="workbench-scrim absolute inset-0 z-overlay bg-surface-scrim" />
         <Dialog.Content
           aria-describedby={undefined}
-          {...returnFocus}
-          // start on the sheet, not its first button: a focused button opens its tooltip over the panel
-          onOpenAutoFocus={(e) => {
-            returnFocus.onOpenAutoFocus()
-            e.preventDefault()
-            ;(e.currentTarget as HTMLElement).focus()
-          }}
+          {...modalFocus}
           className={cn(
             'workbench-sheet absolute inset-x-0 bottom-0 z-modal flex flex-col overflow-hidden border-t border-border-default bg-surface-panel shadow-lg outline-none',
             size === 'full' ? 'top-0' : 'h-[min(60%,40rem)] rounded-t-4xl'

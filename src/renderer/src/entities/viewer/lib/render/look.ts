@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { TRANSLUCENT } from './resources'
 import type { Renderer } from './renderer'
+import { buildGameLights, clearLights, sunDirection } from './three-utils'
 
 export type Look = 'game' | 'sun' | 'flat'
 
@@ -87,11 +88,7 @@ export function fitDirectionalShadow(
         i & 2 ? box.max.z : box.min.z
       )
       points.push(
-        new THREE.Vector3(
-          topCorner.x - dir.x * step,
-          box.min.y,
-          topCorner.z - dir.z * step
-        )
+        new THREE.Vector3(topCorner.x - dir.x * step, box.min.y, topCorner.z - dir.z * step)
       )
     }
   }
@@ -154,28 +151,21 @@ export function applyLook(r: Renderer, LOOK: LookOptions): Scene {
   gl.outputColorSpace = THREE.LinearSRGBColorSpace
   gl.shadowMap.enabled = false
   // dispose frees a shadow-casting light's shadow map, which clear() would leave on the GPU
-  for (const l of r.lights.children) if (l instanceof THREE.Light) l.dispose()
-  r.lights.clear()
+  clearLights(r.lights)
   if (LOOK.look === 'flat') r.lights.add(new THREE.AmbientLight(0xffffff, K))
   else if (LOOK.look === 'game') {
     // per-face shade as in the game: up 1.0, down 0.5, N/S 0.8, E/W 0.6 (ambient 0.5 + one light per axis side)
-    r.lights.add(
-      new THREE.AmbientLight(0xffffff, 0.5 * K),
-      dirLight(0.5, [0, 1, 0]),
-      dirLight(0.3, [0, 0, 1]),
-      dirLight(0.3, [0, 0, -1]),
-      dirLight(0.1, [1, 0, 0]),
-      dirLight(0.1, [-1, 0, 0])
-    )
+    r.lights.add(...buildGameLights(centre))
   } else {
     // a sun at a set compass bearing and elevation, casting shadows, plus sky and ground fill
-    const [az, el] = LOOK.sun.map((v) => THREE.MathUtils.degToRad(v))
-    const d = new THREE.Vector3(
-      Math.sin(az) * Math.cos(el),
-      Math.sin(el),
-      -Math.cos(az) * Math.cos(el)
+    const d = sunDirection(LOOK.sun[0], LOOK.sun[1])
+    const sun = dirLight(
+      0.6,
+      d
+        .clone()
+        .multiplyScalar(2 * radius)
+        .toArray()
     )
-    const sun = dirLight(0.6, d.clone().multiplyScalar(2 * radius).toArray())
     sun.castShadow = true
     const mapSize = Math.min(LOOK.shadow, gl.capabilities.maxTextureSize)
     fitDirectionalShadow(sun, box, d, mapSize, false)

@@ -11,14 +11,13 @@ import {
 import { lineSplitter, parseEvent } from '@shared/events'
 import { pythonEnv, resolved } from '../app/settings'
 import { stagingDir } from '../workspace/ship'
+import { killTree } from './kill-tree'
+
+export { killTree }
 
 const LOG_BATCH_MS = 100 // one IPC message per batch: a chatty build sent thousands per second
-// build.py has no dump part: call mcb.dump the way the bridge does, in its own process
-const DUMP =
-  "import sys; from mcb.bridge import dump; print(dump(sys.argv[1], sys.argv[2], int(sys.argv[3]))['text'])"
 
 export function jobArgs(spec: JobSpec): string[] {
-  if (spec.part === 'dump') return ['-c', DUMP, spec.path, spec.axis, String(spec.index)]
   const args = [`builds/${spec.build}/build.py`, spec.part]
   if (spec.noRender) args.push('--no-render')
   if (spec.part === 'full' && spec.format) args.push('--format', spec.format)
@@ -35,13 +34,6 @@ export function jobArgs(spec: JobSpec): string[] {
   for (const [k, v] of Object.entries(flags))
     if (v !== undefined && v !== '') args.push(`--${k}`, String(v))
   return args
-}
-
-export function killTree(child: ChildProcess): void {
-  if (child.pid === undefined || child.exitCode !== null) return
-  if (process.platform === 'win32')
-    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true })
-  else child.kill('SIGKILL')
 }
 
 export class JobService {

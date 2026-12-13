@@ -169,7 +169,6 @@ const studio: StudioApi = {
   refs: {
     list: (build) => invoke('refs:list', build),
     add: (build, ref) => invoke('refs:add', { build, ref }),
-    note: (build, id, note) => invoke('refs:note', { build, id, note }),
     update: (build, id, patch) => invoke('refs:update', { build, id, patch }),
     remove: (build, id) => invoke('refs:remove', { build, id })
   },

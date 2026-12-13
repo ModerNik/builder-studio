@@ -1,6 +1,6 @@
 // Window caption buttons (Minimize, Maximize / Restore, Close) rendered in DOM inside the title bar
 // so modals, scrims, dropdowns and tooltips always layer above them.
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { cn } from '@/shared/lib/utils'
 import { Tip } from '@/shared/ui/common/Tip'
 
@@ -14,7 +14,7 @@ const closeButton = cn(
   'can-hover:bg-danger-solid can-hover:text-danger-on-solid can-press:bg-danger-solid-hover can-press:text-danger-on-solid'
 )
 
-function MinimizeGlyph(): ReactElement {
+function Glyph({ children }: { children: ReactNode }): ReactElement {
   return (
     <svg
       aria-hidden="true"
@@ -24,56 +24,35 @@ function MinimizeGlyph(): ReactElement {
       stroke="currentColor"
       strokeWidth="1"
     >
-      <path d="M0 5h10" />
+      {children}
     </svg>
   )
 }
 
-function MaximizeGlyph(): ReactElement {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 10 10"
-      className="size-2.5"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1"
-    >
-      <rect x="0.5" y="0.5" width="9" height="9" />
-    </svg>
-  )
-}
+const MinimizeGlyph = (): ReactElement => (
+  <Glyph>
+    <path d="M0 5h10" />
+  </Glyph>
+)
 
-function RestoreGlyph(): ReactElement {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 10 10"
-      className="size-2.5"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1"
-    >
-      <rect x="0.5" y="2.5" width="7" height="7" />
-      <path d="M2.5 2.5V0.5h7v7H7.5" />
-    </svg>
-  )
-}
+const MaximizeGlyph = (): ReactElement => (
+  <Glyph>
+    <rect x="0.5" y="0.5" width="9" height="9" />
+  </Glyph>
+)
 
-function CloseGlyph(): ReactElement {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 10 10"
-      className="size-2.5"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1"
-    >
-      <path d="M0.5 0.5l9 9M9.5 0.5l-9 9" />
-    </svg>
-  )
-}
+const RestoreGlyph = (): ReactElement => (
+  <Glyph>
+    <rect x="0.5" y="2.5" width="7" height="7" />
+    <path d="M2.5 2.5V0.5h7v7H7.5" />
+  </Glyph>
+)
+
+const CloseGlyph = (): ReactElement => (
+  <Glyph>
+    <path d="M0.5 0.5l9 9M9.5 0.5l-9 9" />
+  </Glyph>
+)
 
 export function WindowControls({
   maximized,

@@ -2,43 +2,16 @@
 import { app } from 'electron'
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
-import { DEFAULT_LINTER_SETTINGS, SettingsSchema, type PathCheck, type Settings } from '@shared/api'
+import { SettingsSchema, type PathCheck, type Settings } from '@shared/api'
 import { applyDevEnvSettings } from './dev-env'
 import { resolveLocations, runtimeEnv } from './locations'
 import { projectMinecraftVersion } from '../workspace/projects'
+import { isMissing } from '../workspace/paths'
 import { findClaude, findJar } from '../runtime/detect'
 
 const file = (): string => join(app.getPath('userData'), 'settings.json')
 
-const EMPTY: Settings = {
-  version: 2,
-  workspace: '',
-  setup: { step: 'welcome', completed: false },
-  saves: '',
-  resources: '',
-  runtime: '',
-  runtimeHome: '',
-  previousRuntime: '',
-  browser: '',
-  git: '',
-  cache: '',
-  assets: '',
-  importSource: '',
-  python: '',
-  schematics: '',
-  jar: '',
-  claude: '',
-  provider: 'claude',
-  codex: '',
-  gitBash: '',
-  ollamaEndpoint: 'http://127.0.0.1:11434',
-  ollamaModel: '',
-  pack: '',
-  agentAllow: {},
-  variantCap: 3,
-  appearance: { theme: 'dark', scale: 1 },
-  linter: DEFAULT_LINTER_SETTINGS
-}
+const EMPTY: Settings = SettingsSchema.parse({})
 let current: Settings | undefined
 
 export function getSettings(): Settings {
@@ -47,7 +20,7 @@ export function getSettings(): Settings {
     try {
       raw = { ...EMPTY, ...JSON.parse(readFileSync(file(), 'utf8')) }
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+      if (!isMissing(e)) throw e
       raw = { ...EMPTY }
     }
     if (!app.isPackaged) raw = applyDevEnvSettings(raw)

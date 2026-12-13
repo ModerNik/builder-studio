@@ -1,6 +1,6 @@
 // The Edit tab and the tool rail: the tool, the block to place, the selection, what clicks and hovers in the
 // 3D view do, undo and redo, and saving the hand edits to builds/<b>/data/edits.json.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { studio } from '@/shared/api/studio'
 import { useShortcuts } from '@/shared/lib/shortcuts'
@@ -197,8 +197,8 @@ export function useBlockEditor({
     setMovesFor(selection)
     setMoves(STILL)
   }
-  const blocks = useMemo(() => registry.data ?? [], [registry.data])
-  const byId = useMemo(() => new Map(blocks.map((b) => [b.id, b])), [blocks])
+  const blocks = registry.data ?? []
+  const byId = new Map(blocks.map((b) => [b.id, b]))
 
   // load the build's hand edits once a session; a file that cannot be read is never overwritten
   useEffect(() => {
@@ -300,15 +300,11 @@ export function useBlockEditor({
   }
 
   // the block to place, and how it replaces another (Paint, Fill)
-  const block = useMemo(
-    (): Block | null =>
-      place && {
-        state: fullState(place.info, place.props),
-        // the old block's states win where the new block has them (fullState drops the rest)
-        swap: (from) => fullState(place.info, { ...place.props, ...parseState(from).props })
-      },
-    [place]
-  )
+  const block: Block | null = place && {
+    state: fullState(place.info, place.props),
+    // the old block's states win where the new block has them (fullState drops the rest)
+    swap: (from) => fullState(place.info, { ...place.props, ...parseState(from).props })
+  }
   const onPick = (p: ViewerPick): void => {
     if (p.button === -1) return onSelect?.(p) // inspectCell, not a click
     if (p.button !== 0) return
@@ -377,17 +373,13 @@ export function useBlockEditor({
   const transforming = editable && tool === 'transform'
   const tbox = transforming && selection && volume(selection) <= MAX_CELLS ? selection : null
   const copy = options.transform.mode === 'copy'
-  const tblocks = useMemo(
-    () => (tbox ? transformed(tbox, STILL, readOf(history.layer, reader, origin)).length : null),
-    [tbox, history.layer, reader, origin]
-  )
-  const tchanges = useMemo(
-    () =>
-      tbox && moved(moves)
-        ? transformEdit(tbox, moves, readOf(history.layer, reader, origin), copy)
-        : null,
-    [tbox, moves, history.layer, reader, origin, copy]
-  )
+  const tblocks = tbox
+    ? transformed(tbox, STILL, readOf(history.layer, reader, origin)).length
+    : null
+  const tchanges =
+    tbox && moved(moves)
+      ? transformEdit(tbox, moves, readOf(history.layer, reader, origin), copy)
+      : null
   const applyTransform = (): void => {
     if (!tbox || !tchanges) return
     const n = tchanges.filter(([, s]) => s !== null).length
@@ -485,45 +477,44 @@ export function useBlockEditor({
 
   const hovering = editable && HOVERED.has(tool)
   // what the tool would change: the stroke being drawn, or one application where the pointer is
-  const preview = useMemo(() => {
-    if (pending) return pending
-    if (tchanges) return new Map(tchanges.map(([c, v]) => [key(c), v]))
-    if (!hovering || !hover || !STROKES.has(tool)) return null
-    const read = readOf(history.layer, reader, origin)
-    const at = anchorOf(tool, options, hover)
-    const cells = drawAt(tool, options, at, read, block).slice(0, MAX_CELLS)
-    return new Map(cells.map(([c, v]) => [key(c), v]))
-  }, [pending, tchanges, hovering, hover, tool, options, history.layer, reader, origin, block])
-  const ghost = useMemo(() => {
-    if (!preview?.size) return undefined
+  const preview: ReadonlyMap<string, string | null> | null = pending
+    ? pending
+    : tchanges
+      ? new Map(tchanges.map(([c, v]) => [key(c), v]))
+      : hovering && hover && STROKES.has(tool)
+        ? new Map(
+            drawAt(
+              tool,
+              options,
+              anchorOf(tool, options, hover),
+              readOf(history.layer, reader, origin),
+              block
+            )
+              .slice(0, MAX_CELLS)
+              .map(([c, v]) => [key(c), v])
+          )
+        : null
+  const ghost: GhostCell[] | undefined = (() => {
+    if (!preview || !preview.size) return undefined
     const tint = new Map<string, string | undefined>()
     return [...preview].map(([k, s]): GhostCell => {
       if (s === null) return { cell: keyCell(k), erase: true }
       if (!tint.has(s)) tint.set(s, blockColor(colors, s) ?? undefined)
       return { cell: keyCell(k), color: tint.get(s) }
     })
-  }, [preview, colors])
-  const editBoxes = useMemo(() => {
-    const boxes: EditBox[] = []
-    if (selection) boxes.push({ min: selection.min, max: selection.max, tone: 'select' })
-    if (tbox && moved(moves)) boxes.push({ ...landing(tbox, moves), tone: 'place' })
-    if (hovering && hover && !STROKES.has(tool)) {
-      if ((tool === 'place' && place) || (tool === 'fill' && options.fill.mode === 'air'))
-        boxes.push({ min: hover.adjacent, max: hover.adjacent, tone: 'place' })
-      else if (tool === 'erase') boxes.push({ min: hover.cell, max: hover.cell, tone: 'erase' })
-      else boxes.push({ min: hover.cell, max: hover.cell, tone: 'hover' })
-    }
-    return boxes
-  }, [selection, tbox, moves, hovering, hover, tool, place, options.fill.mode])
+  })()
+  const editBoxes: EditBox[] = []
+  if (selection) editBoxes.push({ min: selection.min, max: selection.max, tone: 'select' })
+  if (tbox && moved(moves)) editBoxes.push({ ...landing(tbox, moves), tone: 'place' })
+  if (hovering && hover && !STROKES.has(tool)) {
+    if ((tool === 'place' && place) || (tool === 'fill' && options.fill.mode === 'air'))
+      editBoxes.push({ min: hover.adjacent, max: hover.adjacent, tone: 'place' })
+    else if (tool === 'erase') editBoxes.push({ min: hover.cell, max: hover.cell, tone: 'erase' })
+    else editBoxes.push({ min: hover.cell, max: hover.cell, tone: 'hover' })
+  }
   const rulerTo = ends?.to ?? (tool === 'ruler' && hover ? hover.cell : null)
-  const measure = useMemo(
-    () => (ends && rulerTo ? { from: ends.from, to: rulerTo } : null),
-    [ends, rulerTo]
-  )
-  const edits = useMemo(
-    () => (newest && loaded ? viewLayer(history.layer, origin) : undefined),
-    [newest, loaded, history.layer, origin]
-  )
+  const measure: Measure | null = ends && rulerTo ? { from: ends.from, to: rulerTo } : null
+  const edits = newest && loaded ? viewLayer(history.layer, origin) : undefined
 
   const keysOn = editable && active
   useShortcuts([

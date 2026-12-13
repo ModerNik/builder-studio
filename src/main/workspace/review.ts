@@ -12,8 +12,6 @@ import {
 import { writeAtomic } from './paths'
 import { buildDir, parseDesign } from './projects'
 
-export { writeAtomic }
-
 /** The `## Status` heading and its body, up to the next `## ` heading ('' when there is none). */
 export function statusBlock(md: string): string {
   const m = /^##\s+Status\b[^\n]*\n(?:(?!##\s)[^\n]*\n?)*/im.exec(md)

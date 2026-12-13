@@ -1,5 +1,4 @@
-// Plain constants shared by main and renderer. No zod here: the renderer imports this at boot.
-import type { AgentCapabilities, LinterSettings, LintRuleToggles, Provider } from './api'
+// Plain constants and pure types shared by main and renderer. No zod here: the renderer imports this at boot.
 
 export const PROJECT_NAME_MAX_LENGTH = 100
 
@@ -8,6 +7,19 @@ export const MCP_PORT = 7341
 export const MCP_URL = `http://127.0.0.1:${MCP_PORT}/mcp`
 
 export const PROVIDERS = ['claude', 'codex', 'ollama'] as const
+export type Provider = (typeof PROVIDERS)[number]
+// the Claude SDK's PermissionMode names: Manual, Accept edits, Auto (a classifier approves), Plan
+export const MODES = ['default', 'acceptEdits', 'auto', 'plan'] as const
+export type AgentMode = (typeof MODES)[number]
+export interface AgentCapabilities {
+  variants: boolean
+  fork: boolean
+  compact: boolean
+  cost: boolean
+  effort: boolean
+  mcpToggle: boolean // MCP servers switch on and off in a live session
+  modes: readonly AgentMode[] // the permission modes the composer offers
+}
 const CLAUDE = {
   variants: true,
   fork: true,
@@ -48,6 +60,12 @@ export const LINT_RULES = [
   'see_through',
   'groove'
 ] as const
+export type LintRule = (typeof LINT_RULES)[number]
+export type LintRuleToggles = Record<LintRule, boolean>
+export interface LinterSettings {
+  enabled: boolean
+  rules: LintRuleToggles
+}
 export const DEFAULT_LINT_RULES: LintRuleToggles = {
   floating: false,
   unattached: true,
@@ -67,5 +85,3 @@ export const DEFAULT_LINTER_SETTINGS: LinterSettings = {
 export const MAX_JOBS = 30 // jobs main and the renderer keep, newest first
 export const MAX_JOB_LOG = 5000 // lines a job keeps: the tail, where a failure's traceback is
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
-// the Claude SDK's PermissionMode names: Manual, Accept edits, Auto (a classifier approves), Plan
-export const MODES = ['default', 'acceptEdits', 'auto', 'plan'] as const

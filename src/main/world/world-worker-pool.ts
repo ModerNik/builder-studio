@@ -39,6 +39,19 @@ interface ShardSlot {
   idle?: NodeJS.Timeout
 }
 
+export function toExactArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  if (
+    bytes.buffer instanceof ArrayBuffer &&
+    bytes.byteOffset === 0 &&
+    bytes.byteLength === bytes.buffer.byteLength
+  ) {
+    return bytes.buffer
+  }
+  const copy = new Uint8Array(bytes.byteLength)
+  copy.set(bytes)
+  return copy.buffer
+}
+
 function abortError(): Error {
   const err = new Error('World tile request aborted')
   err.name = 'AbortError'
@@ -137,12 +150,10 @@ export class WorldWorkerPool {
           if (!task.dispatched) {
             const idx = slot.queue.indexOf(task)
             if (idx >= 0) slot.queue.splice(idx, 1)
-            task.reject(abortError())
-          } else {
-            // Reject the caller now; the slot stays busy until the worker replies, so cancelled reads
-            // never pile up in the worker's own message queue
-            task.reject(abortError())
           }
+          // Reject the caller now; when dispatched, the slot stays busy until the worker replies,
+          // so cancelled reads never pile up in the worker's own message queue
+          task.reject(abortError())
         }
         task.onAbort = onAbort
         signal.addEventListener('abort', onAbort, { once: true })

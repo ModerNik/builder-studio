@@ -11,15 +11,17 @@ import {
   MAX_JOB_LOG,
   MAX_JOBS,
   MCP_PORT,
-  MCP_URL,
   MODES,
-  PROJECT_NAME_MAX_LENGTH,
   PROVIDERS,
   SETUP_STEPS,
-  UI_SCALES
+  UI_SCALES,
+  type AgentCapabilities,
+  type AgentMode,
+  type LinterSettings,
+  type LintRule,
+  type LintRuleToggles,
+  type Provider
 } from './constants'
-
-export { PROJECT_NAME_MAX_LENGTH }
 
 /** Wraps a plain `issue(value)` rule (from ./project-name) as a zod check. */
 const rule =
@@ -33,37 +35,28 @@ export const ProjectNameSchema = z.string().trim().superRefine(rule(projectNameI
 /** On-disk folder name under builds/ passed to the Python engine (tools.new_build). */
 export const BuildFolderNameSchema = z.string().superRefine(rule(buildFolderIssue))
 export const ProjectMetaSchema = z.object({ name: ProjectNameSchema })
-export type ProjectMeta = z.infer<typeof ProjectMetaSchema>
-// plain constants live in ./constants so the renderer can use them without loading zod
+// plain constants and types live in ./constants so the renderer can use them without loading zod
 export {
   CAPABILITIES,
-  DEFAULT_LINT_RULES,
   DEFAULT_LINTER_SETTINGS,
   EFFORTS,
-  LINT_RULES,
   MAX_JOB_LOG,
   MAX_JOBS,
   MCP_PORT,
-  MCP_URL,
   MODES,
-  PROVIDERS,
   SETUP_STEPS,
-  UI_SCALES
+  UI_SCALES,
+  type AgentCapabilities,
+  type AgentMode,
+  type LinterSettings,
+  type LintRule,
+  type LintRuleToggles,
+  type Provider
 }
 
 export const ProviderSchema = z.enum(PROVIDERS)
-export type Provider = z.infer<typeof ProviderSchema>
 export const SessionRefSchema = z.object({ provider: ProviderSchema, id: z.uuid() })
 export type SessionRef = z.infer<typeof SessionRefSchema>
-export interface AgentCapabilities {
-  variants: boolean
-  fork: boolean
-  compact: boolean
-  cost: boolean
-  effort: boolean
-  mcpToggle: boolean // MCP servers switch on and off in a live session
-  modes: readonly AgentMode[] // the permission modes the composer offers
-}
 export interface ProviderDiagnostic {
   provider: Provider
   ok: boolean
@@ -104,27 +97,18 @@ export interface Availability {
   features: Record<Feature, FeatureAvailability>
 }
 
-export type LintRule = (typeof LINT_RULES)[number]
-export type LintRuleToggles = Record<LintRule, boolean>
-
-export const LinterSettingsSchema = z.object({
+const LinterSettingsSchema: z.ZodType<LinterSettings> = z.object({
   enabled: z.boolean().default(true),
   rules: z
-    .object({
-      floating: z.boolean().default(false),
-      unattached: z.boolean().default(true),
-      gravity: z.boolean().default(true),
-      halves: z.boolean().default(true),
-      fire: z.boolean().default(true),
-      leaves: z.boolean().default(true),
-      invalid: z.boolean().default(true),
-      dark: z.boolean().default(true),
-      see_through: z.boolean().default(true),
-      groove: z.boolean().default(true)
-    })
+    .object(
+      Object.fromEntries(
+        LINT_RULES.map((r) => [r, z.boolean().default(DEFAULT_LINT_RULES[r])])
+      ) as {
+        [K in LintRule]: z.ZodDefault<z.ZodBoolean>
+      }
+    )
     .default(DEFAULT_LINT_RULES)
 })
-export type LinterSettings = z.infer<typeof LinterSettingsSchema>
 
 export const MinecraftVersionSchema = z
   .string()
@@ -132,7 +116,7 @@ export const MinecraftVersionSchema = z
 
 export const SettingsSchema = z.object({
   version: z.literal(2).default(2),
-  workspace: z.string(), // user builds, references and review records
+  workspace: z.string().default(''), // user builds, references and review records
   setup: SetupProgressSchema.default({ step: 'welcome', completed: false }),
   saves: z.string().default(''), // optional world saves directory
   resources: z.string().default(''), // installed workflow, catalogs and renderer resources
@@ -144,9 +128,9 @@ export const SettingsSchema = z.object({
   cache: z.string().default(''), // packs, temporary renders and staging
   assets: z.string().default(''), // empty = <workspace>/assets
   importSource: z.string().default(''), // legacy repo suggestion; never activated automatically
-  python: z.string(), // empty = <runtime>/python.exe; explicit development interpreter supported
-  schematics: z.string(), // the game's Litematica folder for finals (MCB_SCHEMATICS)
-  jar: z.string(), // Minecraft client jar (MCB_MC_JAR); empty = mcb's own search
+  python: z.string().default(''), // empty = <runtime>/python.exe; explicit development interpreter supported
+  schematics: z.string().default(''), // the game's Litematica folder for finals (MCB_SCHEMATICS)
+  jar: z.string().default(''), // Minecraft client jar (MCB_MC_JAR); empty = mcb's own search
   minecraftVersion: MinecraftVersionSchema.optional(),
   minecraftFiles: z
     .record(
@@ -154,13 +138,13 @@ export const SettingsSchema = z.object({
       z.object({ jar: z.string().optional(), pack: z.string().optional() })
     )
     .optional(),
-  claude: z.string(), // claude.exe; empty = detected (main/detect.ts)
+  claude: z.string().default(''), // claude.exe; empty = detected (main/detect.ts)
   provider: ProviderSchema.default('claude'),
   codex: z.string().default(''), // codex.exe; empty = detected (main/detect.ts)
   gitBash: z.string().default(''), // Claude's separate Windows prerequisite, never MinGit
   ollamaEndpoint: z.string().default('http://127.0.0.1:11434'),
   ollamaModel: z.string().trim().default(''), // already installed; never downloaded by the app
-  pack: z.string(), // jar-built texture pack; empty = <cache>/DEFAULT_PACK (main/locations.ts)
+  pack: z.string().default(''), // jar-built texture pack; empty = <cache>/DEFAULT_PACK (main/locations.ts)
   // the embedded agent's "Always" rules per build: `Tool` or `Tool(prefix)` (main/permissions.ts)
   agentAllow: z.record(z.string(), z.array(z.string())).default({}),
   variantCap: z.number().int().min(2).max(6).default(3), // parallel variant sessions at once
@@ -174,7 +158,6 @@ export const SettingsSchema = z.object({
 })
 export type Settings = z.infer<typeof SettingsSchema>
 
-export const NewBuildNameSchema = ProjectNameSchema
 export const ImportRequestSchema = z.object({
   source: z.string().min(1),
   destination: z.string().min(1),
@@ -218,15 +201,16 @@ export interface RuntimeDiagnostics {
   previousRuntime: string
 }
 
-const BlockCoordinatesSchema = z.tuple([z.int32(), z.int32(), z.int32()])
-export type BlockCoordinates = z.infer<typeof BlockCoordinatesSchema>
+const Int3Schema = z.tuple([z.int32(), z.int32(), z.int32()])
+const Int4Schema = z.tuple([z.int32(), z.int32(), z.int32(), z.int32()])
+export type BlockCoordinates = z.infer<typeof Int3Schema>
 export const SchematicChooseSchema = z.object({
   build: z.string().optional(),
   minecraftVersion: MinecraftVersionSchema.optional()
 })
-export const SchematicInspectSchema = z.object({ id: z.uuid(), position: BlockCoordinatesSchema })
+export const SchematicInspectSchema = z.object({ id: z.uuid(), position: Int3Schema })
 export const SchematicCommitSchema = SchematicInspectSchema.partial({ position: true }).extend({
-  name: NewBuildNameSchema.optional(),
+  name: ProjectNameSchema.optional(),
   revision: z.string().optional(),
   replace: z.array(z.string()).optional(),
   acceptWarnings: z.boolean().optional()
@@ -252,43 +236,31 @@ export type SchematicInspection = z.infer<typeof SchematicInspectionSchema> & { 
 export type SchematicCommit = z.infer<typeof SchematicCommitSchema>
 
 export const JobSpecSchema = z
-  .discriminatedUnion('part', [
-    z.object({
-      part: z.enum(['proto', 'check', 'full']),
-      build: z.string().min(1),
-      name: z
-        .string()
-        .regex(/^[\w.-]*$/)
-        .optional(),
-      x0: z.number().int().optional(),
-      z0: z.number().int().optional(),
-      sx: z.number().int().positive().optional(),
-      sz: z.number().int().positive().optional(),
-      seed: z.number().int().optional(),
-      views: z
-        .string()
-        .regex(/^[\w,]*$/)
-        .optional(),
-      look: z.enum(['game', 'sun', 'flat']).optional(),
-      format: z.enum(EXPORT_FORMATS).optional(), // full: export schematic format override
-      ship: z.boolean().optional(), // full: finalize into a staging folder, not the game's (ship:finalize copies it)
-      noRender: z.boolean().optional() // generate a draft or full export without a preview
-    }),
-    z.object({
-      part: z.literal('dump'),
-      build: z.string().min(1),
-      path: z.string().min(1), // repo-relative .litematic
-      axis: z.enum(['x', 'y', 'z']),
-      index: z.number().int()
-    })
-  ])
-  .refine(
-    (s) => !('noRender' in s && s.noRender) || s.part !== 'check',
-    'Only draft and full builds support no preview'
-  )
+  .object({
+    part: z.enum(['proto', 'check', 'full']),
+    build: z.string().min(1),
+    name: z
+      .string()
+      .regex(/^[\w.-]*$/)
+      .optional(),
+    x0: z.number().int().optional(),
+    z0: z.number().int().optional(),
+    sx: z.number().int().positive().optional(),
+    sz: z.number().int().positive().optional(),
+    seed: z.number().int().optional(),
+    views: z
+      .string()
+      .regex(/^[\w,]*$/)
+      .optional(),
+    look: z.enum(['game', 'sun', 'flat']).optional(),
+    format: z.enum(EXPORT_FORMATS).optional(), // full: export schematic format override
+    ship: z.boolean().optional(), // full: finalize into a staging folder, not the game's (ship:finalize copies it)
+    noRender: z.boolean().optional() // generate a draft or full export without a preview
+  })
+  .refine((s) => !s.noRender || s.part !== 'check', 'Only draft and full builds support no preview')
 export type JobSpec = z.infer<typeof JobSpecSchema>
 
-const Xyz = z.tuple([z.number().int(), z.number().int(), z.number().int()])
+const Xyz = Int3Schema
 const RepoPath = z
   .string()
   .regex(/^builds\/[\w./-]+$/)
@@ -431,47 +403,25 @@ export interface BuildSummary {
   mtime: number
 }
 
-export interface SetupItem {
-  path: string | null
-  ok: boolean
-}
-
 export type LintWhere = [string, number, [number, number, number]][]
-export interface LintResult {
+interface LintResult {
   counts: Record<string, number>
   where: Record<string, LintWhere>
 }
-export interface BillResult {
+interface BillResult {
   total: number
   top: [string, number][]
 }
 
 export interface BridgeMethods {
-  ping: {
-    params: Record<string, never>
-    result: { protocol: number; mcb_version: string; python: string }
-  }
-  check_setup: { params: Record<string, never>; result: Record<string, SetupItem> }
   lint: {
     params: { path: string; anchor?: string; dark?: boolean; n?: number }
     result: LintResult
   }
   bill: { params: { path: string; top?: number }; result: BillResult }
-  dump: {
-    params: { path: string; axis: string; index: number; box?: number[] }
-    result: { text: string }
-  }
   layer: {
     params: { path: string; y: number }
     result: { shape: [number, number, number]; y: number; states: string[]; cells: number[][] } // cells[x][z]
-  }
-  render: {
-    params: { path: string; out?: string; views?: string; size?: number }
-    result: { path: string }
-  }
-  compare: {
-    params: { rows: [string, string[]][]; out: string; height?: number }
-    result: { path: string }
   }
   diff: {
     params: { a: string; b: string; out?: string; tint?: boolean }
@@ -494,21 +444,6 @@ export interface BridgeMethods {
   part_colors: {
     params: { path: string; names?: string[]; crop?: boolean } // cropped files retain their original region position
     result: { path: string; colors: Record<string, string> } // under out/.parts/<stem>/; op name -> block
-  }
-  site_regions: {
-    params: { world: string }
-    result: { regions: [number, number][]; blocks: [number, number, number, number] | null }
-  }
-  site_map: {
-    params: { world: string; box: number[]; out?: string }
-    result: {
-      path: string // PNG, 1 px per block, x right, z down
-      heights: string // int16 LE top-block y, rows of z, -32768 where no chunk
-      origin: [number, number] // world x, z of pixel 0, 0
-      size: [number, number]
-      y: [number, number] | null
-      missing: number
-    }
   }
   site_terrain: {
     params: { world: string; box: number[]; build: string; margin?: number; overwrite?: boolean }
@@ -575,32 +510,27 @@ export const BridgeProgressSchema = z.object({
 })
 export type BridgeProgress = z.infer<typeof BridgeProgressSchema>
 
+const BRIDGE_METHODS = [
+  'lint',
+  'bill',
+  'layer',
+  'diff',
+  'parts',
+  'part_file',
+  'part_colors',
+  'site_terrain',
+  'palette_blocks',
+  'palette_ramp',
+  'palette_nearest',
+  'palette_blend',
+  'styles',
+  'catalog'
+] as const satisfies readonly BridgeMethod[]
+
 export const BridgeCallSchema = z.object({
   requestId: z.string().uuid().optional(),
   minecraftVersion: MinecraftVersionSchema.optional(),
-  method: z.enum([
-    'ping',
-    'check_setup',
-    'lint',
-    'bill',
-    'dump',
-    'layer',
-    'render',
-    'compare',
-    'diff',
-    'parts',
-    'part_file',
-    'part_colors',
-    'site_regions',
-    'site_map',
-    'site_terrain',
-    'palette_blocks',
-    'palette_ramp',
-    'palette_nearest',
-    'palette_blend',
-    'styles',
-    'catalog'
-  ]),
+  method: z.enum(BRIDGE_METHODS),
   params: z.record(z.string(), z.unknown()).default({})
 })
 
@@ -675,7 +605,6 @@ export type AgentModel = {
   efforts?: Effort[]
   defaultEffort?: Effort
 }
-export type AgentMode = (typeof MODES)[number]
 
 /** One user turn for the embedded agent. A different build or session than the live one restarts the query. */
 export const AgentSendSchema = z.object({
@@ -785,11 +714,12 @@ export const PermitSchema = z.object({
 })
 export type Permit = z.infer<typeof PermitSchema>
 
+export const LaneIdSchema = z.enum(['A', 'B', 'C', 'D', 'E', 'F'])
 /** Parallel variants (main/variants.ts): one prompt per lane, each lane a session of its own. */
 export const VariantStartSchema = z.object({
   build: z.string().min(1),
   lanes: z
-    .array(z.object({ lane: z.enum(['A', 'B', 'C', 'D', 'E', 'F']), text: z.string().min(1) }))
+    .array(z.object({ lane: LaneIdSchema, text: z.string().min(1) }))
     .min(1)
     .max(6),
   from: z.uuid().nullable(), // the Agent panel's session to fork per lane; null = fresh sessions
@@ -857,9 +787,9 @@ export const SitePlacementSchema = z.object({
   world: z.string().min(1),
   dimension: WorldDimensionSchema.default('overworld'),
   mode: z.enum(['area', 'build']),
-  box: z.tuple([z.int32(), z.int32(), z.int32(), z.int32()]),
-  areaBox: z.tuple([z.int32(), z.int32(), z.int32(), z.int32()]).optional(),
-  origin: z.tuple([z.int32(), z.int32(), z.int32()]),
+  box: Int4Schema,
+  areaBox: Int4Schema.optional(),
+  origin: Int3Schema,
   rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).default(0),
   margin: z.int32().min(0).default(48),
   versionPath: z.string().optional(),
@@ -1132,7 +1062,6 @@ export interface StudioApi {
   refs: {
     list(build: string): Promise<Ref[]>
     add(build: string, ref: RefAdd): Promise<Ref>
-    note(build: string, id: string, note: string): Promise<void>
     update(build: string, id: string, patch: RefUpdate): Promise<Ref>
     remove(build: string, id: string): Promise<void> // its image to the Recycle Bin
   }
@@ -1193,119 +1122,116 @@ export interface PerfSample {
 }
 
 /** Invoke channels: `${group}:${name}`. */
-export const CHANNELS = [
-  'window:state',
-  'window:minimize',
-  'window:toggleMaximize',
-  'window:close',
-  'setup:suggestion',
-  'setup:prepare',
-  'runtime:delivery',
-  'setup:progress',
-  'setup:pickFile',
-  'availability:get',
-  'workspace:pick',
-  'workspace:open',
-  'workspace:bootstrap',
-  'workspace:preview',
-  'workspace:import',
-  'workspace:cancel',
-  'workspace:recover',
-  'workspace:state',
-  'builds:create',
-  'builds:upgrade',
-  'minecraft:installations',
-  'minecraft:pack',
-  'schematic:choose',
-  'schematic:inspect',
-  'schematic:commit',
-  'schematic:cancel',
-  'settings:get',
-  'runtime:state',
-  'runtime:diagnose',
-  'runtime:install',
-  'runtime:cancel',
-  'runtime:identity',
-  'settings:set',
-  'settings:checkPaths',
-  'settings:detected',
-  'builds:list',
-  'builds:deleteVersion',
-  'builds:rename',
-  'builds:archive',
-  'builds:outSize',
-  'jobs:run',
-  'jobs:cancel',
-  'jobs:list',
-  'review:list',
-  'review:save',
-  'review:cancel',
-  'review:pending',
-  'design:read',
-  'design:write',
-  'design:reveal',
-  'ship:finalize',
-  'ship:results',
-  'ship:commit',
-  'ship:reveal',
-  'render:copyImage',
-  'render:saveImage',
-  'render:saveBatch',
-  'render:saveBuildPreview',
-  'render:reveal',
-  'app:report',
-  'updater:get',
-  'updater:check',
-  'updater:notices',
-  'updater:install',
-  'refs:list',
-  'refs:add',
-  'refs:note',
-  'refs:update',
-  'refs:remove',
-  'blocks:list',
-  'edits:read',
-  'edits:save',
-  'site:worlds',
-  'site:pick',
-  'site:inspect',
-  'site:readMeta',
-  'site:saveMeta',
-  'bridge:call',
-  'bridge:log',
-  'agent:send',
-  'agent:diagnose',
-  'agent:login',
-  'agent:cancelLogin',
-  'agent:hasApiKey',
-  'agent:setApiKey',
-  'agent:interrupt',
-  'agent:close',
-  'agent:configure',
-  'agent:state',
-  'agent:pending',
-  'agent:permit',
-  'agent:sessions',
-  'agent:history',
-  'agent:fork',
-  'agent:rewindPoints',
-  'agent:rewindPreview',
-  'agent:rewind',
-  'agent:rename',
-  'agent:models',
-  'agent:setMode',
-  'agent:remove',
-  'agent:commands',
-  'agent:mcp',
-  'agent:mcpToggle',
-  'agent:attach',
-  'variants:start',
-  'variants:send',
-  'variants:interrupt',
-  'variants:close',
-  'variants:state',
-  'variants:pending',
-  'variants:permit',
-  'perf:sample'
-] as const
-export type Channel = (typeof CHANNELS)[number]
+export type Channel =
+  | 'window:state'
+  | 'window:minimize'
+  | 'window:toggleMaximize'
+  | 'window:close'
+  | 'setup:suggestion'
+  | 'setup:prepare'
+  | 'runtime:delivery'
+  | 'setup:progress'
+  | 'setup:pickFile'
+  | 'availability:get'
+  | 'workspace:pick'
+  | 'workspace:open'
+  | 'workspace:bootstrap'
+  | 'workspace:preview'
+  | 'workspace:import'
+  | 'workspace:cancel'
+  | 'workspace:recover'
+  | 'workspace:state'
+  | 'builds:create'
+  | 'builds:upgrade'
+  | 'minecraft:installations'
+  | 'minecraft:pack'
+  | 'schematic:choose'
+  | 'schematic:inspect'
+  | 'schematic:commit'
+  | 'schematic:cancel'
+  | 'settings:get'
+  | 'runtime:state'
+  | 'runtime:diagnose'
+  | 'runtime:install'
+  | 'runtime:cancel'
+  | 'runtime:identity'
+  | 'settings:set'
+  | 'settings:checkPaths'
+  | 'settings:detected'
+  | 'builds:list'
+  | 'builds:deleteVersion'
+  | 'builds:rename'
+  | 'builds:archive'
+  | 'builds:outSize'
+  | 'jobs:run'
+  | 'jobs:cancel'
+  | 'jobs:list'
+  | 'review:list'
+  | 'review:save'
+  | 'review:cancel'
+  | 'review:pending'
+  | 'design:read'
+  | 'design:write'
+  | 'design:reveal'
+  | 'ship:finalize'
+  | 'ship:results'
+  | 'ship:commit'
+  | 'ship:reveal'
+  | 'render:copyImage'
+  | 'render:saveImage'
+  | 'render:saveBatch'
+  | 'render:saveBuildPreview'
+  | 'render:reveal'
+  | 'app:report'
+  | 'updater:get'
+  | 'updater:check'
+  | 'updater:notices'
+  | 'updater:install'
+  | 'refs:list'
+  | 'refs:add'
+  | 'refs:update'
+  | 'refs:remove'
+  | 'blocks:list'
+  | 'edits:read'
+  | 'edits:save'
+  | 'site:worlds'
+  | 'site:pick'
+  | 'site:inspect'
+  | 'site:readMeta'
+  | 'site:saveMeta'
+  | 'bridge:call'
+  | 'bridge:log'
+  | 'agent:send'
+  | 'agent:diagnose'
+  | 'agent:login'
+  | 'agent:cancelLogin'
+  | 'agent:hasApiKey'
+  | 'agent:setApiKey'
+  | 'agent:interrupt'
+  | 'agent:close'
+  | 'agent:configure'
+  | 'agent:state'
+  | 'agent:pending'
+  | 'agent:permit'
+  | 'agent:sessions'
+  | 'agent:history'
+  | 'agent:fork'
+  | 'agent:rewindPoints'
+  | 'agent:rewindPreview'
+  | 'agent:rewind'
+  | 'agent:rename'
+  | 'agent:models'
+  | 'agent:setMode'
+  | 'agent:remove'
+  | 'agent:commands'
+  | 'agent:mcp'
+  | 'agent:mcpToggle'
+  | 'agent:attach'
+  | 'variants:start'
+  | 'variants:send'
+  | 'variants:interrupt'
+  | 'variants:close'
+  | 'variants:state'
+  | 'variants:pending'
+  | 'variants:permit'
+  | 'perf:sample'

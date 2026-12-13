@@ -41,6 +41,48 @@ const BADGE: Record<StatusTone, [tone: 'success' | 'warning' | 'neutral', text: 
 }
 const ICON = { success: CircleCheck, warning: TriangleAlert, neutral: CircleDashed }
 
+function BrowsePathField(p: {
+  label: string
+  hint: string
+  error?: string
+  value: string
+  placeholder: string
+  browseLabel: string
+  startPath?: string
+  onChange: (next: string) => void
+  onPick?: (picked: string) => void
+  onBlur?: () => void
+  onEnter?: () => void
+}): ReactElement {
+  return (
+    <Field label={p.label} hint={p.hint} error={p.error}>
+      <div className="flex min-w-0 gap-2">
+        <Input
+          value={p.value}
+          placeholder={p.placeholder}
+          className="min-w-0 flex-1 font-mono text-sm"
+          spellCheck={false}
+          onChange={(e) => p.onChange(e.target.value)}
+          onBlur={p.onBlur}
+          onKeyDown={p.onEnter ? (e) => e.key === 'Enter' && p.onEnter!() : undefined}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          aria-label={p.browseLabel}
+          onClick={() =>
+            void pickPath('file', p.startPath ?? p.value).then(
+              (picked) => picked && (p.onPick ?? p.onChange)(picked)
+            )
+          }
+        >
+          Browse…
+        </Button>
+      </div>
+    </Field>
+  )
+}
+
 function VersionPath({
   version,
   kind,
@@ -57,7 +99,6 @@ function VersionPath({
   const [value, setValue] = useState(saved)
   const save = useSaveSettings()
   const label = kind === 'jar' ? 'Client jar' : 'Texture pack'
-  const path = value || detected
   const write = (next: string): void => {
     setValue(next)
     const files = {
@@ -67,38 +108,23 @@ function VersionPath({
     save.mutate({ minecraftFiles: files })
   }
   return (
-    <Field
+    <BrowsePathField
       label={label}
       hint={
         kind === 'jar'
           ? 'Used to inspect this version’s blocks.'
           : 'Overrides the client jar textures.'
       }
-    >
-      <div className="flex min-w-0 gap-2">
-        <Input
-          value={value}
-          placeholder={detected || 'Not found automatically'}
-          className="min-w-0 flex-1 font-mono text-sm"
-          spellCheck={false}
-          onChange={(e) => setValue(e.target.value)}
-          onBlur={() => value !== saved && write(value.trim())}
-          onKeyDown={(e) => e.key === 'Enter' && write(value.trim())}
-        />
-        <Button
-          variant="outline"
-          aria-label={`Browse for ${version} ${label.toLowerCase()}`}
-          onClick={() => void pickPath('file', path).then((picked) => picked && write(picked))}
-        >
-          Browse…
-        </Button>
-      </div>
-      {save.error && (
-        <p role="alert" className="text-sm text-danger-text">
-          {String(save.error)}
-        </p>
-      )}
-    </Field>
+      error={save.error ? String(save.error) : undefined}
+      value={value}
+      placeholder={detected || 'Not found automatically'}
+      browseLabel={`Browse for ${version} ${label.toLowerCase()}`}
+      startPath={value || detected}
+      onChange={setValue}
+      onPick={write}
+      onBlur={() => value !== saved && write(value.trim())}
+      onEnter={() => write(value.trim())}
+    />
   )
 }
 
@@ -143,48 +169,23 @@ function AddVersionForm({
             className="w-full"
           />
         </Field>
-        <Field label="Client jar" hint="Optional. Used to inspect this version’s blocks.">
-          <div className="flex min-w-0 gap-2">
-            <Input
-              value={jar}
-              placeholder={detectedJar || 'Not found automatically'}
-              className="min-w-0 flex-1 font-mono text-sm"
-              spellCheck={false}
-              onChange={(e) => setJar(e.target.value)}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              aria-label={`Browse for ${version || 'selected version'} client jar`}
-              onClick={() =>
-                void pickPath('file', jar || detectedJar).then((picked) => picked && setJar(picked))
-              }
-            >
-              Browse…
-            </Button>
-          </div>
-        </Field>
-        <Field label="Texture pack" hint="Optional. Overrides the client jar textures.">
-          <div className="flex min-w-0 gap-2">
-            <Input
-              value={pack}
-              placeholder="Not set"
-              className="min-w-0 flex-1 font-mono text-sm"
-              spellCheck={false}
-              onChange={(e) => setPack(e.target.value)}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              aria-label={`Browse for ${version || 'selected version'} texture pack`}
-              onClick={() =>
-                void pickPath('file', pack).then((picked) => picked && setPack(picked))
-              }
-            >
-              Browse…
-            </Button>
-          </div>
-        </Field>
+        <BrowsePathField
+          label="Client jar"
+          hint="Optional. Used to inspect this version’s blocks."
+          value={jar}
+          placeholder={detectedJar || 'Not found automatically'}
+          browseLabel={`Browse for ${version || 'selected version'} client jar`}
+          startPath={jar || detectedJar}
+          onChange={setJar}
+        />
+        <BrowsePathField
+          label="Texture pack"
+          hint="Optional. Overrides the client jar textures."
+          value={pack}
+          placeholder="Not set"
+          browseLabel={`Browse for ${version || 'selected version'} texture pack`}
+          onChange={setPack}
+        />
       </DialogBody>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>

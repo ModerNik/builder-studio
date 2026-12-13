@@ -69,7 +69,14 @@ import { ImportDialog } from '@/features/import-projects/ui/ImportProjects'
 import { SchematicFileField } from '@/features/import-schematic/ui/ImportSchematic'
 import { useFixIssue } from '@/entities/availability/model/setupFix'
 import { MinecraftVersionSelect } from '@/entities/settings/ui/MinecraftVersionSelect'
-import { openSetup, useDeleteBuild, useNewBuild, useRenameBuild } from '../model/buildActions'
+import {
+  openSetup,
+  useDeleteBuild,
+  useGalleryLayout,
+  useNewBuild,
+  useRenameBuild,
+  type GalleryLayout
+} from '../model/buildActions'
 import { openRenderStudio } from '@/features/render-studio/model/store'
 
 const TONE: Record<BuildState, 'accent' | 'warning' | 'neutral' | 'success'> = {
@@ -79,16 +86,6 @@ const TONE: Record<BuildState, 'accent' | 'warning' | 'neutral' | 'success'> = {
   exported: 'success'
 }
 const STATES = ['all', 'running', 'progress', 'review', 'exported'] as const
-
-type Layout = 'grid' | 'list'
-const layoutKey = (workspace: string): string => `gallery-layout:${workspace}`
-const readLayout = (workspace: string): Layout => {
-  try {
-    return localStorage.getItem(layoutKey(workspace)) === 'list' ? 'list' : 'grid'
-  } catch {
-    return 'grid'
-  }
-}
 
 export function Gallery(): ReactElement {
   const settings = useSettings().data
@@ -102,15 +99,7 @@ export function Gallery(): ReactElement {
   const [state, setState] = useState<BuildState | 'all'>('all')
   const [sort, setSort] = useState<Sort>('changed')
   const workspace = settings?.workspace ?? ''
-  const [layout, setLayoutState] = useState<Layout>(() => readLayout(workspace))
-  const setLayout = (l: Layout): void => {
-    setLayoutState(l)
-    try {
-      localStorage.setItem(layoutKey(workspace), l)
-    } catch {
-      // a remembered layout is a convenience
-    }
-  }
+  const [layout, setLayout] = useGalleryLayout(workspace)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [doomed, setDoomed] = useState<string | null>(null)
 
@@ -126,6 +115,19 @@ export function Gallery(): ReactElement {
   const count = (s: BuildState | 'all'): number =>
     s === 'all' ? all.length : all.filter((b) => stateOf(b) === s).length
   const open = (name: string): void => void navigate({ to: '/build/$name', params: { name } })
+  const renderCard = (b: BuildSummary, cardLayout?: 'card' | 'row'): ReactElement => (
+    <Card
+      key={b.name}
+      layout={cardLayout}
+      build={b}
+      now={builds.dataUpdatedAt}
+      state={stateOf(b)}
+      onOpen={() => open(b.name)}
+      onRender={() => openRenderStudio({ build: b.name })}
+      onRename={() => setRenaming(b.name)}
+      onDelete={() => setDoomed(b.name)}
+    />
+  )
   const path = <span className="font-mono">{workspace}</span>
 
   const header = (
@@ -246,7 +248,7 @@ export function Gallery(): ReactElement {
           <SegmentedControl
             aria-label="Layout"
             value={layout}
-            onValueChange={(v) => v && setLayout(v as Layout)}
+            onValueChange={(v) => v && setLayout(v as GalleryLayout)}
           >
             <SegmentedControlItem value="grid" aria-label="Grid">
               <LayoutGrid aria-hidden />
@@ -277,35 +279,11 @@ export function Gallery(): ReactElement {
             {state === 'all' ? 'All' : STATE_LABEL[state]}.
           </EmptyState>
         ) : layout === 'grid' ? (
-          <CardGrid min="15rem">
-            {shown.map((b) => (
-              <Card
-                key={b.name}
-                build={b}
-                now={builds.dataUpdatedAt}
-                state={stateOf(b)}
-                onOpen={() => open(b.name)}
-                onRender={() => openRenderStudio({ build: b.name })}
-                onRename={() => setRenaming(b.name)}
-                onDelete={() => setDoomed(b.name)}
-              />
-            ))}
-          </CardGrid>
+          <CardGrid min="15rem">{shown.map((b) => renderCard(b))}</CardGrid>
         ) : (
           <ul className="flex flex-col gap-3">
             {shown.map((b) => (
-              <li key={b.name}>
-                <Card
-                  layout="row"
-                  build={b}
-                  now={builds.dataUpdatedAt}
-                  state={stateOf(b)}
-                  onOpen={() => open(b.name)}
-                  onRender={() => openRenderStudio({ build: b.name })}
-                  onRename={() => setRenaming(b.name)}
-                  onDelete={() => setDoomed(b.name)}
-                />
-              </li>
+              <li key={b.name}>{renderCard(b, 'row')}</li>
             ))}
           </ul>
         )}

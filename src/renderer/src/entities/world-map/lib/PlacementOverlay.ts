@@ -10,6 +10,8 @@ import {
   type Schematic
 } from '@/entities/viewer/lib/render'
 import { Mesher } from '@/entities/viewer/lib/render/mesher'
+import { disposeObject, pointerToNdc } from '@/entities/viewer/lib/render/three-utils'
+import { applyAxisColors as applyTransformAxisColors } from '@/entities/viewer/lib/pack'
 import { cssColor } from '@/shared/lib/theme'
 import {
   boxWithMargin,
@@ -20,6 +22,13 @@ import {
 } from '../model/placement'
 import type { Box2D, PlacementMode, RotationDeg, Vec3 } from '../model/types'
 import type { WorldScene } from './WorldScene'
+
+function boxEdges(w: number, h: number, d: number): THREE.EdgesGeometry {
+  const box = new THREE.BoxGeometry(w, h, d)
+  const edges = new THREE.EdgesGeometry(box)
+  box.dispose()
+  return edges
+}
 
 function tokenColor(name: string): THREE.Color {
   return new THREE.Color().setStyle(cssColor(name), THREE.LinearSRGBColorSpace)
@@ -144,12 +153,7 @@ export class PlacementOverlay {
   }
 
   applyAxisColors(): void {
-    this.transform.setColors(
-      tokenColor('--axis-x'),
-      tokenColor('--axis-y'),
-      tokenColor('--axis-z'),
-      tokenColor('--focus-ring')
-    )
+    applyTransformAxisColors(this.transform)
   }
 
   setResources(res: Resources | null, colors: BlockColorMap | null): void {
@@ -300,26 +304,15 @@ export class PlacementOverlay {
 
   private clearGroup(g: THREE.Group): void {
     while (g.children.length) {
-      const c = g.children[0]
-      c.traverse((o) => {
-        if (o instanceof THREE.Mesh || o instanceof THREE.Line) {
-          o.geometry.dispose()
-          if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose())
-          else o.material.dispose()
-        }
-      })
-      g.remove(c)
+      disposeObject(g.children[0], { remove: true })
     }
   }
 
   /** Hit-test corner handles in Area mode; returns corner index (0..3) or -1. */
   pickCornerHandle(clientX: number, clientY: number): number {
     if (this.mode !== 'area' || !this.handlesGroup.children.length) return -1
-    const rect = this.worldScene.domElement.getBoundingClientRect()
-    const ndc = new THREE.Vector2(
-      ((clientX - rect.left) / rect.width) * 2 - 1,
-      -((clientY - rect.top) / rect.height) * 2 + 1
-    )
+    const ndc = pointerToNdc(this.worldScene.domElement, clientX, clientY)
+    if (!ndc) return -1
     const rc = new THREE.Raycaster()
     rc.setFromCamera(ndc, this.worldScene.activeCamera)
     const hits = rc.intersectObjects(this.handlesGroup.children, false)
@@ -371,13 +364,12 @@ export class PlacementOverlay {
     // In Area mode, add a subtle vertical prism frame + 4 draggable corner markers
     if (this.mode === 'area') {
       const h = Math.min(24, Math.max(8, Math.round(Math.min(w, d) * 0.25)))
-      const prismGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d))
       const prismMat = new THREE.LineBasicMaterial({
         color: accent,
         transparent: true,
         opacity: 0.45
       })
-      const prism = new THREE.LineSegments(prismGeo, prismMat)
+      const prism = new THREE.LineSegments(boxEdges(w, h, d), prismMat)
       prism.position.set(cx, baseY + h / 2, cz)
       this.boxGroup.add(prism)
 
@@ -403,7 +395,7 @@ export class PlacementOverlay {
       const [fw, fd] = rotatedFootprint(this.buildSize, this.rotation)
       const h = this.buildSize[1]
       const wire = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(fw, h, fd)),
+        boxEdges(fw, h, fd),
         new THREE.LineBasicMaterial({ color: accent })
       )
       wire.position.set(this.origin[0] + fw / 2, this.origin[1] + h / 2, this.origin[2] + fd / 2)

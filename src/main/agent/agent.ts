@@ -22,7 +22,6 @@ import type {
   AgentModel,
   AgentMode,
   AgentMsg,
-  AgentQuestion,
   AgentRewindPoint,
   AgentSend,
   AgentSession,
@@ -33,12 +32,12 @@ import type {
   Permit,
   Settings
 } from '@shared/api'
-import { DESCRIPTIONS, handlers, SHAPES, type McpDeps } from './mcp'
+import { STUDIO_TOOLS, type McpDeps } from './mcp'
+import { AskQueue, offState, parseQuestions, targetInstruction, trimAnswers } from './ask-queue'
 import { guard, ruleAllows, suggestRule } from './permissions'
 import { laneGuard } from './lanes'
 import { pythonEnv } from '../app/settings'
 import { agentResources } from './agent-resources'
-import { CAPABILITIES } from '@shared/api'
 import { claudeEvents } from './claude-events'
 import { claudePrerequisites } from './provider-config'
 import { filesText, imageType, splitAttachments } from '../workspace/refs'
@@ -46,33 +45,6 @@ import { toolPath } from '../workspace/paths'
 
 // the companion server is for the terminal agent only; AskUserQuestion renders as QuestionCard
 const DISALLOWED = ['mcp__builder-studio']
-
-function parseClaudeQuestions(input: Record<string, unknown>): AgentQuestion[] {
-  if (!Array.isArray(input.questions)) return []
-  return input.questions
-    .filter((q): q is Record<string, unknown> => !!q && typeof q === 'object')
-    .map((q) => {
-      const question = String(q.question ?? '')
-      const options = Array.isArray(q.options)
-        ? q.options
-            .filter((o): o is Record<string, unknown> => !!o && typeof o === 'object')
-            .map((o) => ({
-              label: String(o.label ?? ''),
-              description: String(o.description ?? ''),
-              ...(typeof o.preview === 'string' && o.preview ? { preview: o.preview } : {})
-            }))
-        : []
-      return {
-        id: question,
-        header: String(q.header ?? ''),
-        question,
-        options,
-        multiSelect: Boolean(q.multiSelect),
-        allowOther: true
-      }
-    })
-    .filter((q) => q.question.length > 0)
-}
 // the studio tools that only show things or wait for the user; log_round writes DESIGN.md, so it asks
 const AUTO = ['show_in_viewer', 'show_sheet', 'status', 'request_review'].map(
   (t) => `mcp__studio__${t}`
@@ -91,26 +63,10 @@ const MODELS = [
 ]
 
 /** init apiKeySource values that mean a Claude subscription or claude.ai login: never used here. */
-export const SUBSCRIPTION: readonly string[] = ['none', 'oauth', '/login managed key']
+const SUBSCRIPTION: readonly string[] = ['none', 'oauth', '/login managed key']
 const SUBSCRIBED = 'Claude tried to use a subscription login, so the session was ended.'
 export const NO_KEY =
   'Claude needs your own Anthropic API key. Add it in Settings → AI, or connect Claude Code or Claude Desktop to Builder Studio over MCP to use your subscription.'
-
-const OFF: AgentState = {
-  provider: 'claude',
-  capabilities: CAPABILITIES.claude,
-  build: null,
-  sessionId: null,
-  status: 'off',
-  mode: 'default',
-  model: null,
-  effort: null,
-  context: null,
-  cost: 0,
-  usage: null,
-  auth: null,
-  error: null
-}
 
 /** The user turns of one query: push() adds one, end() lets the query finish. */
 function inbox(): {
@@ -188,10 +144,10 @@ let sdkLoad: Promise<Sdk> | undefined
 // the Agent SDK loads on the first chat or session list, not at app start
 const sdk = (): Promise<Sdk> => (sdkLoad ??= import('@anthropic-ai/claude-agent-sdk'))
 export class AgentService {
-  state: AgentState = OFF
+  state: AgentState = offState('claude')
   private q: Query | null = null
   private box: ReturnType<typeof inbox> | null = null
-  private asks = new Map<string, { ask: PermissionAsk; done: (p: Permit) => void }>()
+  private asks: AskQueue
   private tagged = false
   private stderr: string[] = []
   private reviewAbort = new AbortController()
@@ -201,7 +157,9 @@ export class AgentService {
   constructor(
     private d: AgentDeps,
     readonly lane: string | null = null
-  ) {}
+  ) {
+    this.asks = new AskQueue((p) => this.d.emit('agent:ask', p))
+  }
 
   private laneDenies(tool: string, input: Record<string, unknown>): string | null {
     return this.lane
@@ -294,24 +252,18 @@ export class AgentService {
       if (/^(ANTHROPIC_|CLAUDE_CODE_|CLAUDECODE$)/.test(k) && k !== 'ANTHROPIC_API_KEY')
         delete env[k]
     if (bash) env.CLAUDE_CODE_GIT_BASH_PATH = bash
-    const h = handlers(this.d.tools)
-    const opts = { alwaysLoad: true }
     const studio = createSdkMcpServer({
       name: 'studio',
       version: '0.3.0',
-      tools: [
-        tool('show_in_viewer', DESCRIPTIONS.show, SHAPES.show, h.show, opts),
-        tool('show_sheet', DESCRIPTIONS.sheet, SHAPES.sheet, h.sheet, opts),
-        tool('status', DESCRIPTIONS.status, {}, h.status, opts),
+      tools: STUDIO_TOOLS.map((t) =>
         tool(
-          'request_review',
-          DESCRIPTIONS.request_review,
-          SHAPES.request_review,
-          (args) => h.request_review(args, this.reviewAbort.signal),
-          opts
-        ),
-        tool('log_round', DESCRIPTIONS.log_round, SHAPES.log_round, h.log_round, opts)
-      ]
+          t.name,
+          t.description,
+          t.shape,
+          (args) => t.run(this.d.tools, args as Record<string, unknown>, this.reviewAbort.signal),
+          { alwaysLoad: true }
+        )
+      )
     })
     const box = inbox()
     this.stderr = []
@@ -322,11 +274,7 @@ export class AgentService {
         systemPrompt: {
           type: 'preset',
           preset: 'claude_code',
-          append:
-            resources.instructions +
-            (s.minecraftVersion
-              ? `\nThis build targets Minecraft Java ${s.minecraftVersion}. Use its block catalog and state properties.\n`
-              : '')
+          append: resources.instructions + targetInstruction(s.minecraftVersion)
         },
         agents: {
           'render-critic': {
@@ -363,7 +311,7 @@ export class AgentService {
     this.box = box
     this.tagged = !!a.resume
     this.set({
-      ...OFF,
+      ...offState('claude'),
       build: a.build,
       sessionId: a.resume?.id ?? null,
       status: 'starting',
@@ -443,17 +391,13 @@ export class AgentService {
     this.reviewAbort.abort()
     this.q = null
     this.box = null
-    this.denyAll()
+    this.asks.denyAll()
     this.set({ status: 'off', error })
-  }
-
-  private denyAll(): void {
-    for (const [id, { done }] of this.asks) done({ id, decision: 'deny' })
   }
 
   async interrupt(): Promise<void> {
     this.reviewAbort.abort()
-    this.denyAll()
+    this.asks.denyAll()
     await this.q?.interrupt()
   }
 
@@ -464,9 +408,9 @@ export class AgentService {
     this.q = null
     this.box?.end()
     this.box = null
-    this.denyAll()
+    this.asks.denyAll()
     q?.close()
-    this.set({ ...OFF })
+    this.set(offState('claude'))
   }
 
   async configure(model: string | null, effort: Effort | null): Promise<void> {
@@ -483,11 +427,11 @@ export class AgentService {
   }
 
   pending(): PermissionAsk[] {
-    return [...this.asks.values()].map((a) => a.ask)
+    return this.asks.pending()
   }
 
   permit(p: Permit): void {
-    this.asks.get(p.id)?.done(p)
+    this.asks.permit(p)
   }
 
   /** Guarded calls (git push, deletes outside out/, paths outside the repo) always reach canUseTool, even
@@ -548,7 +492,7 @@ export class AgentService {
       tool,
       kind: plan ? 'plan' : question ? 'question' : 'permission',
       input,
-      ...(question ? { questions: parseClaudeQuestions(input) } : {}),
+      ...(question ? { questions: parseQuestions(input, 'claude') } : {}),
       title: opts.title ?? null,
       reason: opts.decisionReason ?? null,
       guard: g,
@@ -558,14 +502,10 @@ export class AgentService {
           : suggestRule(tool, input, s.workspace),
       agent: opts.agentID ?? null
     }
-    const { decision, mode, feedback, editedPlan, answers, annotations } =
-      await new Promise<Permit>((done) => {
-        this.asks.set(ask.id, { ask, done })
-        opts.signal.addEventListener('abort', () => done({ id: ask.id, decision: 'deny' }))
-        this.d.emit('agent:ask', ask)
-      })
-    this.asks.delete(ask.id)
-    this.d.emit('agent:ask', { done: ask.id })
+    const { decision, mode, feedback, editedPlan, answers, annotations } = await this.asks.ask(
+      ask,
+      opts.signal
+    )
     if (question) {
       if (decision === 'deny')
         return {
@@ -574,15 +514,7 @@ export class AgentService {
             'The user skipped these questions. Continue using your best judgment or ask in chat.'
         }
       const flatAnswers = Object.fromEntries(
-        Object.entries(answers ?? {})
-          .map(([k, v]) => [
-            k,
-            v
-              .map((part) => part.trim())
-              .filter(Boolean)
-              .join(', ')
-          ])
-          .filter(([, v]) => v.length > 0)
+        trimAnswers(answers).map(([k, v]) => [k, v.join(', ')])
       )
       return {
         behavior: 'allow',
@@ -633,17 +565,30 @@ export class AgentService {
     return msgs.flatMap((m) => claudeEvents({ ...m }))
   }
 
+  private async findMessage(
+    id: string,
+    point: string,
+    dir: string
+  ): Promise<{
+    messages: Awaited<ReturnType<Sdk['getSessionMessages']>>
+    at: number
+    isUser: (m: Awaited<ReturnType<Sdk['getSessionMessages']>>[number]) => boolean
+  }> {
+    const messages = await (await sdk()).getSessionMessages(id, { dir })
+    const isUser = (m: (typeof messages)[number]): boolean =>
+      claudeEvents({ ...m }).some((e) => e.type === 'user')
+    const at = messages.findIndex((m) => m.uuid === point && isUser(m))
+    if (at < 0) throw new Error('That turn is no longer in the conversation.')
+    return { messages, at, isUser }
+  }
+
   async fork(id: string, tag: string, point?: string): Promise<string> {
     const dir = this.d.settings().workspace
-    const { forkSession, getSessionMessages, tagSession } = await sdk()
+    const { forkSession, tagSession } = await sdk()
     let upToMessageId: string | undefined
     if (point) {
-      const messages = await getSessionMessages(id, { dir })
-      const isUserTurn = (m: (typeof messages)[number]): boolean =>
-        claudeEvents({ ...m }).some((e) => e.type === 'user')
-      const at = messages.findIndex((m) => m.uuid === point && isUserTurn(m))
-      if (at < 0) throw new Error('That turn is no longer in the conversation.')
-      const nextUser = messages.findIndex((m, idx) => idx > at && isUserTurn(m))
+      const { messages, at, isUser } = await this.findMessage(id, point, dir)
+      const nextUser = messages.findIndex((m, idx) => idx > at && isUser(m))
       if (nextUser >= 0) upToMessageId = messages[nextUser - 1].uuid
     }
     const { sessionId } = await forkSession(id, upToMessageId ? { dir, upToMessageId } : { dir })
@@ -666,12 +611,8 @@ export class AgentService {
 
   async rewind(id: string, tag: string, point: string): Promise<string | null> {
     const dir = this.d.settings().workspace
-    const { forkSession, getSessionMessages, tagSession } = await sdk()
-    const messages = await getSessionMessages(id, { dir })
-    const at = messages.findIndex(
-      (m) => m.uuid === point && claudeEvents({ ...m }).some((e) => e.type === 'user')
-    )
-    if (at < 0) throw new Error('That turn is no longer in the conversation.')
+    const { forkSession, tagSession } = await sdk()
+    const { messages, at } = await this.findMessage(id, point, dir)
     if (at === 0) return null
     const { sessionId } = await forkSession(id, { dir, upToMessageId: messages[at - 1].uuid })
     await tagSession(sessionId, tag, { dir })

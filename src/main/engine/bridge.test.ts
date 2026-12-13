@@ -103,7 +103,7 @@ it('stops an idle worker and respawns on the next call; a call in flight is neve
     second = processDouble()
   mocks.spawn.mockReturnValueOnce(first).mockReturnValueOnce(second)
   const bridge = new PythonBridge(false, undefined, 1000)
-  const slow = bridge.call('render')
+  const slow = bridge.call('bill')
   vi.advanceTimersByTime(60_000)
   expect(mocks.kill).not.toHaveBeenCalled()
   first.stdout.emit('data', '{"id":1,"type":"result","data":1}\n')

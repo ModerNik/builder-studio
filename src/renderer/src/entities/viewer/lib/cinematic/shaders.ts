@@ -102,6 +102,66 @@ function syncBackdropCamera(uniforms: BackdropCameraUniforms, cam: THREE.Camera)
   }
 }
 
+const BACKDROP_VERTEX = /* glsl */ `
+  varying vec2 vNdc;
+  void main() {
+    vNdc = position.xy;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`
+
+const BACKDROP_CAM_GLSL = /* glsl */ `
+  uniform vec3 uCamForward;
+  uniform vec3 uCamRight;
+  uniform vec3 uCamUp;
+  uniform float uTanHalfFov;
+  uniform float uAspect;
+  varying vec2 vNdc;
+  vec3 backdropRay() {
+    return normalize(
+      uCamForward +
+      uCamRight * (vNdc.x * uTanHalfFov * uAspect) +
+      uCamUp * (vNdc.y * uTanHalfFov)
+    );
+  }
+`
+
+function createClipSpaceBackdrop(opts: {
+  name: string
+  renderOrder: number
+  uniforms: Record<string, THREE.IUniform>
+  fragmentShader: string
+}): {
+  mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
+  mat: THREE.ShaderMaterial
+  setCamera: (cam: THREE.Camera) => void
+  dispose: () => void
+} {
+  const geo = new THREE.PlaneGeometry(2, 2)
+  const camUniforms = makeBackdropCameraUniforms()
+  const mat = new THREE.ShaderMaterial({
+    depthWrite: false,
+    depthTest: false,
+    fog: false,
+    uniforms: { ...camUniforms, ...opts.uniforms },
+    vertexShader: BACKDROP_VERTEX,
+    fragmentShader: BACKDROP_CAM_GLSL + opts.fragmentShader
+  })
+  const mesh = new THREE.Mesh(geo, mat)
+  mesh.name = opts.name
+  mesh.frustumCulled = false
+  mesh.renderOrder = opts.renderOrder
+  return {
+    mesh,
+    mat,
+    setCamera: (cam) => syncBackdropCamera(camUniforms, cam),
+    dispose: () => {
+      geo.dispose()
+      mat.dispose()
+    }
+  }
+}
+
 export interface SkyDome {
   mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
   update: (sunDir: THREE.Vector3, palette: SkyPalette) => void
@@ -111,14 +171,10 @@ export interface SkyDome {
 
 /** Atmospheric sky dome rendered in clip space so it never clips at any zoom, projection, or build size. */
 export function createSkyDome(): SkyDome {
-  const geo = new THREE.PlaneGeometry(2, 2)
-  const camUniforms = makeBackdropCameraUniforms()
-  const mat = new THREE.ShaderMaterial({
-    depthWrite: false,
-    depthTest: false,
-    fog: false,
+  const { mesh, mat, setCamera, dispose } = createClipSpaceBackdrop({
+    name: 'cinematic-sky-dome',
+    renderOrder: -100,
     uniforms: {
-      ...camUniforms,
       uSunDir: { value: new THREE.Vector3(0.4, 0.6, 0.5).normalize() },
       uZenith: { value: new THREE.Color(0x2b6fe8) },
       uHorizon: { value: new THREE.Color(0x9ecbff) },
@@ -126,26 +182,13 @@ export function createSkyDome(): SkyDome {
       uSunColor: { value: new THREE.Color(0xfff8eb) },
       uStars: { value: 0 }
     },
-    vertexShader: /* glsl */ `
-      varying vec2 vNdc;
-      void main() {
-        vNdc = position.xy;
-        gl_Position = vec4(position.xy, 0.0, 1.0);
-      }
-    `,
     fragmentShader: /* glsl */ `
-      uniform vec3 uCamForward;
-      uniform vec3 uCamRight;
-      uniform vec3 uCamUp;
-      uniform float uTanHalfFov;
-      uniform float uAspect;
       uniform vec3 uSunDir;
       uniform vec3 uZenith;
       uniform vec3 uHorizon;
       uniform vec3 uGround;
       uniform vec3 uSunColor;
       uniform float uStars;
-      varying vec2 vNdc;
 
       float hash(vec3 p) {
         p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
@@ -154,11 +197,7 @@ export function createSkyDome(): SkyDome {
       }
 
       void main() {
-        vec3 d = normalize(
-          uCamForward +
-          uCamRight * (vNdc.x * uTanHalfFov * uAspect) +
-          uCamUp * (vNdc.y * uTanHalfFov)
-        );
+        vec3 d = backdropRay();
         float up = clamp(d.y, 0.0, 1.0);
         float down = clamp(-d.y, 0.0, 1.0);
 
@@ -182,10 +221,6 @@ export function createSkyDome(): SkyDome {
       }
     `
   })
-  const mesh = new THREE.Mesh(geo, mat)
-  mesh.name = 'cinematic-sky-dome'
-  mesh.frustumCulled = false
-  mesh.renderOrder = -100
   return {
     mesh,
     update: (sunDir, palette) => {
@@ -196,11 +231,8 @@ export function createSkyDome(): SkyDome {
       mat.uniforms.uSunColor.value.copy(palette.sunColor)
       mat.uniforms.uStars.value = palette.stars
     },
-    setCamera: (cam) => syncBackdropCamera(camUniforms, cam),
-    dispose: () => {
-      geo.dispose()
-      mat.dispose()
-    }
+    setCamera,
+    dispose
   }
 }
 
@@ -213,51 +245,25 @@ export interface StudioBackdrop {
 
 /** Smooth studio gradient rendered in clip space so it works identically in perspective and isometric views. */
 export function createStudioBackdrop(): StudioBackdrop {
-  const geo = new THREE.PlaneGeometry(2, 2)
-  const camUniforms = makeBackdropCameraUniforms()
-  const mat = new THREE.ShaderMaterial({
-    depthWrite: false,
-    depthTest: false,
-    fog: false,
+  const { mesh, mat, setCamera, dispose } = createClipSpaceBackdrop({
+    name: 'cinematic-studio-backdrop',
+    renderOrder: -99,
     uniforms: {
-      ...camUniforms,
       uTop: { value: new THREE.Color(0x2a2f3a) },
       uMid: { value: new THREE.Color(0x1c2028) },
       uBottom: { value: new THREE.Color(0x13161c) }
     },
-    vertexShader: /* glsl */ `
-      varying vec2 vNdc;
-      void main() {
-        vNdc = position.xy;
-        gl_Position = vec4(position.xy, 0.0, 1.0);
-      }
-    `,
     fragmentShader: /* glsl */ `
-      uniform vec3 uCamForward;
-      uniform vec3 uCamRight;
-      uniform vec3 uCamUp;
-      uniform float uTanHalfFov;
-      uniform float uAspect;
       uniform vec3 uTop;
       uniform vec3 uMid;
       uniform vec3 uBottom;
-      varying vec2 vNdc;
       void main() {
-        vec3 d = normalize(
-          uCamForward +
-          uCamRight * (vNdc.x * uTanHalfFov * uAspect) +
-          uCamUp * (vNdc.y * uTanHalfFov)
-        );
-        float y = clamp(d.y, -1.0, 1.0);
+        float y = clamp(backdropRay().y, -1.0, 1.0);
         vec3 col = y >= 0.0 ? mix(uMid, uTop, pow(y, 0.65)) : mix(uMid, uBottom, pow(-y, 0.65));
         gl_FragColor = vec4(col, 1.0);
       }
     `
   })
-  const mesh = new THREE.Mesh(geo, mat)
-  mesh.name = 'cinematic-studio-backdrop'
-  mesh.frustumCulled = false
-  mesh.renderOrder = -99
   return {
     mesh,
     update: (baseHex) => {
@@ -274,11 +280,8 @@ export function createStudioBackdrop(): StudioBackdrop {
       mat.uniforms.uTop.value.copy(top)
       mat.uniforms.uBottom.value.copy(bottom)
     },
-    setCamera: (cam) => syncBackdropCamera(camUniforms, cam),
-    dispose: () => {
-      geo.dispose()
-      mat.dispose()
-    }
+    setCamera,
+    dispose
   }
 }
 

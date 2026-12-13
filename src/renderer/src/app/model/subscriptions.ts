@@ -4,14 +4,13 @@ import { useNavigate } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import type { BuildSummary, ReviewRequest } from '@shared/api'
 import { queryClient, studio } from '@/shared/api/studio'
-import { useShow } from '@/entities/build/model/builds'
+import { buildDisplayName, useShow } from '@/entities/build/model/builds'
 import { PART_LABEL, useJobs } from '@/entities/job/model/jobs'
 import { useReview } from '@/entities/review/model/review'
 import { openSheetViewer } from '@/features/render-studio/model/store'
 
 const buildLabel = (id: string): string =>
-  queryClient.getQueryData<BuildSummary[]>(['builds'])?.find((b) => b.name === id)?.displayName ||
-  id
+  buildDisplayName(queryClient.getQueryData<BuildSummary[]>(['builds']), id)
 
 /** Mounted once by the Shell: `pathname` is the current route, `current` the open build's name. */
 export function useAppSubscriptions(pathname: string, current: string | null): void {
