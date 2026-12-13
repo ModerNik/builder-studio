@@ -536,29 +536,6 @@ export class Renderer {
     for (const id of [...this.objects.keys()]) this.removeSchematic(id)
   }
 
-  /** Render one frame at width x height and encode it (the on-screen size is restored after). */
-  async screenshot(width: number, height: number, type = 'image/png'): Promise<Blob> {
-    const size = this.gl.getSize(new THREE.Vector2())
-    const ratio = this.gl.getPixelRatio()
-    this.gl.setPixelRatio(1)
-    this.gl.setSize(width, height, false)
-    this.composer?.setPixelRatio(1)
-    this.composer?.setSize(width, height)
-    this.cameras.setAspect(width / height)
-    this.render()
-    // read back in the same task as the draw: the buffer is still there without preserveDrawingBuffer
-    const blob = new Promise<Blob>((ok, fail) =>
-      this.canvas.toBlob((b) => (b ? ok(b) : fail(new Error('screenshot failed'))), type)
-    )
-    this.gl.setPixelRatio(ratio)
-    this.gl.setSize(size.x, size.y, false)
-    this.composer?.setPixelRatio(ratio)
-    this.composer?.setSize(size.x, size.y)
-    this.cameras.setAspect(size.x / size.y)
-    this.invalidate()
-    return blob
-  }
-
   dispose(): void {
     cancelAnimationFrame(this.raf)
     this.paused = true // nothing schedules a frame after this

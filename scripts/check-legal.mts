@@ -13,12 +13,13 @@ export function legalErrors(root: string): string[] {
     'legal/SHADCN-LICENSE.txt',
     'out/runtime/engine/resources/legal/ENGINE-EULA.md'
   ]
-  const errors = files
-    .filter((file) => !fs.existsSync(path.join(root, file)))
-    .map((file) => `Missing legal file: ${file}`)
-  for (const file of files.filter((file) => fs.existsSync(path.join(root, file))))
-    if (/\[(LEGAL_[A-Z_]+|EFFECTIVE_DATE)\]/.test(fs.readFileSync(path.join(root, file), 'utf8')))
+  const errors: string[] = []
+  for (const file of files) {
+    const full = path.join(root, file)
+    if (!fs.existsSync(full)) errors.push(`Missing legal file: ${file}`)
+    else if (/\[(LEGAL_[A-Z_]+|EFFECTIVE_DATE)\]/.test(fs.readFileSync(full, 'utf8')))
       errors.push(`Unresolved legal placeholder in ${file}`)
+  }
   const pinFile = path.join(root, 'runtime/engine.json')
   const receiptFile = path.join(root, 'out/runtime/runtime-manifest.json')
   if (!fs.existsSync(pinFile) || !fs.existsSync(receiptFile))

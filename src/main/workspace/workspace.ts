@@ -1,11 +1,11 @@
 import { existsSync } from 'fs'
 import { lstat, mkdir, mkdtemp, readdir, readFile, rm, rmdir, writeFile } from 'fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'path'
-import { NewBuildNameSchema, type Settings } from '@shared/api'
+import { ProjectNameSchema, type Settings } from '@shared/api'
 import { normalizeProjectName, slugFromProjectName } from '@shared/project-name'
 import { command, installedGit } from '../runtime/runtime'
 import { insideRepo } from '../agent/permissions'
-import { canonicalPath } from './paths'
+import { canonicalPath, ignoreMissing } from './paths'
 import { listBuilds, writeProjectDisplayName } from './projects'
 
 /** A real write probe, without changing any existing workspace file. */
@@ -35,16 +35,13 @@ export async function validateWorkspace(
 export async function noLinks(path: string): Promise<void> {
   if (!isAbsolute(path)) throw new Error('Select an absolute path')
   for (let p = resolve(path); ; p = dirname(p)) {
-    const info = await lstat(p).catch((e: NodeJS.ErrnoException) => {
-      if (e.code !== 'ENOENT') throw e
-      return null
-    })
+    const info = await lstat(p).catch(ignoreMissing(null))
     if (info?.isSymbolicLink()) throw new Error(`Links and junctions are not supported: ${p}`)
     if (p === dirname(p)) break
   }
 }
 
-export const WORKSPACE_IGNORE = `# Builder Studio workspace data
+const WORKSPACE_IGNORE = `# Builder Studio workspace data
 **/out/
 **/__pycache__/
 **/.cache/
@@ -69,10 +66,7 @@ export async function bootstrapWorkspace(workspace: string, managedGit = ''): Pr
   await mkdir(workspace, { recursive: true })
   if (!(await lstat(workspace)).isDirectory()) throw new Error('Workspace must be a directory')
   await noLinks(join(workspace, '.git'))
-  const repository = await lstat(join(workspace, '.git')).catch((e: NodeJS.ErrnoException) => {
-    if (e.code !== 'ENOENT') throw e
-    return null
-  })
+  const repository = await lstat(join(workspace, '.git')).catch(ignoreMissing(null))
   if (!repository) await command(git, ['init', '--', workspace])
   // A separate exclude file also protects existing repositories without editing their .gitignore.
   const exclude = await command(git, ['rev-parse', '--git-path', 'info/exclude'], {
@@ -80,10 +74,7 @@ export async function bootstrapWorkspace(workspace: string, managedGit = ''): Pr
   })
   const file = resolve(workspace, exclude)
   await noLinks(file)
-  const old = await readFile(file, 'utf8').catch((e: NodeJS.ErrnoException) => {
-    if (e.code !== 'ENOENT') throw e
-    return ''
-  })
+  const old = await readFile(file, 'utf8').catch(ignoreMissing(''))
   if (!old.includes('# Builder Studio workspace data'))
     await writeFile(file, `${old}\n${WORKSPACE_IGNORE}`, { flag: 'a' })
   for (const [key, value] of [
@@ -104,7 +95,7 @@ export async function createBuild(
   env: NodeJS.ProcessEnv,
   schematicStage?: string
 ): Promise<string> {
-  const displayName = NewBuildNameSchema.parse(name)
+  const displayName = ProjectNameSchema.parse(name)
   if (!s.workspace) throw new Error('Select a workspace in Settings first')
   const existing = await listBuilds(s.workspace)
   const target = normalizeProjectName(displayName)

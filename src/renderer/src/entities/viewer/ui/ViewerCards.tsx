@@ -1,9 +1,11 @@
 // Cards over the 3D view: loading (determinate or not) on a light scrim, and the error card with a
 // details disclosure.
 import type { ReactElement, ReactNode } from 'react'
+import { Link } from '@tanstack/react-router'
 import { CircleAlert, Loader2 } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { focusRing } from '@/shared/ui/common/styles'
+import { Button } from '@/shared/ui/primitives/button'
 import { ViewerOverlay } from './ViewerOverlay'
 
 export function ViewerLoadingCard({
@@ -98,5 +100,36 @@ export function ViewerErrorCard({
         {actions && <div className="flex flex-wrap gap-2 pt-1">{actions}</div>}
       </div>
     </ViewerOverlay>
+  )
+}
+
+export function PackStatusCard({
+  version,
+  loading,
+  error,
+  showSettingsLink = true
+}: {
+  version: string
+  loading: boolean
+  error?: unknown
+  showSettingsLink?: boolean
+}): ReactElement {
+  if (loading) {
+    return <ViewerLoadingCard label={`Preparing Minecraft ${version} textures…`} />
+  }
+  return (
+    <ViewerErrorCard
+      title={`Minecraft ${version} textures could not be prepared`}
+      details={error ? String(error) : undefined}
+      actions={
+        showSettingsLink ? (
+          <Button variant="outline" asChild>
+            <Link to="/settings" search={{ section: 'minecraft' }}>
+              Open Settings
+            </Link>
+          </Button>
+        ) : undefined
+      }
+    />
   )
 }

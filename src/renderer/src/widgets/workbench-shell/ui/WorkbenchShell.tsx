@@ -11,7 +11,7 @@
 //   7. Bottom dock
 // Sheets and dialogs trap focus and give it back to their trigger.
 import './shell.css'
-import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import { cn } from '@/shared/lib/utils'
@@ -135,7 +135,7 @@ export function WorkbenchShell({
         ...layout.columns.map((col) => frontOf(col, state, 'right')),
         ...(layout.bottom.length ? [frontOf(layout.bottom, state, 'bottom')] : [])
       ]
-  const byId = useMemo(() => new Map(panels.map((p) => [p.id, p])), [panels])
+  const byId = new Map(panels.map((p) => [p.id, p]))
   const pick = (ids: string[]): WorkbenchPanel[] => ids.map((id) => byId.get(id)!)
 
   // F6 / Shift F6: the next region after the one holding focus

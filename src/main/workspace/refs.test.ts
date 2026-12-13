@@ -2,15 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { expect, it } from 'vitest'
-import {
-  addAttachment,
-  addRef,
-  listRefs,
-  removeRef,
-  setRefNote,
-  splitAttachments,
-  updateRef
-} from './refs'
+import { addAttachment, addRef, listRefs, removeRef, splitAttachments, updateRef } from './refs'
 
 it('keeps links, notes and images in refs/index.json, images beside it', async () => {
   const dir = join(mkdtempSync(join(tmpdir(), 'studio-refs-')), 'refs')
@@ -44,7 +36,7 @@ it('keeps links, notes and images in refs/index.json, images beside it', async (
   )
   expect(() => addRef(dir, { kind: 'note', note: '  ' })).toThrow(/empty/)
 
-  setRefNote(dir, img.id, 'north gate')
+  updateRef(dir, img.id, { note: 'north gate' })
   expect(listRefs(dir)[0].note).toBe('north gate')
 
   // updateRef updates link URL + note and refuses empty note-kind updates or bad URLs
@@ -60,7 +52,7 @@ it('keeps links, notes and images in refs/index.json, images beside it', async (
   // removing the image file on disk flags it as missing without writing `missing` into index.json
   unlinkSync(join(dir, img.file!))
   expect(listRefs(dir).find((r) => r.id === img.id)?.missing).toBe(true)
-  setRefNote(dir, img.id, 'still annotated')
+  updateRef(dir, img.id, { note: 'still annotated' })
   expect(JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8')).refs[0]).not.toHaveProperty(
     'missing'
   )

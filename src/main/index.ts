@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, nativeTheme, net, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, nativeTheme, net, safeStorage, shell } from 'electron'
 import { delimiter, join, relative, resolve } from 'path'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -7,9 +7,10 @@ import { PythonBridge } from './engine/bridge'
 import { JobService } from './engine/jobs'
 import { buildDir, draftMinecraftVersion, listBuilds, ProjectService } from './workspace/projects'
 import { disposeWorldPool, handleProtocols, registerSchemes } from './app/protocols'
-import { existsSync, constants, readFileSync, statSync, writeFileSync } from 'fs'
-import { access, readFile, stat } from 'fs/promises'
-import { appendGist, ReviewQueue, writeAtomic } from './workspace/review'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'fs'
+import { readFile } from 'fs/promises'
+import { appendGist, ReviewQueue } from './workspace/review'
+import { validateExportDir } from './workspace/ship'
 import { getSettings, projectSettings, pythonEnv, resolved, setSettings } from './app/settings'
 import { loadDevEnv } from './app/dev-env'
 import { startMcp, type McpDeps } from './agent/mcp'
@@ -19,7 +20,7 @@ import { VariantService } from './agent/variants'
 import { startUpdater } from './app/updater'
 import { ProviderAgent } from './agent/provider-agent'
 import { ApiKeyStore } from './agent/api-key'
-import { toolPath, under } from './workspace/paths'
+import { toolPath, under, writeAtomic } from './workspace/paths'
 import {
   browserCheck,
   command,
@@ -34,7 +35,7 @@ import { ImportService } from './workspace/imports'
 import { SchematicImports } from './workspace/schematic-import'
 import { AvailabilityService } from './runtime/availability'
 import { protectedStorage } from './runtime/setup'
-import { createHandle } from './ipc/guard'
+import { createHandle, pickPath } from './ipc/guard'
 import { registerSetup } from './ipc/setup'
 import { registerWorkspace } from './ipc/workspace'
 import { registerReview } from './ipc/review'
@@ -98,20 +99,18 @@ const disposeBridges = (): void => {
   for (const worker of versionBridges.values()) worker.dispose()
   versionBridges.clear()
 }
-const projects = new ProjectService(() => broadcast('builds:changed'))
-const reviews = new ReviewQueue(
-  (req) => {
-    broadcast('review:request', req)
-    if (state.win?.isMinimized()) state.win.restore()
-    state.win?.focus()
-  },
-  (id) => broadcast('review:closed', id)
-)
-
 const front = (): void => {
   if (state.win?.isMinimized()) state.win.restore()
   state.win?.focus()
 }
+const projects = new ProjectService(() => broadcast('builds:changed'))
+const reviews = new ReviewQueue(
+  (req) => {
+    broadcast('review:request', req)
+    front()
+  },
+  (id) => broadcast('review:closed', id)
+)
 /** What the agent tools act on: the companion MCP server and the embedded agent share these. */
 const toolDeps: McpDeps = {
   show: async (path, build) => {
@@ -235,17 +234,14 @@ const schematicImports = new SchematicImports({
   settings: resolved,
   env: pythonEnv,
   target: (build, version) => (build ? projectSettings(build) : resolved(getSettings(), version)),
-  chooseFile: async () => {
-    if (!state.win) return null
-    const result = await dialog.showOpenDialog(state.win, {
+  chooseFile: () =>
+    pickPath(state.win, {
       title: 'Choose a schematic',
       properties: ['openFile'],
       filters: [
         { name: 'Minecraft schematics', extensions: ['litematic', 'schem', 'nbt', 'schematic'] }
       ]
     })
-    return result.canceled ? null : (result.filePaths[0] ?? null)
-  }
 })
 const workspaceOperation = async <T>(fn: () => Promise<T>, closeAgents = true): Promise<T> => {
   servicesIdle(closeAgents ? undefined : 'importing a schematic')
@@ -349,11 +345,7 @@ const availability = new AvailabilityService({
       case 'pack':
         return packCheck(s, diagnosticEnv(s))
       case 'export':
-        if (!s.schematics) throw new Error('Choose a schematics export folder')
-        if (!(await stat(s.schematics)).isDirectory())
-          throw new Error('Export destination must be a folder')
-        await access(s.schematics, constants.W_OK)
-        return s.schematics
+        return validateExportDir(s.schematics)
       case 'ai': {
         const [check] = await agent.diagnose(s.provider)
         if (!check.ok) throw new Error(check.detail)

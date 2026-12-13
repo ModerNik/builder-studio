@@ -1,8 +1,9 @@
 // Classifies Minecraft light-emitting block states for selective HDR emissive bloom and warm block-light fill.
 import * as THREE from 'three'
 import { Mesher, type BlockColorMap } from '../render/mesher'
-import { CUTOUT, OPAQUE, type Resources } from '../render/resources'
+import type { Resources } from '../render/resources'
 import type { Schematic } from '../render/schematic'
+import { disposeObject } from '../render/three-utils'
 
 export interface EmissiveSpec {
   color: number
@@ -232,20 +233,13 @@ export async function buildEmissiveLayer(
       }
     })
 
-  // Keep only opaque & cutout materials active; dispose helper cleans up all
-  void OPAQUE
-  void CUTOUT
-
   return {
     group,
     materials,
     clusters,
     blockCount,
     dispose: () => {
-      group.traverse((o) => {
-        if (o instanceof THREE.Mesh) o.geometry.dispose()
-      })
-      group.removeFromParent()
+      disposeObject(group, { materials: false, remove: true })
       materials.forEach((m) => m.dispose())
     }
   }

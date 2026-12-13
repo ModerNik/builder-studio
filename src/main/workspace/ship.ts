@@ -7,8 +7,8 @@ import { dirname, isAbsolute, join, posix, relative } from 'path'
 import { promisify } from 'util'
 import type { ShipCommitResult } from '@shared/api'
 import { buildDir } from './projects'
-import { under } from './paths'
-import { appendGist, writeAtomic } from './review'
+import { under, writeAtomic } from './paths'
+import { appendGist } from './review'
 
 /** A fresh staging folder for one ship job's finalize. */
 export const stagingDir = (cache: string, build: string): string =>
@@ -17,7 +17,7 @@ export const stagingDir = (cache: string, build: string): string =>
 /** Validates that the export destination is an absolute, existing, writable folder. */
 export async function validateExportDir(dir: string): Promise<string> {
   const trimmed = dir.trim()
-  if (!trimmed) throw new Error('Choose an export destination folder')
+  if (!trimmed) throw new Error('Choose an export folder')
   if (!isAbsolute(trimmed))
     throw new Error(`Export destination must be an absolute path: ${trimmed}`)
   const info = await stat(trimmed).catch(() => null)

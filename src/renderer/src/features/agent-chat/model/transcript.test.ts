@@ -1,11 +1,45 @@
 import { describe, expect, it } from 'vitest'
 import { claudeEvents } from '../../../../../main/agent/claude-events'
-import type { AgentMsg } from '@shared/api'
-import { activity, jobSummary, reduce, reduceLive, type Item } from './transcript'
+import type { AgentMsg, PermissionAsk } from '@shared/api'
+import { planRevisions } from './plans'
+import { jobSummary, reduce, reduceLive, type Item } from './transcript'
+
+type SdkMsg = Parameters<typeof claudeEvents>[0]
+
+const CHECK = '.venv/Scripts/python builds/narkina5/build.py check --x0 40 --sx 30'
+const MCB_OUT = [
+  '@mcb {"v":1,"event":"stage","name":"lint"}',
+  'lint: floating 0, dark 2',
+  '@mcb {"v":1,"event":"lint","counts":{"floating":0,"dark":2}}',
+  '@mcb {"v":1,"event":"done","seconds":3.4}'
+].join('\n')
+
+const delta = (uuid: string, text: string): SdkMsg => ({
+  type: 'stream_event',
+  parent_tool_use_id: null,
+  uuid,
+  event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } }
+})
+const asst = (
+  uuid: string,
+  id: string,
+  content: unknown[],
+  parent: string | null = null
+): SdkMsg => ({
+  type: 'assistant',
+  parent_tool_use_id: parent,
+  uuid,
+  message: { id, content }
+})
+const usr = (uuid: string, content: unknown): SdkMsg => ({
+  type: 'user',
+  parent_tool_use_id: null,
+  uuid,
+  message: { role: 'user', content }
+})
 
 // recorded shapes of SDK 0.3.311 messages, trimmed to the fields the reducer reads
-const CHECK = '.venv/Scripts/python builds/narkina5/build.py check --x0 40 --sx 30'
-const MSGS: Parameters<typeof claudeEvents>[0][] = [
+const MSGS: SdkMsg[] = [
   {
     type: 'system',
     subtype: 'init',
@@ -14,103 +48,33 @@ const MSGS: Parameters<typeof claudeEvents>[0][] = [
     apiKeySource: 'ANTHROPIC_API_KEY',
     uuid: 'u0'
   },
-  {
-    type: 'stream_event',
-    parent_tool_use_id: null,
-    uuid: 'u1',
-    event: {
-      type: 'content_block_delta',
-      index: 0,
-      delta: { type: 'text_delta', text: 'Status says ' }
+  delta('u1', 'Status says '),
+  delta('u2', 'round 15.'),
+  asst('u3', 'msg1', [{ type: 'text', text: 'Status says round 15.' }]),
+  asst('u4', 'msg1', [
+    { type: 'tool_use', id: 'toolu_bash', name: 'Bash', input: { command: CHECK } }
+  ]),
+  usr('u5', [
+    { type: 'tool_result', tool_use_id: 'toolu_bash', content: [{ type: 'text', text: MCB_OUT }] }
+  ]),
+  asst('u6', 'msg2', [
+    {
+      type: 'tool_use',
+      id: 'toolu_task',
+      name: 'Agent',
+      input: { subagent_type: 'render-critic', description: 'critique' }
     }
-  },
-  {
-    type: 'stream_event',
-    parent_tool_use_id: null,
-    uuid: 'u2',
-    event: {
-      type: 'content_block_delta',
-      index: 0,
-      delta: { type: 'text_delta', text: 'round 15.' }
-    }
-  },
-  {
-    type: 'assistant',
-    parent_tool_use_id: null,
-    uuid: 'u3',
-    message: { id: 'msg1', content: [{ type: 'text', text: 'Status says round 15.' }] }
-  },
-  {
-    type: 'assistant',
-    parent_tool_use_id: null,
-    uuid: 'u4',
-    message: {
-      id: 'msg1',
-      content: [{ type: 'tool_use', id: 'toolu_bash', name: 'Bash', input: { command: CHECK } }]
-    }
-  },
-  {
-    type: 'user',
-    parent_tool_use_id: null,
-    uuid: 'u5',
-    message: {
-      role: 'user',
-      content: [
-        {
-          type: 'tool_result',
-          tool_use_id: 'toolu_bash',
-          content: [
-            {
-              type: 'text',
-              text: [
-                '@mcb {"v":1,"event":"stage","name":"lint"}',
-                'lint: floating 0, dark 2',
-                '@mcb {"v":1,"event":"lint","counts":{"floating":0,"dark":2}}',
-                '@mcb {"v":1,"event":"done","seconds":3.4}'
-              ].join('\n')
-            }
-          ]
-        }
-      ]
-    }
-  },
-  {
-    type: 'assistant',
-    parent_tool_use_id: null,
-    uuid: 'u6',
-    message: {
-      id: 'msg2',
-      content: [
-        {
-          type: 'tool_use',
-          id: 'toolu_task',
-          name: 'Agent',
-          input: { subagent_type: 'render-critic', description: 'critique' }
-        }
-      ]
-    }
-  },
-  {
-    type: 'assistant',
-    parent_tool_use_id: 'toolu_task',
-    uuid: 'u7',
-    message: {
-      id: 'msg3',
-      content: [
-        { type: 'text', text: '1. east frame thin' },
-        { type: 'tool_use', id: 'toolu_read', name: 'Read', input: { file_path: 'x.png' } }
-      ]
-    }
-  },
-  {
-    type: 'user',
-    parent_tool_use_id: null,
-    uuid: 'u8',
-    message: {
-      role: 'user',
-      content: [{ type: 'tool_result', tool_use_id: 'toolu_task', content: 'verdict: fix first' }]
-    }
-  },
+  ]),
+  asst(
+    'u7',
+    'msg3',
+    [
+      { type: 'text', text: '1. east frame thin' },
+      { type: 'tool_use', id: 'toolu_read', name: 'Read', input: { file_path: 'x.png' } }
+    ],
+    'toolu_task'
+  ),
+  usr('u8', [{ type: 'tool_result', tool_use_id: 'toolu_task', content: 'verdict: fix first' }]),
   {
     type: 'result',
     subtype: 'success',
@@ -122,8 +86,7 @@ const MSGS: Parameters<typeof claudeEvents>[0][] = [
   }
 ]
 
-const run = (msgs: Parameters<typeof claudeEvents>[0][]): Item[] =>
-  msgs.flatMap(claudeEvents).reduce(reduce, [] as Item[])
+const run = (msgs: SdkMsg[]): Item[] => msgs.flatMap(claudeEvents).reduce(reduce, [] as Item[])
 
 describe('transcript', () => {
   it('streams text, then replaces it with the final message', () => {
@@ -160,18 +123,8 @@ describe('transcript', () => {
 
   it('shows stored user turns but not injected context', () => {
     const items = run([
-      {
-        type: 'user',
-        parent_tool_use_id: null,
-        uuid: 'a',
-        message: { role: 'user', content: 'crown B, thicker frames' }
-      },
-      {
-        type: 'user',
-        parent_tool_use_id: null,
-        uuid: 'b',
-        message: { role: 'user', content: '<system-reminder>x</system-reminder>' }
-      }
+      usr('a', 'crown B, thicker frames'),
+      usr('b', '<system-reminder>x</system-reminder>')
     ])
     expect(items).toEqual([
       { kind: 'user', id: 'a:0', text: 'crown B, thicker frames', point: 'a' }
@@ -221,29 +174,59 @@ describe('transcript', () => {
   })
 })
 
-describe('activity', () => {
-  const tool = (name: string, input: Record<string, unknown> = {}, result?: string): Item => ({
-    kind: 'tool',
-    id: name,
-    name,
-    input,
-    parent: null,
-    result
+describe('planRevisions', () => {
+  it('tracks consecutive Codex plan revisions, pairs diffs, and marks only the latest active', () => {
+    const items: Item[] = [
+      { kind: 'user', id: 'u1', text: 'Plan the keep' },
+      { kind: 'text', id: 'p1', parent: null, text: '1. Walls 18', plan: true },
+      { kind: 'user', id: 'u2', text: 'Make them 22' },
+      { kind: 'text', id: 'p2', parent: null, text: '1. Walls 22', plan: true }
+    ]
+    const res = planRevisions(items)
+    expect(res.byId.get('p1')).toEqual({ revision: 1 })
+    expect(res.byId.get('p2')).toEqual({ revision: 2, previousPlan: '1. Walls 18' })
+    expect(res.activeCodexPlanId).toBe('p2')
+
+    // Once the user follows up after p2, p2 is no longer active.
+    const afterReply = planRevisions([...items, { kind: 'user', id: 'u3', text: 'Implement' }])
+    expect(afterReply.activeCodexPlanId).toBeNull()
   })
-  it.each([
-    [[], 0, 'Thinking'],
-    [[tool('Edit')], 0, 'Editing'],
-    [[tool('Bash', { command: 'ls' })], 0, 'Running'],
-    [[tool('Bash', { command: CHECK })], 0, 'Building'],
-    [[tool('Grep')], 0, 'Searching'],
-    [[tool('AskUserQuestion')], 0, 'Asking'],
-    [[tool('ExitPlanMode')], 0, 'Planning'],
-    [[tool('mcp__studio__request_review')], 0, 'Waiting for review'],
-    [[tool('mcp__other__thing')], 0, 'Working'],
-    [[tool('Edit', {}, 'ok')], 0, 'Thinking'],
-    [[{ kind: 'text', id: 't', text: 'Hi', parent: null, live: true }], 0, 'Writing'],
-    [[tool('Edit')], 1, 'Waiting for you']
-  ] as [Item[], number, string][])('%j with %i asks reads %s', (items, asks, label) => {
-    expect(activity(items, asks)).toBe(label)
+
+  it('resets revision numbering after mutating tool work begins', () => {
+    const items: Item[] = [
+      { kind: 'text', id: 'p1', parent: null, text: 'Phase 1 plan', plan: true },
+      { kind: 'tool', id: 'e1', name: 'Edit', input: { file_path: 'build.py' }, parent: null },
+      { kind: 'text', id: 'p2', parent: null, text: 'Phase 2 plan', plan: true }
+    ]
+    const res = planRevisions(items)
+    expect(res.byId.get('p2')).toEqual({ revision: 1 })
+    expect(res.activeCodexPlanId).toBe('p2')
+  })
+
+  it('pairs Claude ExitPlanMode asks with prior ExitPlanMode tool items without double-counting self', () => {
+    const activeAsk: PermissionAsk = {
+      id: 'exit-2',
+      build: 'tower',
+      tool: 'ExitPlanMode',
+      kind: 'plan',
+      input: { plan: 'v2 plan' },
+      title: null,
+      reason: null,
+      guard: null,
+      rule: null,
+      agent: null
+    }
+    const items: Item[] = [
+      {
+        kind: 'tool',
+        id: 'exit-1',
+        name: 'ExitPlanMode',
+        input: { plan: 'v1 plan' },
+        parent: null
+      },
+      { kind: 'tool', id: 'exit-2', name: 'ExitPlanMode', input: { plan: 'v2 plan' }, parent: null }
+    ]
+    const res = planRevisions(items, activeAsk)
+    expect(res.activeAsk).toEqual({ revision: 2, previousPlan: 'v1 plan' })
   })
 })

@@ -6,6 +6,7 @@ export {
   type LookOptions,
   type Scene
 } from '../lib/render/look'
+export { viewDir } from '../lib/render/three-utils'
 
 /** Camera presets, as tools/render/render.py VIEWS. yaw 0 = +z, 90 = +x, 180 = -z, 270 = -x. */
 export const VIEWS = {

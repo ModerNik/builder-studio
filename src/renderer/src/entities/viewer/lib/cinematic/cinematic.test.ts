@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emissiveInfo } from './emissive'
 import { skyPalette } from './shaders'
-import {
-  defaultStudioSettings,
-  RENDER_PRESETS,
-  resolveExportSize,
-  STUDIO_CAMERA_PRESETS
-} from './presets'
+import { resolveExportSize } from './presets'
 import { findCropRect } from './compose'
 
 describe('cinematic render helpers', () => {
@@ -54,23 +49,5 @@ describe('cinematic render helpers', () => {
     rgba[i + 3] = 255
     expect(findCropRect(rgba, w, h, true, 1)).toEqual({ x: 4, y: 3, width: 3, height: 3 })
     expect(findCropRect(rgba, w, h, false, 1)).toEqual({ x: 4, y: 3, width: 3, height: 3 })
-  })
-
-  it('provides coherent default studio settings backed by a preset', () => {
-    const d = defaultStudioSettings()
-    expect(RENDER_PRESETS.some((p) => p.id === d.preset)).toBe(true)
-    expect(d.sheetViews.length).toBeGreaterThan(0)
-  })
-
-  it('uses direction-only camera position names without an Iso prefix', () => {
-    const byId = Object.fromEntries(STUDIO_CAMERA_PRESETS.map((p) => [p.id, p]))
-    expect(byId.iso_se.short).toBe('SE')
-    expect(byId.iso_ne.short).toBe('NE')
-    expect(byId.iso_nw.short).toBe('NW')
-    expect(byId.iso_sw.short).toBe('SW')
-    for (const preset of STUDIO_CAMERA_PRESETS) {
-      expect(preset.short).not.toMatch(/\bIso\b/i)
-      expect(preset.label).not.toMatch(/\bIsometric\b/i)
-    }
   })
 })

@@ -261,56 +261,30 @@ export function RoundCard({
   )
 }
 
-export function ExportCard({
+export function JournalEntryCard({
   entry
 }: {
-  entry: Extract<JournalEntry, { kind: 'export' }>
+  entry: Extract<JournalEntry, { kind: 'export' | 'note' }>
 }): ReactElement {
   const dateLabel = entry.date ? formatShortDate(entry.date) : null
+  const isExport = entry.kind === 'export'
   return (
     <article
       id={entry.id}
       aria-labelledby={`${entry.id}-title`}
       className="scroll-mt-4 rounded-2xl border border-border-default/80 bg-surface-raised p-4 focus:outline-none"
     >
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span
-          aria-hidden
-          className="flex size-6 shrink-0 items-center justify-center rounded-md bg-success-subtle text-success-text"
-        >
-          <Rocket className="size-3.5" />
-        </span>
-        <h3 id={`${entry.id}-title`} className="min-w-0 flex-1 text-base font-medium text-fg">
-          {entry.title}
-        </h3>
-        {entry.archived && <Badge variant="outline">Archived</Badge>}
-        {dateLabel && (
-          <span className="shrink-0 font-mono text-xs text-fg-muted tabular-nums">{dateLabel}</span>
+      <div className={cn('flex flex-wrap items-center gap-2', isExport ? 'mb-3' : 'mb-2')}>
+        {isExport ? (
+          <span
+            aria-hidden
+            className="flex size-6 shrink-0 items-center justify-center rounded-md bg-success-subtle text-success-text"
+          >
+            <Rocket className="size-3.5" />
+          </span>
+        ) : (
+          <StickyNote aria-hidden className="size-4 shrink-0 text-fg-muted" />
         )}
-      </div>
-      {entry.body && (
-        <Prose variant="log" className="max-w-none">
-          {entry.body}
-        </Prose>
-      )}
-    </article>
-  )
-}
-
-export function JournalNoteCard({
-  entry
-}: {
-  entry: Extract<JournalEntry, { kind: 'note' }>
-}): ReactElement {
-  const dateLabel = entry.date ? formatShortDate(entry.date) : null
-  return (
-    <article
-      id={entry.id}
-      aria-labelledby={`${entry.id}-title`}
-      className="scroll-mt-4 rounded-2xl border border-border-default/80 bg-surface-raised p-4 focus:outline-none"
-    >
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <StickyNote aria-hidden className="size-4 shrink-0 text-fg-muted" />
         <h3 id={`${entry.id}-title`} className="min-w-0 flex-1 text-base font-medium text-fg">
           {entry.title}
         </h3>

@@ -4,7 +4,7 @@ import { Dialog } from 'radix-ui'
 import { X } from 'lucide-react'
 import { useShortcutList } from '@/shared/lib/shortcuts'
 import { IconButton, Kbd } from '@/shared/ui/common/parts'
-import { useReturnFocus } from '@/shared/lib/focus'
+import { useModalFocus } from '@/shared/lib/focus'
 
 export function ShortcutsDialog({
   open,
@@ -20,7 +20,13 @@ export function ShortcutsDialog({
 }): ReactElement {
   const list = [...useShortcutList(), ...extra]
   const groups = [...new Set(list.map((s) => s.group))]
-  const returnFocus = useReturnFocus()
+  const modalFocus = useModalFocus({
+    // start on the dialog, not Close: a focused Close opens its tooltip and the first Esc only shuts that
+    onOpenAutoFocus: (e) => {
+      e.preventDefault()
+      ;(e.currentTarget as HTMLElement).focus()
+    }
+  })
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal container={container}>
@@ -28,13 +34,7 @@ export function ShortcutsDialog({
         <Dialog.Content
           aria-describedby={undefined}
           aria-modal="true"
-          {...returnFocus}
-          // start on the dialog, not Close: a focused Close opens its tooltip and the first Esc only shuts that
-          onOpenAutoFocus={(e) => {
-            returnFocus.onOpenAutoFocus()
-            e.preventDefault()
-            ;(e.currentTarget as HTMLElement).focus()
-          }}
+          {...modalFocus}
           className="workbench-sheet fixed top-1/2 left-1/2 z-modal flex max-h-[min(40rem,calc(100%-2rem))] w-[min(var(--container-dialog),calc(100%-2rem))] -translate-1/2 flex-col rounded-3xl border border-border-default bg-surface-overlay shadow-lg outline-none"
         >
           <div className="flex items-center justify-between border-b border-border-subtle py-3 pr-3 pl-5">

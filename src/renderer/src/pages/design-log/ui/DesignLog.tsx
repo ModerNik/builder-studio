@@ -4,7 +4,6 @@
 // untouched automatically during raw Markdown editing.
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { useNavigate, useParams } from '@tanstack/react-router'
-import { DropdownMenu } from 'radix-ui'
 import { toast } from 'sonner'
 import {
   ArrowDownUp,
@@ -18,6 +17,12 @@ import {
   Search
 } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/shared/ui/primitives/dropdown-menu'
 import { Input } from '@/shared/ui/primitives/input'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/shared/ui/primitives/sheet'
 import { Textarea } from '@/shared/ui/primitives/textarea'
@@ -32,7 +37,6 @@ import { PageHeader } from '@/shared/ui/layout/PageHeader'
 import { PageOutline } from '@/shared/ui/layout/PageOutline'
 import { jumpToHeading, useHeadingInView, type OutlineItem } from '@/shared/ui/layout/outline'
 import { IconAction } from '@/shared/ui/common/Tip'
-import { menuItem } from '@/shared/ui/common/styles'
 import { buildUrl } from '@/shared/lib/urls'
 import { useShortcuts } from '@/shared/lib/shortcuts'
 import { useBuild } from '@/entities/build/model/builds'
@@ -57,8 +61,7 @@ import {
 } from '../model/design'
 import {
   BriefPromptCard,
-  ExportCard,
-  JournalNoteCard,
+  JournalEntryCard,
   RoundCard,
   SectionCard,
   StatusSummaryCard
@@ -97,6 +100,13 @@ function Log({ name }: { name: string }): ReactElement {
   const editor = useRef<HTMLTextAreaElement>(null)
   const editButton = useRef<HTMLButtonElement>(null)
   const postCloseFocus = useRef<'edit' | 'editor' | null>(null)
+  const focusAfterConfirm = (e: Event): void => {
+    const target = postCloseFocus.current
+    if (!target) return
+    postCloseFocus.current = null
+    e.preventDefault()
+    ;(target === 'edit' ? editButton : editor).current?.focus()
+  }
 
   const editing = !!draft
   const wasEditing = useRef(editing)
@@ -418,10 +428,7 @@ function Log({ name }: { name: string }): ReactElement {
                     />
                   )
                 }
-                if (entry.kind === 'export') {
-                  return <ExportCard key={entry.id} entry={entry} />
-                }
-                return <JournalNoteCard key={entry.id} entry={entry} />
+                return <JournalEntryCard key={entry.id} entry={entry} />
               })}
             </div>
           </section>
@@ -491,46 +498,33 @@ function Log({ name }: { name: string }): ReactElement {
                 <Pencil aria-hidden />
                 {md.data ? 'Edit' : 'Start log'}
               </Button>
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger asChild>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
                   <IconAction icon={MoreHorizontal} label="More log actions" />
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Portal>
-                  <DropdownMenu.Content
-                    align="end"
-                    sideOffset={6}
-                    className="z-dropdown min-w-48 rounded-xl border border-border-default bg-surface-overlay p-1.5 shadow-lg"
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" sideOffset={6} className="min-w-48">
+                  <DropdownMenuItem
+                    onSelect={() => void navigate({ to: '/build/$name/review', params: { name } })}
                   >
-                    <DropdownMenu.Item
-                      className={menuItem}
-                      onSelect={() =>
-                        void navigate({ to: '/build/$name/review', params: { name } })
-                      }
-                    >
-                      <ScanEye aria-hidden className="size-4 text-fg-muted" />
-                      Open Review
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item
-                      className={menuItem}
-                      onSelect={() =>
-                        void navigator.clipboard
-                          .writeText(relPath)
-                          .then(() => toast.success('Path copied'))
-                      }
-                    >
-                      <Copy aria-hidden className="size-4 text-fg-muted" />
-                      Copy file path
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item
-                      className={menuItem}
-                      onSelect={() => void revealDesign(name)}
-                    >
-                      <FolderOpen aria-hidden className="size-4 text-fg-muted" />
-                      Show in folder
-                    </DropdownMenu.Item>
-                  </DropdownMenu.Content>
-                </DropdownMenu.Portal>
-              </DropdownMenu.Root>
+                    <ScanEye aria-hidden className="size-4 text-fg-muted" />
+                    Open Review
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      void navigator.clipboard
+                        .writeText(relPath)
+                        .then(() => toast.success('Path copied'))
+                    }
+                  >
+                    <Copy aria-hidden className="size-4 text-fg-muted" />
+                    Copy file path
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void revealDesign(name)}>
+                    <FolderOpen aria-hidden className="size-4 text-fg-muted" />
+                    Show in folder
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </>
           )
         }
@@ -591,12 +585,7 @@ function Log({ name }: { name: string }): ReactElement {
           postCloseFocus.current = 'edit'
           setDraft(null)
         }}
-        onCloseAutoFocus={(e) => {
-          if (postCloseFocus.current !== 'edit') return
-          postCloseFocus.current = null
-          e.preventDefault()
-          editButton.current?.focus()
-        }}
+        onCloseAutoFocus={focusAfterConfirm}
       >
         <p>Your changes to the design log aren’t saved and will be lost.</p>
       </ConfirmDestructive>
@@ -610,12 +599,7 @@ function Log({ name }: { name: string }): ReactElement {
           postCloseFocus.current = 'editor'
           void reload()
         }}
-        onCloseAutoFocus={(e) => {
-          if (postCloseFocus.current !== 'editor') return
-          postCloseFocus.current = null
-          e.preventDefault()
-          editor.current?.focus()
-        }}
+        onCloseAutoFocus={focusAfterConfirm}
       >
         <p>
           The file will be reloaded from disk and your unsaved edit will be dropped. Copy it first

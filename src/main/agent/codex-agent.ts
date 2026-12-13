@@ -2,13 +2,11 @@ import { mkdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { z } from 'zod'
 import {
-  CAPABILITIES,
   EFFORTS,
   type AgentModel,
   type AgentCommand,
   type AgentMode,
   type AgentMsg,
-  type AgentQuestion,
   type AgentSend,
   type AgentSession,
   type AgentState,
@@ -18,6 +16,7 @@ import {
   type Permit
 } from '@shared/api'
 import type { AgentDeps } from './agent'
+import { AskQueue, offState, parseQuestions, targetInstruction, trimAnswers } from './ask-queue'
 import { agentResources } from './agent-resources'
 import {
   codexArgs,
@@ -28,11 +27,10 @@ import {
 } from './provider-config'
 import { CodexRpc, type CodexConnection, type RpcMessage } from './codex-rpc'
 import { codexEvents, type CodexItem } from './codex-events'
-import { DESCRIPTIONS, handlers, SHAPES } from './mcp'
+import { STUDIO_TOOLS } from './mcp'
 import { pythonEnv } from '../app/settings'
-import { writeAtomic } from '../workspace/review'
 import { filesText, splitAttachments } from '../workspace/refs'
-import { toolPath } from '../workspace/paths'
+import { isMissing, toolPath, writeAtomic } from '../workspace/paths'
 import { laneGuard } from './lanes'
 
 const SavedSession = z.object({
@@ -55,16 +53,9 @@ const policy = (mode: AgentMode | undefined, lane: string | null): string =>
   lane ? 'untrusted' : !mode || mode === 'default' ? 'on-request' : 'never'
 type Skill = { name: string; description: string; path: string; enabled: boolean }
 const Item = z.looseObject({ type: z.string(), id: z.string() })
-const tools = {
-  show_in_viewer: { shape: SHAPES.show, description: DESCRIPTIONS.show },
-  show_sheet: { shape: SHAPES.sheet, description: DESCRIPTIONS.sheet },
-  status: { shape: {}, description: DESCRIPTIONS.status },
-  request_review: { shape: SHAPES.request_review, description: DESCRIPTIONS.request_review },
-  log_round: { shape: SHAPES.log_round, description: DESCRIPTIONS.log_round }
-}
-export const codexTools = Object.entries(tools).map(([name, t]) => ({
+const codexTools = STUDIO_TOOLS.map((t) => ({
   type: 'function',
-  name,
+  name: t.name,
   description: t.description,
   inputSchema: z.toJSONSchema(z.object(t.shape))
 }))
@@ -90,7 +81,7 @@ export class CodexAgent {
   private turn: string | null = null
   private lastCompletedTurn: string | null = null
   private abort = new AbortController()
-  private asks = new Map<string, { ask: PermissionAsk; done(p: Permit): void }>()
+  private asks: AskQueue
   private loginId: string | null = null
   private loginStarting = false
   private disabled = new Set<string>() // MCP servers switched off for this thread (mcpToggle)
@@ -103,26 +94,10 @@ export class CodexAgent {
     readonly provider: 'codex' | 'ollama',
     readonly lane: string | null = null
   ) {
-    this.state = this.off()
+    this.state = offState(this.provider)
+    this.asks = new AskQueue((p) => this.d.emit('agent:ask', p))
   }
 
-  private off(): AgentState {
-    return {
-      provider: this.provider,
-      capabilities: CAPABILITIES[this.provider],
-      build: null,
-      sessionId: null,
-      status: 'off',
-      mode: 'default',
-      model: null,
-      effort: null,
-      context: null,
-      usage: null,
-      cost: null,
-      auth: null,
-      error: null
-    }
-  }
   get authenticating(): boolean {
     return this.loginStarting || !!this.loginId
   }
@@ -133,18 +108,22 @@ export class CodexAgent {
   private emit(m: AgentMsg): void {
     this.d.emit('agent:msg', m)
   }
+  private sessionsFile(): string {
+    return join(this.d.home, 'sessions.json')
+  }
   private index(): z.infer<typeof SessionIndex> {
     try {
-      return SessionIndex.parse(
-        JSON.parse(readFileSync(join(this.d.home, 'sessions.json'), 'utf8'))
-      )
+      return SessionIndex.parse(JSON.parse(readFileSync(this.sessionsFile(), 'utf8')))
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {}
+      if (isMissing(e)) return {}
       throw new Error(
         'Provider session index is unreadable; restore its backup before continuing.',
         { cause: e }
       )
     }
+  }
+  private writeIndex(index: z.infer<typeof SessionIndex>): void {
+    writeAtomic(this.sessionsFile(), JSON.stringify(index, null, 2))
   }
   private endpoint(): string {
     return this.provider === 'ollama' ? ollamaEndpoint(this.d.settings().ollamaEndpoint).origin : ''
@@ -169,7 +148,7 @@ export class CodexAgent {
       title,
       modified: Date.now()
     }
-    writeAtomic(join(this.d.home, 'sessions.json'), JSON.stringify(index, null, 2))
+    this.writeIndex(index)
   }
   private async skills(rpc: CodexConnection): Promise<Skill[]> {
     const result = await rpc.request<{ data: { skills: Skill[] }[] }>('skills/list', {
@@ -440,9 +419,7 @@ export class CodexAgent {
       ),
       developerInstructions:
         agentResources(s).instructions +
-        (s.minecraftVersion
-          ? `\nThis build targets Minecraft Java ${s.minecraftVersion}. Use its block catalog and state properties.\n`
-          : '') +
+        targetInstruction(s.minecraftVersion) +
         (l
           ? `\nYou are parallel variant ${l}. Write only builds/<build>/<name>_${l}.<ext> files, run builds only with --name <name>_${l}, and leave git alone; anything else is declined.\n`
           : '\nUse show_in_viewer, show_sheet and request_review to work with the user. Use log_round only after approval.\n') +
@@ -458,7 +435,7 @@ export class CodexAgent {
   close(): void {
     ++this.epoch
     this.abort.abort()
-    for (const [id, ask] of this.asks) ask.done({ id, decision: 'deny' })
+    this.asks.denyAll()
     this.rpc?.close()
     this.rpc = null
     this.connecting = null
@@ -468,12 +445,12 @@ export class CodexAgent {
     this.loginStarting = false
     this.edits.clear()
     this.threadPlanMode = false
-    this.set(this.off())
+    this.set(offState(this.provider))
   }
   async interrupt(): Promise<void> {
     this.abort.abort()
     this.lastCompletedTurn = null
-    for (const [id, ask] of this.asks) ask.done({ id, decision: 'deny' })
+    this.asks.denyAll()
     if (this.turn && this.rpc) {
       await this.rpc.request('turn/interrupt', {
         threadId: this.state.sessionId,
@@ -498,10 +475,10 @@ export class CodexAgent {
     this.set({ mode })
   }
   pending(): PermissionAsk[] {
-    return [...this.asks.values()].map((x) => x.ask)
+    return this.asks.pending()
   }
   permit(p: Permit): void {
-    this.asks.get(p.id)?.done(p)
+    this.asks.permit(p)
   }
 
   /** Why the lane may not run this approval request, or null. An edit whose paths are unknown is refused. */
@@ -520,24 +497,15 @@ export class CodexAgent {
     return null
   }
 
-  private approval(
+  private async approval(
     id: string | number,
     tool: string,
     input: Record<string, unknown>,
     signal: AbortSignal
   ): Promise<boolean> {
-    if (signal.aborted) return Promise.resolve(false)
-    const key = `codex:${id}`
-    return new Promise((resolve) => {
-      const abort = (): void => done({ id: key, decision: 'deny' })
-      const done = (p: Permit): void => {
-        if (!this.asks.delete(key)) return
-        signal.removeEventListener('abort', abort)
-        this.d.emit('agent:ask', { done: key })
-        resolve(p.decision === 'allow')
-      }
-      const ask: PermissionAsk = {
-        id: key,
+    const p = await this.asks.ask(
+      {
+        id: `codex:${id}`,
         build: this.state.build ?? '',
         tool,
         kind: 'permission',
@@ -547,63 +515,23 @@ export class CodexAgent {
         guard: 'Codex approvals apply once',
         rule: null,
         agent: null
-      }
-      this.asks.set(key, { ask, done })
-      signal.addEventListener('abort', abort, { once: true })
-      this.d.emit('agent:ask', ask)
-    })
+      },
+      signal
+    )
+    return p.decision === 'allow'
   }
 
-  private userInput(
+  private async userInput(
     id: string | number,
     input: Record<string, unknown>,
     signal: AbortSignal
   ): Promise<{ answers: Record<string, { answers: string[] }> }> {
-    if (signal.aborted) return Promise.resolve({ answers: {} })
-    const raw = Array.isArray(input.questions) ? input.questions : []
-    const questions: AgentQuestion[] = raw
-      .filter((q): q is Record<string, unknown> => !!q && typeof q === 'object')
-      .map((q) => {
-        const options = Array.isArray(q.options)
-          ? q.options
-              .filter((o): o is Record<string, unknown> => !!o && typeof o === 'object')
-              .map((o) => ({
-                label: String(o.label ?? ''),
-                description: String(o.description ?? '')
-              }))
-          : []
-        return {
-          id: String(q.id ?? ''),
-          header: String(q.header ?? ''),
-          question: String(q.question ?? ''),
-          options,
-          multiSelect: false,
-          allowOther: Boolean(q.isOther) || options.length === 0,
-          secret: Boolean(q.isSecret)
-        }
-      })
-      .filter((q) => q.id.length > 0 && q.question.length > 0)
-    if (!questions.length) return Promise.resolve({ answers: {} })
-    const key = `codex:${id}`
-    return new Promise((resolve) => {
-      const abort = (): void => done({ id: key, decision: 'deny' })
-      const done = (p: Permit): void => {
-        if (!this.asks.delete(key)) return
-        signal.removeEventListener('abort', abort)
-        this.d.emit('agent:ask', { done: key })
-        if (p.decision !== 'allow' || !p.answers) {
-          resolve({ answers: {} })
-          return
-        }
-        const answers = Object.fromEntries(
-          Object.entries(p.answers)
-            .map(([qid, list]) => [qid, { answers: list.map((s) => s.trim()).filter(Boolean) }])
-            .filter(([, v]) => (v as { answers: string[] }).answers.length > 0)
-        ) as Record<string, { answers: string[] }>
-        resolve({ answers })
-      }
-      const ask: PermissionAsk = {
-        id: key,
+    if (signal.aborted) return { answers: {} }
+    const questions = parseQuestions(input, 'codex')
+    if (!questions.length) return { answers: {} }
+    const p = await this.asks.ask(
+      {
+        id: `codex:${id}`,
         build: this.state.build ?? '',
         tool: 'request_user_input',
         kind: 'question',
@@ -614,11 +542,15 @@ export class CodexAgent {
         guard: null,
         rule: null,
         agent: null
-      }
-      this.asks.set(key, { ask, done })
-      signal.addEventListener('abort', abort, { once: true })
-      this.d.emit('agent:ask', ask)
-    })
+      },
+      signal
+    )
+    if (p.decision !== 'allow' || !p.answers) return { answers: {} }
+    return {
+      answers: Object.fromEntries(
+        trimAnswers(p.answers).map(([qid, answers]) => [qid, { answers }])
+      )
+    }
   }
 
   private async applicationTool(
@@ -627,28 +559,16 @@ export class CodexAgent {
     id: string | number,
     signal: AbortSignal
   ): Promise<unknown> {
-    const h = handlers(this.d.tools)
     if (this.lane && name !== 'status') throw new Error(`Variant ${this.lane} cannot use ${name}.`)
-    switch (name) {
-      case 'show_in_viewer':
-        return h.show(z.object(SHAPES.show).strict().parse(args))
-      case 'show_sheet':
-        return h.sheet(z.object(SHAPES.sheet).strict().parse(args))
-      case 'status':
-        z.object({}).strict().parse(args)
-        return h.status()
-      case 'request_review':
-        return h.request_review(z.object(SHAPES.request_review).strict().parse(args), signal)
-      case 'log_round': {
-        const input = z.object(SHAPES.log_round).strict().parse(args)
-        if (!(await this.approval(id, 'log_round', input, signal)))
-          throw new Error('The user denied log_round.')
-        signal.throwIfAborted()
-        return h.log_round(input)
-      }
-      default:
-        throw new Error(`Unknown application tool: ${name}`)
+    const t = STUDIO_TOOLS.find((tool) => tool.name === name)
+    if (!t) throw new Error(`Unknown application tool: ${name}`)
+    const input = z.object(t.shape).strict().parse(args)
+    if (t.requiresApproval) {
+      if (!(await this.approval(id, name, input, signal)))
+        throw new Error(`The user denied ${name}.`)
+      signal.throwIfAborted()
     }
+    return t.run(this.d.tools, input, signal)
   }
 
   private async receive(m: RpcMessage): Promise<void> {
@@ -724,22 +644,14 @@ export class CodexAgent {
     }
     if (p.threadId !== this.state.sessionId) return
     if (m.method === 'turn/started') this.turn = (p.turn as { id: string }).id
-    if (m.method === 'item/agentMessage/delta')
-      this.emit({
-        type: 'text',
-        id: String(p.itemId),
-        text: String(p.delta),
-        parent: null,
-        delta: true
-      })
-    if (m.method === 'item/plan/delta')
+    if (m.method === 'item/agentMessage/delta' || m.method === 'item/plan/delta')
       this.emit({
         type: 'text',
         id: String(p.itemId),
         text: String(p.delta),
         parent: null,
         delta: true,
-        plan: true
+        ...(m.method === 'item/plan/delta' ? { plan: true } : {})
       })
     if (m.method === 'item/started' || m.method === 'item/completed') {
       const item = Item.parse(p.item) as CodexItem
@@ -873,30 +785,50 @@ export class CodexAgent {
     })
   }
 
-  private async turns(id: string): Promise<Thread['turns']> {
-    this.owned(id)
-    const rpc = await this.ready()
-    const turns: Thread['turns'] = []
+  private async paginate<T>(
+    rpc: CodexConnection,
+    method: string,
+    params: Record<string, unknown>
+  ): Promise<T[]> {
+    const items: T[] = []
     let cursor: string | null = null
     do {
-      const page: { data: Thread['turns']; nextCursor: string | null } = await rpc.request(
-        'thread/turns/list',
-        { threadId: id, cursor, sortDirection: 'asc', itemsView: 'full' }
-      )
-      turns.push(...page.data)
+      const page: { data: T[]; nextCursor: string | null } = await rpc.request(method, {
+        ...params,
+        cursor
+      })
+      items.push(...page.data)
       cursor = page.nextCursor
     } while (cursor)
-    return turns
+    return items
   }
-  /** A copy of the thread to continue apart from it; tag is the build, or <build>#<lane> for a variant lane.
-   *  When `point` is given, forks through that turn (inclusive) and drops later turns. */
-  async fork(id: string, tag: string, point?: string): Promise<string> {
-    if (!point) return this.forkThread(id, tag)
+
+  private async turns(id: string): Promise<Thread['turns']> {
+    this.owned(id)
+    return this.paginate(await this.ready(), 'thread/turns/list', {
+      threadId: id,
+      sortDirection: 'asc',
+      itemsView: 'full'
+    })
+  }
+
+  private async findTurn(
+    id: string,
+    point: string
+  ): Promise<{ turns: Thread['turns']; at: number }> {
     const turns = await this.turns(id)
     const at = turns.findIndex(
       (t) => t.id === point && t.items.some((i) => i.type === 'userMessage')
     )
     if (at < 0) throw new Error('That turn is no longer in the conversation.')
+    return { turns, at }
+  }
+
+  /** A copy of the thread to continue apart from it; tag is the build, or <build>#<lane> for a variant lane.
+   *  When `point` is given, forks through that turn (inclusive) and drops later turns. */
+  async fork(id: string, tag: string, point?: string): Promise<string> {
+    if (!point) return this.forkThread(id, tag)
+    const { turns, at } = await this.findTurn(id, point)
     return this.forkThread(id, tag, at === turns.length - 1 ? undefined : turns[at].id)
   }
 
@@ -913,11 +845,7 @@ export class CodexAgent {
   }
 
   async rewind(id: string, tag: string, point: string): Promise<string | null> {
-    const turns = await this.turns(id)
-    const at = turns.findIndex(
-      (t) => t.id === point && t.items.some((i) => i.type === 'userMessage')
-    )
-    if (at < 0) throw new Error('That turn is no longer in the conversation.')
+    const { turns, at } = await this.findTurn(id, point)
     if (at === 0) return null
     return this.forkThread(id, tag, turns[at - 1].id)
   }
@@ -979,7 +907,7 @@ export class CodexAgent {
     await rpc.request('thread/archive', { threadId: id })
     const index = this.index()
     delete index[id]
-    writeAtomic(join(this.d.home, 'sessions.json'), JSON.stringify(index, null, 2))
+    this.writeIndex(index)
   }
   /** The workspace's enabled skills, offered after $. */
   async commands(): Promise<AgentCommand[]> {
@@ -992,35 +920,32 @@ export class CodexAgent {
   async mcp(): Promise<McpStatus[]> {
     const rpc = this.rpc
     if (!rpc || !this.state.sessionId) return []
-    const list: McpStatus[] = []
-    let cursor: string | null = null
-    do {
-      const page: {
-        data: {
-          name: string
-          runtimeStatus: string | null
-          pluginId: string | null
-          toolsError: string | null
-        }[]
-        nextCursor: string | null
-      } = await rpc.request('mcpServerStatus/list', {
-        threadId: this.state.sessionId,
-        detail: 'toolsAndAuthOnly',
-        cursor
-      })
-      for (const m of page.data.filter((x) => !this.disabled.has(x.name)))
-        list.push({
+    const rows = await this.paginate<{
+      name: string
+      runtimeStatus: string | null
+      pluginId: string | null
+      toolsError: string | null
+    }>(rpc, 'mcpServerStatus/list', {
+      threadId: this.state.sessionId,
+      detail: 'toolsAndAuthOnly'
+    })
+    return [
+      ...rows
+        .filter((x) => !this.disabled.has(x.name))
+        .map((m) => ({
           name: m.name,
           status: m.runtimeStatus ?? 'notStarted',
           scope: m.pluginId ? 'plugin' : 'config',
           error: m.toolsError
-        })
-      cursor = page.nextCursor
-    } while (cursor)
-    // a server switched off is not started at all, so it is listed here to switch it back on
-    for (const name of this.disabled)
-      list.push({ name, status: 'disabled', scope: 'config', error: null })
-    return list
+        })),
+      // a server switched off is not started at all, so it is listed here to switch it back on
+      ...[...this.disabled].map((name) => ({
+        name,
+        status: 'disabled',
+        scope: 'config',
+        error: null
+      }))
+    ]
   }
   async models(): Promise<AgentModel[]> {
     if (this.provider === 'ollama') {

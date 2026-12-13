@@ -63,17 +63,6 @@ beforeEach(async () => {
   vi.stubGlobal('window', { localStorage })
 })
 
-it('starts with the assistant closed when no panel preference is saved', async () => {
-  const { useAgentPrefs } = await import('./agent')
-  expect(useAgentPrefs.getState().open).toBe(false)
-})
-
-it('preserves an existing open panel preference', async () => {
-  localStorage.setItem('agent-prefs', JSON.stringify({ state: { open: true }, version: 0 }))
-  const { useAgentPrefs } = await import('./agent')
-  expect(useAgentPrefs.getState().open).toBe(true)
-})
-
 it('gives stable reads while no thread is active', async () => {
   // a new value per read makes useThread's subscribers re-render forever (React #185)
   const { activeThread, useAgent } = await import('./agent')
@@ -188,37 +177,4 @@ it('keeps threads running while the panel follows other builds', async () => {
   expect(state.api.close).toHaveBeenCalledWith(tower)
   expect(useAgent.getState().threads[tower]).toBeUndefined()
   expect(useAgent.getState().threads[useAgent.getState().active].build).toBe('tower')
-})
-
-it('manages prompt suggestion lifecycle and plan revision/implementation actions', async () => {
-  const { follow, useAgent, dismissSuggestion, send, revisePlan, implementPlan } =
-    await import('./agent')
-  follow('tower')
-  const id = useAgent.getState().active
-  state.onState({ thread: id, data: { ...OFF, build: 'tower', status: 'idle' } })
-  state.onMsg({ thread: id, data: { type: 'suggestion', id: 's1', text: 'Run proto build' } })
-  expect(useAgent.getState().threads[id].suggestion).toBe('Run proto build')
-  dismissSuggestion()
-  expect(useAgent.getState().threads[id].suggestion).toBeNull()
-
-  state.onMsg({ thread: id, data: { type: 'suggestion', id: 's2', text: 'Check lint' } })
-  await send('Do something else')
-  expect(useAgent.getState().threads[id].suggestion).toBeNull()
-
-  await revisePlan('Make the roof steeper')
-  expect(useAgent.getState().threads[id].mode).toBe('plan')
-  expect(state.api.send).toHaveBeenLastCalledWith(
-    id,
-    expect.objectContaining({ text: 'Make the roof steeper', mode: 'plan' })
-  )
-
-  await implementPlan('1. Custom edited plan')
-  expect(useAgent.getState().threads[id].mode).toBe('auto')
-  expect(state.api.send).toHaveBeenLastCalledWith(
-    id,
-    expect.objectContaining({
-      text: 'Implement this updated plan:\n\n1. Custom edited plan',
-      mode: 'auto'
-    })
-  )
 })

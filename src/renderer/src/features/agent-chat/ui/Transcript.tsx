@@ -5,7 +5,6 @@ import {
   lazy,
   Suspense,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type ComponentProps,
@@ -94,8 +93,8 @@ export function Transcript(props: TranscriptProps): ReactElement {
   const stick = useRef(true)
   const [scrolledUp, setScrolledUp] = useState(false)
   const activePlanAsk = asks.find((a) => a.tool === 'ExitPlanMode')
-  const plans = useMemo(() => planRevisions(items, activePlanAsk), [items, activePlanAsk])
-  const openAskIds = useMemo(() => new Set(asks.map((a) => a.id)), [asks])
+  const plans = planRevisions(items, activePlanAsk)
+  const openAskIds = new Set(asks.map((a) => a.id))
   useEffect(() => {
     if (stick.current && box.current) box.current.scrollTop = box.current.scrollHeight
   }, [items, asks, working, children])

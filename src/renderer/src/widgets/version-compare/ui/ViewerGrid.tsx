@@ -1,15 +1,13 @@
 // Two to four <BuildViewer>s on one pack context, cameras synced: side by side for two, 2×2 for three or
 // four, one row of four once the grid is wider than 1600px.
 import { useMemo, useRef, type ReactElement, type ReactNode } from 'react'
-import { Link } from '@tanstack/react-router'
-import { Button } from '@/shared/ui/primitives/button'
 import { buildUrl } from '@/shared/lib/urls'
 import { useMinecraftPack } from '@/entities/settings/model/settings'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 import { useContainerWidth } from '@/shared/lib/layout'
 import { cn } from '@/shared/lib/utils'
 import { ViewerStage } from '@/entities/viewer/ui/ViewerOverlay'
-import { ViewerErrorCard, ViewerLoadingCard } from '@/entities/viewer/ui/ViewerCards'
+import { PackStatusCard } from '@/entities/viewer/ui/ViewerCards'
 import { BuildViewer, type Cell, type Marker } from '@/entities/viewer/ui/BuildViewer'
 import { createViewSync } from '@/entities/viewer/model/view-sync'
 import type { ViewName } from '@/entities/viewer/model/look'
@@ -60,20 +58,8 @@ function GridCell({
           shared
           sync={sync}
         />
-      ) : pack.isLoading ? (
-        <ViewerLoadingCard label={`Preparing Minecraft ${minecraftVersion} textures…`} />
       ) : (
-        <ViewerErrorCard
-          title={`Minecraft ${minecraftVersion} textures could not be prepared`}
-          details={String(pack.error ?? '')}
-          actions={
-            <Button variant="outline" asChild>
-              <Link to="/settings" search={{ section: 'minecraft' }}>
-                Open Settings
-              </Link>
-            </Button>
-          }
-        />
+        <PackStatusCard version={minecraftVersion} loading={pack.isLoading} error={pack.error} />
       )}
       <div
         className={cn(

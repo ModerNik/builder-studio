@@ -1,17 +1,15 @@
 // What each empty settings path field resolves to on this machine. File checks only; nothing is started.
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
 import { homedir } from 'os'
-import { delimiter, dirname, isAbsolute, join } from 'path'
+import { dirname, isAbsolute, join } from 'path'
 import type { Detected, Settings } from '@shared/api'
 import { MC_VERSION } from '../app/locations'
 import { MINECRAFT_VERSIONS } from '@shared/minecraft'
-import { installedGit } from './runtime'
+import { installedGit, pathDirs } from './runtime'
 import { savesDirs } from '../workspace/site'
 
 const exe = (name: string): string => (process.platform === 'win32' ? `${name}.exe` : name)
 const usable = (p: string | undefined | false): p is string => !!p && isAbsolute(p) && existsSync(p)
-const pathDirs = (): string[] =>
-  (process.env.PATH ?? '').split(delimiter).map((d) => d.replace(/^"|"$/g, ''))
 
 const packages: Record<string, string> = {
   claude: '@anthropic-ai/claude-code',

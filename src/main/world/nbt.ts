@@ -35,6 +35,8 @@ const SKIP_CHUNK_KEYS = new Set([
   'UpgradeData'
 ])
 
+const FIXED_SIZE: Record<number, number> = { 0: 0, 1: 1, 2: 2, 3: 4, 4: 8, 5: 4, 6: 8 }
+
 /** Parse an uncompressed NBT buffer into plain JS objects. LongArrays become [lo, hi, ...] Uint32Array pairs. */
 export function parseNbt(buf: Uint8Array, skipKeys?: Set<string>): NbtCompound {
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength)
@@ -49,53 +51,30 @@ export function parseNbt(buf: Uint8Array, skipKeys?: Set<string>): NbtCompound {
   }
 
   const skipTag = (type: number): void => {
+    const fixed = FIXED_SIZE[type]
+    if (fixed !== undefined) {
+      p += fixed
+      return
+    }
     switch (type) {
-      case 0:
-        return
-      case 1:
-        p += 1
-        return
-      case 2:
-        p += 2
-        return
-      case 3:
-      case 5:
-        p += 4
-        return
-      case 4:
-      case 6:
-        p += 8
-        return
-      case 7: {
-        const n = view.getInt32(p)
-        p += 4 + Math.max(0, n)
+      case 7:
+      case 11:
+      case 12: {
+        const n = Math.max(0, view.getInt32(p))
+        p += 4 + n * (type === 7 ? 1 : type === 11 ? 4 : 8)
         return
       }
-      case 8: {
-        const len = view.getUint16(p)
-        p += 2 + len
+      case 8:
+        p += 2 + view.getUint16(p)
         return
-      }
       case 9: {
         const elemType = view.getUint8(p++)
-        const n = view.getInt32(p)
+        const count = Math.max(0, view.getInt32(p))
         p += 4
-        const count = Math.max(0, n)
         if (elemType === 0 || count === 0) return
-        if (elemType === 1) {
-          p += count
-          return
-        }
-        if (elemType === 2) {
-          p += count * 2
-          return
-        }
-        if (elemType === 3 || elemType === 5) {
-          p += count * 4
-          return
-        }
-        if (elemType === 4 || elemType === 6) {
-          p += count * 8
+        const elemSize = FIXED_SIZE[elemType]
+        if (elemSize !== undefined) {
+          p += count * elemSize
           return
         }
         for (let i = 0; i < count; i++) skipTag(elemType)
@@ -105,20 +84,9 @@ export function parseNbt(buf: Uint8Array, skipKeys?: Set<string>): NbtCompound {
         while (p < buf.byteLength) {
           const et = view.getUint8(p++)
           if (et === 0) break
-          const klen = view.getUint16(p)
-          p += 2 + klen
+          p += 2 + view.getUint16(p)
           skipTag(et)
         }
-        return
-      }
-      case 11: {
-        const n = view.getInt32(p)
-        p += 4 + Math.max(0, n) * 4
-        return
-      }
-      case 12: {
-        const n = view.getInt32(p)
-        p += 4 + Math.max(0, n) * 8
         return
       }
       default:
@@ -262,6 +230,20 @@ export function isPackedPadded(words: Uint32Array, count: number, bits: number):
   return longCount !== unpaddedLongs
 }
 
+function extractUnpadded(words: Uint32Array, bit: number, bits: number, mask: number): number {
+  const w = bit >>> 5
+  const shift = bit & 31
+  let val = (words[w] ?? 0) >>> shift
+  if (shift + bits > 32) val |= (words[w + 1] ?? 0) << (32 - shift)
+  return val & mask
+}
+
+function extractPadded(lo: number, hi: number, shift: number, bits: number, mask: number): number {
+  if (shift >= 32) return (hi >>> (shift - 32)) & mask
+  if (shift + bits <= 32) return (lo >>> shift) & mask
+  return ((lo >>> shift) | (hi << (32 - shift))) & mask
+}
+
 /** O(1) lookup of a single value from a bit-packed 64-bit long array without unpacking all entries. */
 export function readPackedIndex(
   words: Uint32Array,
@@ -270,25 +252,11 @@ export function readPackedIndex(
   padded: boolean
 ): number {
   const mask = (1 << bits) - 1
-  if (!padded) {
-    const bit = index * bits
-    const w = bit >>> 5
-    const shift = bit & 31
-    let val = (words[w] ?? 0) >>> shift
-    if (shift + bits > 32) val |= (words[w + 1] ?? 0) << (32 - shift)
-    return val & mask
-  }
+  if (!padded) return extractUnpadded(words, index * bits, bits, mask)
   const perLong = Math.floor(64 / bits)
   const l = Math.floor(index / perLong)
   const k = index - l * perLong
-  const shift = k * bits
-  const lo = words[l * 2] ?? 0
-  const hi = words[l * 2 + 1] ?? 0
-  let val: number
-  if (shift >= 32) val = hi >>> (shift - 32)
-  else if (shift + bits <= 32) val = lo >>> shift
-  else val = (lo >>> shift) | (hi << (32 - shift))
-  return val & mask
+  return extractPadded(words[l * 2] ?? 0, words[l * 2 + 1] ?? 0, k * bits, bits, mask)
 }
 
 /** Unpack bit-packed 64-bit long arrays (both 1.13-1.15 unpadded and 1.16+ padded layouts). */
@@ -300,38 +268,21 @@ export function unpackLongs(
 ): Uint16Array {
   const dst = out ?? new Uint16Array(count)
   const mask = (1 << bits) - 1
-  const longCount = words.length >>> 1
-  const unpaddedLongs = Math.ceil((count * bits) / 64)
-  const padded = longCount !== unpaddedLongs
 
-  if (!padded) {
-    for (let i = 0, bit = 0; i < count; i++, bit += bits) {
-      const w = bit >>> 5
-      const shift = bit & 31
-      let val = words[w] >>> shift
-      if (shift + bits > 32) val |= (words[w + 1] ?? 0) << (32 - shift)
-      dst[i] = val & mask
-    }
+  if (!isPackedPadded(words, count, bits)) {
+    for (let i = 0, bit = 0; i < count; i++, bit += bits)
+      dst[i] = extractUnpadded(words, bit, bits, mask)
     return dst
   }
 
+  const longCount = words.length >>> 1
   const perLong = Math.floor(64 / bits)
   let outIdx = 0
   for (let l = 0; l < longCount && outIdx < count; l++) {
     const lo = words[l * 2]
     const hi = words[l * 2 + 1]
-    for (let k = 0; k < perLong && outIdx < count; k++, outIdx++) {
-      const shift = k * bits
-      let val: number
-      if (shift >= 32) {
-        val = hi >>> (shift - 32)
-      } else if (shift + bits <= 32) {
-        val = lo >>> shift
-      } else {
-        val = (lo >>> shift) | (hi << (32 - shift))
-      }
-      dst[outIdx] = val & mask
-    }
+    for (let k = 0; k < perLong && outIdx < count; k++, outIdx++)
+      dst[outIdx] = extractPadded(lo, hi, k * bits, bits, mask)
   }
   return dst
 }
@@ -366,14 +317,14 @@ export function formatBlockState(entry: NbtTag): string {
   return `${name}[${keys.map((k) => `${k}=${String(props[k])}`).join(',')}]`
 }
 
-export function chunkRoot(chunk: NbtCompound): NbtCompound {
+function chunkRoot(chunk: NbtCompound): NbtCompound {
   const level = chunk.Level
   return level && typeof level === 'object' && !Array.isArray(level)
     ? (level as NbtCompound)
     : chunk
 }
 
-export function chunkMinY(chunk: NbtCompound): number {
+function chunkMinY(chunk: NbtCompound): number {
   const root = chunkRoot(chunk)
   const dv = Number(chunk.DataVersion ?? root.DataVersion ?? 0)
   if (!dv && 'sections' in chunk && 'Heightmaps' in chunk) return -64
@@ -535,17 +486,19 @@ export function extractLazySections(chunk: NbtCompound): LazySection[] {
   return out
 }
 
+function legacyBlockName(blocks: Int8Array, add: Int8Array | null, cell: number): string {
+  let id = blocks[cell] & 0xff
+  if (add) {
+    const byte = add[cell >>> 1] & 0xff
+    id |= (cell & 1 ? byte >>> 4 : byte & 0x0f) << 8
+  }
+  return LEGACY_BLOCKS[id] ?? (id === 0 ? 'minecraft:air' : 'minecraft:stone')
+}
+
 /** O(1) bare block-name lookup at local section coordinates (lx, ly, lz) without unpacking the section. */
 export function lazyBlockNameAt(sec: LazySection, lx: number, ly: number, lz: number): string {
   const cell = (ly << 8) | (lz << 4) | lx
-  if (sec.legacyBlocks) {
-    let id = sec.legacyBlocks[cell] & 0xff
-    if (sec.legacyAdd) {
-      const byte = sec.legacyAdd[cell >>> 1] & 0xff
-      id |= (cell & 1 ? byte >>> 4 : byte & 0x0f) << 8
-    }
-    return LEGACY_BLOCKS[id] ?? (id === 0 ? 'minecraft:air' : 'minecraft:stone')
-  }
+  if (sec.legacyBlocks) return legacyBlockName(sec.legacyBlocks, sec.legacyAdd, cell)
   if (!sec.rawPalette || !sec.cachedNames) return 'minecraft:air'
   const idx = sec.rawData ? readPackedIndex(sec.rawData, cell, sec.bits, sec.padded) : 0
   let name = sec.cachedNames[idx]
@@ -559,18 +512,11 @@ export function lazyBlockNameAt(sec: LazySection, lx: number, ly: number, lz: nu
 /** Fully unpack a single lazy section into palette + 4096 indices (used only for visible hires bands). */
 export function unpackLazySection(sec: LazySection): DecodedSection {
   if (sec.legacyBlocks) {
-    const rawBlocks = sec.legacyBlocks
-    const add = sec.legacyAdd
     const palMap = new Map<string, number>([['minecraft:air', 0]])
     const palette = ['minecraft:air']
     const indices = new Uint16Array(4096)
     for (let i = 0; i < 4096; i++) {
-      let id = rawBlocks[i] & 0xff
-      if (add) {
-        const byte = add[i >>> 1] & 0xff
-        id |= (i & 1 ? byte >>> 4 : byte & 0x0f) << 8
-      }
-      const name = LEGACY_BLOCKS[id] ?? (id === 0 ? 'minecraft:air' : 'minecraft:stone')
+      const name = legacyBlockName(sec.legacyBlocks, sec.legacyAdd, i)
       let pid = palMap.get(name)
       if (pid === undefined) {
         pid = palette.length
@@ -590,11 +536,6 @@ export function unpackLazySection(sec: LazySection): DecodedSection {
     palette,
     indices: unpackLongs(sec.rawData, 4096, sec.bits)
   }
-}
-
-/** Decode all block sections of a chunk across legacy, flattened, and modern formats. */
-export function decodeChunkSections(chunk: NbtCompound): DecodedSection[] {
-  return extractLazySections(chunk).map(unpackLazySection)
 }
 
 /** Extract the dominant biome preset name from a modern chunk's surface section, if present. */

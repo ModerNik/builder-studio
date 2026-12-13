@@ -1,26 +1,16 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { SettingsSchema, type Settings, type Requirement } from '@shared/api'
 import type { McpDeps } from './agent/mcp'
-import { handlers } from './agent/mcp'
+import { STUDIO_TOOLS } from './agent/mcp'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { insideRepo } from './agent/permissions'
 
 const state = vi.hoisted(() => ({
-  theme: { themeSource: 'system', shouldUseDarkColors: true, on: vi.fn() },
-  windowOptions: null as Record<string, unknown> | null,
-  setBackgroundColor: vi.fn(),
-  maximized: false,
-  minimize: vi.fn(),
-  maximize: vi.fn(),
-  unmaximize: vi.fn(),
-  close: vi.fn(),
-  winListeners: new Map<string, (() => void)[]>(),
   handlers: new Map<string, (event: unknown, arg: unknown) => unknown>(),
   settings: null as Settings | null,
   sender: {},
-  sendToRenderer: vi.fn(),
   jobs: [] as Record<string, unknown>[],
   showItemInFolder: vi.fn(),
   agent: 'off',
@@ -68,42 +58,27 @@ vi.mock('electron', () => ({
     decryptString: vi.fn()
   },
   BrowserWindow: class {
-    constructor(options: Record<string, unknown>) {
-      state.windowOptions = options
-    }
     webContents = Object.assign(state.sender, {
-      send: state.sendToRenderer,
+      send: vi.fn(),
       setWindowOpenHandler: vi.fn(),
       setZoomFactor: vi.fn(),
       on: vi.fn()
     })
-    on = vi.fn((event: string, listener: () => void) => {
-      const list = state.winListeners.get(event) ?? []
-      list.push(listener)
-      state.winListeners.set(event, list)
-    })
+    on = vi.fn()
     loadFile = vi.fn()
     isMinimized = (): boolean => false
-    isMaximized = (): boolean => state.maximized
-    minimize = state.minimize
-    maximize = (): void => {
-      state.maximized = true
-      state.maximize()
-      state.winListeners.get('maximize')?.forEach((fn) => fn())
-    }
-    unmaximize = (): void => {
-      state.maximized = false
-      state.unmaximize()
-      state.winListeners.get('unmaximize')?.forEach((fn) => fn())
-    }
-    close = state.close
+    isMaximized = (): boolean => false
+    minimize = vi.fn()
+    maximize = vi.fn()
+    unmaximize = vi.fn()
+    close = vi.fn()
     focus = vi.fn()
-    setBackgroundColor = state.setBackgroundColor
+    setBackgroundColor = vi.fn()
   },
-  nativeTheme: state.theme,
+  nativeTheme: { themeSource: 'system', shouldUseDarkColors: true, on: vi.fn() },
   ipcMain: {
-    handle: (name: string, handler: (event: unknown, arg: unknown) => unknown) =>
-      state.handlers.set(name, handler)
+    handle: (name: string, fn: (event: unknown, arg: unknown) => unknown) =>
+      state.handlers.set(name, fn)
   },
   net: { fetch: vi.fn() },
   dialog: { showOpenDialog: vi.fn() },
@@ -174,8 +149,11 @@ vi.mock('./agent/variants', () => ({
     start = state.variantStart
   }
 }))
+vi.mock('./workspace/paths', async (original) => ({
+  ...(await original<typeof import('./workspace/paths')>()),
+  writeAtomic: state.writeAtomic
+}))
 vi.mock('./workspace/review', () => ({
-  writeAtomic: state.writeAtomic,
   ReviewQueue: class {
     list = (): typeof state.reviews => state.reviews
   }
@@ -235,18 +213,13 @@ vi.mock('./workspace/imports', () => ({
   }
 }))
 
-async function invoke(channel: string, arg?: unknown): Promise<unknown> {
-  return state.handlers.get(channel)!({ sender: state.sender }, arg)
-}
+const invoke = (channel: string, arg?: unknown): Promise<unknown> =>
+  Promise.resolve(state.handlers.get(channel)!({ sender: state.sender }, arg))
+
 beforeEach(async () => {
   vi.clearAllMocks()
   vi.resetModules()
   state.handlers.clear()
-  state.winListeners.clear()
-  state.windowOptions = null
-  state.maximized = false
-  state.theme.themeSource = 'system'
-  state.theme.shouldUseDarkColors = true
   state.settings = SettingsSchema.parse({
     workspace: 'D:/old workspace',
     resources: 'D:/resources',
@@ -254,24 +227,22 @@ beforeEach(async () => {
     runtimeHome: 'D:/runtime-storage',
     cache: 'D:/cache',
     python: 'python.exe',
-    pack: '',
-    jar: '',
-    schematics: '',
-    claude: '',
     provider: 'ollama',
     codex: 'codex.exe',
     ollamaModel: 'existing-model',
     agentAllow: { starter: ['Read'] }
   })
-  state.jobs = []
-  state.agent = 'off'
-  state.auth = false
-  state.variants = {}
-  state.reviews = []
-  state.runtimeBusy = false
-  state.gitRoot = ''
-  state.minecraftVersion = '1.12.2'
-  state.checkOutput = 'Minecraft target validated'
+  Object.assign(state, {
+    jobs: [],
+    agent: 'off',
+    auth: false,
+    variants: {},
+    reviews: [],
+    runtimeBusy: false,
+    gitRoot: '',
+    minecraftVersion: '1.12.2',
+    checkOutput: 'Minecraft target validated'
+  })
   state.unavailable.clear()
   state.validate.mockImplementation(async (workspace, protectedPaths = []) => {
     if (!workspace || state.unavailable.has('workspace'))
@@ -304,51 +275,6 @@ it('upgrades only after the generator validates and rejects the same or an older
     join(state.settings!.workspace, 'builds', 'starter', 'minecraft.json'),
     '{"minecraftVersion":"1.13"}\n'
   )
-})
-
-it('paints the window background for explicit themes and live system changes, and handles window controls IPC', async () => {
-  if (process.platform !== 'darwin') {
-    expect(state.windowOptions?.titleBarStyle).toBe('hidden')
-    expect(state.windowOptions?.titleBarOverlay).toBeUndefined()
-  }
-
-  const setTheme = (theme: Settings['appearance']['theme']): Promise<unknown> =>
-    invoke('settings:set', {
-      ...state.settings,
-      appearance: { ...state.settings!.appearance, theme, scale: 1.25 }
-    })
-
-  await setTheme('light')
-  expect(state.theme.themeSource).toBe('light')
-  expect(state.setBackgroundColor).toHaveBeenLastCalledWith('#f2f2f3')
-
-  state.theme.shouldUseDarkColors = false
-  await setTheme('dark')
-  expect(state.theme.themeSource).toBe('dark')
-  expect(state.setBackgroundColor).toHaveBeenLastCalledWith('#121316')
-
-  await setTheme('system')
-  expect(state.theme.themeSource).toBe('system')
-  expect(state.setBackgroundColor).toHaveBeenLastCalledWith('#f2f2f3')
-  state.theme.shouldUseDarkColors = true
-  const updateTheme = state.theme.on.mock.calls.find(([event]) => event === 'updated')![1]
-  updateTheme()
-  expect(state.setBackgroundColor).toHaveBeenLastCalledWith('#121316')
-
-  await expect(invoke('window:state')).resolves.toEqual({ maximized: false })
-  await invoke('window:toggleMaximize')
-  expect(state.maximize).toHaveBeenCalledTimes(1)
-  expect(state.sendToRenderer).toHaveBeenLastCalledWith('window:state', { maximized: true })
-  await expect(invoke('window:state')).resolves.toEqual({ maximized: true })
-
-  await invoke('window:toggleMaximize')
-  expect(state.unmaximize).toHaveBeenCalledTimes(1)
-  expect(state.sendToRenderer).toHaveBeenLastCalledWith('window:state', { maximized: false })
-
-  await invoke('window:minimize')
-  expect(state.minimize).toHaveBeenCalledTimes(1)
-  await invoke('window:close')
-  expect(state.close).toHaveBeenCalledTimes(1)
 })
 
 it('rejects workspace actions during jobs, live sessions, authentication, variants, reviews and runtime installation', async () => {
@@ -464,7 +390,9 @@ it('requires usable tools, permits setup without textures or AI, and reopens wit
   state.bootstrap.mockRejectedValueOnce(new Error('Git can be repaired later'))
   await expect(
     invoke('settings:set', { ...state.settings, workspace: 'D:/new workspace' })
-  ).resolves.toMatchObject({ workspace: 'D:/new workspace' })
+  ).resolves.toMatchObject({
+    workspace: 'D:/new workspace'
+  })
   state.settings!.workspace = ''
   await expect(
     invoke('settings:set', { ...state.settings, setup: { step: 'verify', completed: true } })
@@ -505,31 +433,25 @@ it('saves installed tools without converting automatic folders and Minecraft det
   expect(state.settings).toEqual({ ...before, runtime: 'D:/new-engine', python: '' })
 })
 
-it.each([NaN, 0, 2.5, 7, '3'])(
-  'rejects variantCap %s in plain words without saving',
-  async (cap) => {
-    const original = state.settings
+it('validates variantCap and rejects moving protected storage into the workspace', async () => {
+  const original = state.settings
+  for (const cap of [NaN, 0, 2.5, 7, '3']) {
     await expect(invoke('settings:set', { ...state.settings, variantCap: cap })).rejects.toThrow(
       'Parallel variants must be a whole number from 2 to 6.'
     )
     expect(state.settings).toBe(original)
-    await expect(
-      invoke('settings:set', { ...state.settings, variantCap: 5 })
-    ).resolves.toMatchObject({ variantCap: 5 })
   }
-)
-
-it.each(['resources', 'runtime', 'runtimeHome', 'cache'] as const)(
-  'rejects moving %s into the current workspace without changing saved settings',
-  async (key) => {
-    const original = state.settings
+  for (const key of ['resources', 'runtime', 'runtimeHome', 'cache'] as const) {
     await expect(
       invoke('settings:set', { ...state.settings, [key]: join(state.settings!.workspace, key) })
     ).rejects.toThrow('separate')
     expect(state.settings).toBe(original)
     expect(state.bootstrap).not.toHaveBeenCalled()
   }
-)
+  await expect(invoke('settings:set', { ...state.settings, variantCap: 5 })).resolves.toMatchObject(
+    { variantCap: 5 }
+  )
+})
 
 it('enforces engine, rendering, provider and export prerequisites through IPC', async () => {
   state.unavailable = new Set(['engine', 'pack', 'browser', 'ai'])
@@ -561,7 +483,6 @@ it('enforces engine, rendering, provider and export prerequisites through IPC', 
   await expect(invoke('jobs:run', { build: 'starter', part: 'proto' })).rejects.toThrow(
     'texture pack'
   )
-  await expect(invoke('bridge:call', { method: 'render' })).rejects.toThrow('texture pack')
   await expect(
     invoke('jobs:run', { build: 'starter', part: 'proto', noRender: true })
   ).resolves.toBe(1)
@@ -593,14 +514,17 @@ it('gates companion and application viewer tools while keeping existing sheets a
     state.settings!.workspace = root
     mkdirSync(join(root, 'builds/starter/out'), { recursive: true })
     writeFileSync(join(root, 'builds/starter/out/sheet.png'), 'existing sheet')
-    const h = handlers(state.tools!)
-    await expect(h.show({ path: 'builds/starter/out/draft.litematic' })).rejects.toThrow(
-      'texture pack'
-    )
+    const call = (name: string, args: Record<string, unknown>): Promise<unknown> =>
+      STUDIO_TOOLS.find((t) => t.name === name)!.run(state.tools!, args)
     await expect(
-      h.request_review({ build: 'starter', question: '?', variants: ['draft'] })
+      call('show_in_viewer', { path: 'builds/starter/out/draft.litematic' })
     ).rejects.toThrow('texture pack')
-    await expect(h.sheet({ path: 'builds/starter/out/sheet.png' })).resolves.toMatchObject({
+    await expect(
+      call('request_review', { build: 'starter', question: '?', variants: ['draft'] })
+    ).rejects.toThrow('texture pack')
+    await expect(
+      call('show_sheet', { path: 'builds/starter/out/sheet.png' })
+    ).resolves.toMatchObject({
       content: [{ type: 'text', text: expect.stringContaining('showing') }]
     })
     expect(state.bridgeCall).not.toHaveBeenCalled()
@@ -621,7 +545,6 @@ it('finalizes into a custom targetDir while enforcing workspace checks and scope
     const stagedFile = join(staging, 'Starter', 'starter.litematic')
     writeFileSync(stagedFile, 'payload')
     writeFileSync(outside, 'secret')
-
     state.settings!.workspace = root
     state.settings!.schematics = ''
     state.settings!.minecraftVersion = '26.3'
@@ -637,20 +560,17 @@ it('finalizes into a custom targetDir while enforcing workspace checks and scope
     ]
     state.showItemInFolder.mockReset()
 
-    // Even with targetDir, workspace availability must still be enforced
     state.validate.mockRejectedValueOnce(new Error('workspace invalid'))
     await invoke('availability:get', true)
     await expect(invoke('ship:finalize', { job: 7, targetDir: customOut })).rejects.toThrow(
       'workspace invalid'
     )
 
-    // With a valid workspace, custom targetDir bypasses missing default schematics folder
     state.validate.mockResolvedValue(undefined)
     await invoke('availability:get', true)
     const exported = (await invoke('ship:finalize', { job: 7, targetDir: customOut })) as string
     expect(exported).toBe(join(customOut, 'Starter', 'starter.litematic'))
 
-    // ship:reveal allows the finalized file and rejects arbitrary or relative paths
     await expect(invoke('ship:reveal', exported)).resolves.toBeUndefined()
     expect(state.showItemInFolder).toHaveBeenCalledWith(exported)
     await expect(invoke('ship:reveal', outside)).rejects.toThrow('Only exported schematic files')

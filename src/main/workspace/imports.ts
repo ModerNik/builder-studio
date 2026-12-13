@@ -9,20 +9,20 @@ import {
   readdir,
   readFile,
   realpath,
-  rename,
   rmdir,
   rm,
   statfs,
   unlink,
   writeFile
 } from 'fs/promises'
-import { dirname, extname, isAbsolute, join, relative, sep } from 'path'
+import { dirname, extname, join, sep } from 'path'
 import { Transform } from 'stream'
 import { pipeline } from 'stream/promises'
 import { z } from 'zod'
 import type { ImportPreview, ImportRequest, ImportState } from '@shared/api'
+import { insideRepo } from '../agent/permissions'
 import { noLinks } from './workspace'
-import { canonicalPath } from './paths'
+import { canonicalPath, ignoreMissing, nearestExistingAncestor, writeAtomic } from './paths'
 
 const PREFIX = '.builder-import-'
 const excluded = (name: string): boolean =>
@@ -31,31 +31,11 @@ const excluded = (name: string): boolean =>
   ) ||
   /^(\.env(?:\.|$)|credentials(?:\.|$))/i.test(name) ||
   /\.(pyc|pyo|pem|key)$/i.test(name)
-const overlaps = (a: string, b: string): boolean => {
-  const contains = (x: string, y: string): boolean => {
-    const r = relative(x, y)
-    return !r || (r !== '..' && !r.startsWith(`..${sep}`) && !isAbsolute(r))
-  }
-  return contains(a, b) || contains(b, a)
-}
-const missing = (e: NodeJS.ErrnoException): null => {
-  if (e.code !== 'ENOENT') throw e
-  return null
-}
+const overlaps = (a: string, b: string): boolean => insideRepo(a, b) || insideRepo(b, a)
+const missing = ignoreMissing(null)
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 // a file that makes its folder a build, as projects.ts listBuilds reads them
 const BUILD_FILE = /^(builds\/(?:_(?!archive\/)[^/]+\/)?(?!_)[^/]+)\/(?:build\.py|DESIGN\.md)$/
-
-async function nearestExistingAncestor(path: string): Promise<string> {
-  for (let p = path; ; p = dirname(p)) {
-    const info = await lstat(p).catch(missing)
-    if (info) {
-      if (!info.isDirectory()) throw new Error('Destination parent must be a directory')
-      return await realpath(p)
-    }
-    if (p === dirname(p)) throw new Error('Destination drive or parent folder does not exist')
-  }
-}
 
 /** Records each directory level that does not yet exist so a failed run can remove only what it created. */
 async function missingAncestors(path: string): Promise<string[]> {
@@ -137,20 +117,23 @@ export class ImportService {
   ): Promise<{ path: string; exists: boolean; statRoot: string }> {
     await noLinks(path)
     const info = await lstat(path).catch(missing)
+    let dest: string
+    let statRoot: string
     if (info) {
-      const dest = await realpath(path)
       if (!info.isDirectory()) throw new Error('Destination must be a directory')
-      for (const root of this.protectedRoots(dest).filter(Boolean))
-        if (overlaps(dest, canonicalPath(root)))
-          throw new Error(`Workspace overlaps application storage: ${root}`)
-      return { path: dest, exists: true, statRoot: dest }
+      dest = statRoot = await realpath(path)
+    } else {
+      const ancestor = nearestExistingAncestor(path)
+      const ancInfo = await lstat(ancestor).catch(missing)
+      if (!ancInfo) throw new Error('Destination drive or parent folder does not exist')
+      if (!ancInfo.isDirectory()) throw new Error('Destination parent must be a directory')
+      statRoot = await realpath(ancestor)
+      dest = canonicalPath(path)
     }
-    const statRoot = await nearestExistingAncestor(path)
-    const dest = canonicalPath(path)
     for (const root of this.protectedRoots(dest).filter(Boolean))
       if (overlaps(dest, canonicalPath(root)))
         throw new Error(`Workspace overlaps application storage: ${root}`)
-    return { path: dest, exists: false, statRoot }
+    return { path: dest, exists: !!info, statRoot }
   }
 
   private async scan(request: ImportRequest, signal: AbortSignal): Promise<Plan> {
@@ -295,11 +278,8 @@ export class ImportService {
         files: plan.entries.filter((e) => !e.directory).map((e) => e.path),
         directories: []
       }
-      const save = async (): Promise<void> => {
-        await writeFile(join(stage, 'journal.tmp'), JSON.stringify(journal))
-        await rename(join(stage, 'journal.tmp'), join(stage, 'journal.json'))
-      }
-      await save()
+      const save = (): void => writeAtomic(join(stage, 'journal.json'), JSON.stringify(journal))
+      save()
       journalReady = true
       this.update({ stage: 'copying' })
       let copied = 0
@@ -357,7 +337,7 @@ export class ImportService {
               path: entry.path,
               identity: identity(await lstat(to, { bigint: true }))
             })
-            await save()
+            save()
           } catch (e) {
             if ((e as NodeJS.ErrnoException).code !== 'EEXIST' || !(await lstat(to)).isDirectory())
               throw e
@@ -376,7 +356,7 @@ export class ImportService {
       }
       signal.throwIfAborted()
       journal.committed = true
-      await save()
+      save()
       await this.cleanup(destination, stage)
       stage = ''
       createdDestDirs = []

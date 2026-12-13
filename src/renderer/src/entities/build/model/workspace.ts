@@ -1,16 +1,14 @@
 // The Workspace's labels and pure helpers. The bridge data and parts overlays are in lib/analysis.ts;
 // UI lives in app/workspace/*.
-import {
-  type Job,
-  type LintRule,
-  type LintRuleToggles,
-  type LintWhere,
-  type PartInfo
-} from '@shared/api'
+import { toast } from 'sonner'
+import { type LintRule, type LintRuleToggles, type LintWhere, type PartInfo } from '@shared/api'
 import { DEFAULT_LINT_RULES } from '@shared/constants'
+import { studio } from '@/shared/api/studio'
 import type { Cell } from '@/entities/viewer/ui/BuildViewer'
 import type { ViewName } from '@/entities/viewer/model/look'
 import { isLintRuleEnabled, short } from '@/shared/lib/format'
+import { fetchImageBytes } from '@/shared/lib/image-clipboard'
+import { errorMessage } from '@/shared/ui/feedback/errors'
 export { errorMessage as errorText } from '@/shared/ui/feedback/errors'
 
 /** Files over this size are checked and counted only when asked: the bridge reads the whole array. */
@@ -103,13 +101,6 @@ export const CHECK_DESCRIPTIONS: Record<LintRule, string> = {
   groove: 'Half-block grooves where a slab or stair meets a full block.'
 }
 
-export const JOB_LABELS: Record<Job['spec']['part'], string> = {
-  proto: 'Draft generation',
-  check: 'Build check',
-  full: 'Full build',
-  dump: 'Layer export'
-}
-
 /** The material list grouped by block id, biggest first, each with its block states. */
 export function groupMaterials(
   states: [string, number][]
@@ -151,3 +142,14 @@ export const shiftedChecks = (
   Object.entries(jobCounts ?? {})
     .filter(([k, n]) => isLintRuleEnabled(k, rules) && n > 0 && counts[k] !== n)
     .map(([k]) => k)
+
+/** Fetches an image URL and copies its bytes to the system clipboard with a toast. */
+export async function copyImageToClipboard(src: string, successMessage: string): Promise<void> {
+  try {
+    const bytes = await fetchImageBytes(src)
+    await studio.render.copyImage(bytes)
+    toast.success(successMessage)
+  } catch (e) {
+    toast.error(errorMessage(e))
+  }
+}

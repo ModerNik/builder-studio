@@ -5,12 +5,11 @@ import { buildDir } from '../workspace/projects'
 import { resolved } from '../app/settings'
 import { addAttachment } from '../workspace/refs'
 import type { IpcContext } from '../index'
-import type { Handle } from './guard'
+import { none, type Handle } from './guard'
 
 /** The embedded assistant: threads, sessions, rewind, login and attachments. */
 export function registerAgent(ctx: IpcContext, handle: Handle): void {
   const { apiKey, agent, variants, availability, idle } = ctx
-  const none = z.undefined()
   const thread = z.uuid()
   handle('agent:send', ThreadSendSchema, (a) => agent.send(a.thread, a.send))
   handle('agent:diagnose', none, async () => {

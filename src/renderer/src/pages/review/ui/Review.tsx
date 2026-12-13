@@ -2,8 +2,7 @@
 // the round (question, variants, approved parts, notes, numbered pins, paste positions) in a rail that takes
 // the Editor's dock slot. Saved as builds/<name>/review/round_N.json plus a gist in DESIGN.md
 // (main/review.ts). Feedback never goes through chat.
-import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { useState, type ReactElement, type ReactNode } from 'react'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import {
   ArrowLeft,
@@ -45,7 +44,6 @@ import {
 import { Toolbar } from '@/shared/ui/layout/Toolbar'
 import { IconButton } from '@/shared/ui/common/parts'
 import { useWorkbench } from '@/widgets/workbench-shell/model/context'
-import type { WorkbenchPanel } from '@/widgets/workbench-shell/ui/Dock'
 import { StatusBadge } from '@/shared/ui/status/StatusBadge'
 import { InlineNotice } from '@/shared/ui/feedback/Alert'
 import { EmptyState } from '@/shared/ui/feedback/EmptyState'
@@ -57,7 +55,7 @@ import {
 } from '@/entities/viewer/ui/ViewerOverlay'
 import { PinMarker } from '@/entities/viewer/ui/PinMarker'
 import { buildUrl } from '@/shared/lib/urls'
-import { clearScreenPanels, setScreenPanels } from '@/widgets/workbench-shell/model/screenPanels'
+import { usePortalPanel } from '@/widgets/workbench-shell/model/screenPanels'
 import { CAMERA_LABELS } from '@/entities/build/model/workspace'
 import { cssColor, useResolvedTheme } from '@/shared/lib/theme'
 import { blank, stem, type Xyz } from '@/entities/review/model/review'
@@ -83,23 +81,15 @@ export function Review(): ReactElement {
   const [view, setView] = useState<ViewName>('iso_se')
   const [tab, setTab] = useState<Tab>('3d')
   const [page, setPage] = useState(0)
-  const [railHost, setRailHost] = useState<HTMLElement | null>(null)
-  const [panels] = useState((): WorkbenchPanel[] => [
-    {
-      id: 'review',
-      side: 'right',
-      title: 'Review',
-      icon: ClipboardCheck,
-      keys: 'Ctrl+I',
-      size: '--dock-review',
-      defaultOpen: true,
-      content: <div ref={setRailHost} className="flex h-full min-h-0 flex-col" />
-    }
-  ])
-  useEffect(() => {
-    setScreenPanels(panels)
-    return clearScreenPanels
-  }, [panels])
+  const railPortal = usePortalPanel({
+    id: 'review',
+    side: 'right',
+    title: 'Review',
+    icon: ClipboardCheck,
+    keys: 'Ctrl+I',
+    size: '--dock-review',
+    defaultOpen: true
+  })
 
   const {
     build,
@@ -528,7 +518,7 @@ export function Review(): ReactElement {
         {canvas}
         <ViewerStatusToast message={status.message} at={status.at} />
       </div>
-      {railHost && createPortal(rail, railHost)}
+      {railPortal(rail)}
     </div>
   )
 }

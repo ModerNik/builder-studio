@@ -3,8 +3,7 @@ import { existsSync } from 'fs'
 import { mkdir, readFile } from 'fs/promises'
 import { dirname } from 'path'
 import { SitePlacementSchema, type SitePlacement } from '@shared/api'
-import { toolPath } from '../workspace/paths'
-import { writeAtomic } from '../workspace/review'
+import { toolPath, writeAtomic } from '../workspace/paths'
 
 const SITE_META_REL = (build: string): string => `builds/${build}/data/site.json`
 const BUILD_PY_REL = (build: string): string => `builds/${build}/build.py`

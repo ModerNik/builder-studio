@@ -30,6 +30,12 @@ export const useBuild = (
   return { ...q, data: q.data?.find((b) => b.name === name) }
 }
 
+/** Display name for a build id from a loaded list, falling back to the folder id. */
+export const buildDisplayName = (
+  builds: readonly Pick<BuildSummary, 'name' | 'displayName'>[] | undefined,
+  id: string
+): string => builds?.find((b) => b.name === id)?.displayName || id
+
 export type ShowRequest = { path: string | null; sheet: string | null; t: number }
 
 const EMPTY_SHOW: ShowRequest = { path: null, sheet: null, t: 0 }

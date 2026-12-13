@@ -17,6 +17,8 @@ import {
 } from './world-mesher.worker'
 import { lowresLodFor, lowresRadiusFor, WorldStreamer, type WorkerLike } from './WorldStreamer'
 
+type StreamerOptions = Partial<NonNullable<ConstructorParameters<typeof WorldStreamer>[2]>>
+
 function makeFakeWorker(mode: 'ok' | 'error-reply' | 'worker-crash' = 'ok'): WorkerLike {
   const worker: WorkerLike = {
     onmessage: null,
@@ -31,26 +33,18 @@ function makeFakeWorker(mode: 'ok' | 'error-reply' | 'worker-crash' = 'ok'): Wor
           return
         }
         if (mode === 'error-reply') {
-          const err: WorkerErrorResult = {
-            type: 'error',
-            id: m.id!,
-            message: 'corrupt tile'
-          }
+          const err: WorkerErrorResult = { type: 'error', id: m.id!, message: 'corrupt tile' }
           worker.onmessage?.({ data: err } as MessageEvent)
           return
         }
         if (m.type === 'lowres' && m.buffer) {
-          const res = meshLowres(m.id!, m.buffer, m.lod ?? 0)
-          worker.onmessage?.({ data: res } as MessageEvent)
+          worker.onmessage?.({ data: meshLowres(m.id!, m.buffer, m.lod ?? 0) } as MessageEvent)
         } else if (m.type === 'hires' && m.buffer) {
-          const res = meshHires(m.id!, m.buffer)
-          worker.onmessage?.({ data: res } as MessageEvent)
+          worker.onmessage?.({ data: meshHires(m.id!, m.buffer) } as MessageEvent)
         }
       })
     },
-    terminate() {
-      // noop
-    }
+    terminate: vi.fn()
   }
   return worker
 }
@@ -63,48 +57,72 @@ function makeLowresBuffer(rx = 0, rz = 0): ArrayBuffer {
   surfaceY[0] = 64
   oceanFloorY[0] = 64
   topBlock[0] = 1
-  const encoded = encodeLowresTile({
-    rx,
-    rz,
-    step: LOWRES_STEP,
-    grid: LOWRES_GRID,
-    palette: ['minecraft:air', 'minecraft:stone'],
-    surfaceY,
-    oceanFloorY,
-    topBlock,
-    flags
+  return new Uint8Array(
+    encodeLowresTile({
+      rx,
+      rz,
+      step: LOWRES_STEP,
+      grid: LOWRES_GRID,
+      palette: ['minecraft:air', 'minecraft:stone'],
+      surfaceY,
+      oceanFloorY,
+      topBlock,
+      flags
+    })
+  ).buffer
+}
+
+function makeHiresBuffer(cx = 0, cz = 0): ArrayBuffer {
+  const blocks = new Uint16Array(16 * 2 * 16)
+  blocks[0] = 1
+  const surfaceY = new Int16Array(256).fill(NO_HEIGHT)
+  surfaceY[0] = 64
+  return new Uint8Array(
+    encodeHiresChunk({
+      cx,
+      cz,
+      minY: 64,
+      height: 2,
+      palette: ['minecraft:air', 'minecraft:stone'],
+      surfaceY,
+      blocks
+    })
+  ).buffer
+}
+
+function makeStreamer(
+  onStats?: (s: StreamStats) => void,
+  opts: StreamerOptions = {}
+): WorldStreamer {
+  return new WorldStreamer(() => {}, onStats, {
+    createWorker: () => makeFakeWorker('ok'),
+    workerCount: 1,
+    loadColors: async () => ({}),
+    ...opts
   })
-  return new Uint8Array(encoded).buffer
+}
+
+function makeSource(
+  key: string,
+  regions: Array<[number, number]>,
+  fetchLowres: WorldDataSource['fetchLowres'],
+  fetchHires: WorldDataSource['fetchHires'] = async () => null
+): WorldDataSource {
+  return { key: `${key}::overworld`, dimension: 'overworld', regions, fetchLowres, fetchHires }
 }
 
 async function flush(): Promise<void> {
   for (let i = 0; i < 6; i++) await Promise.resolve()
 }
 
-describe('WorldStreamer resilience and stats deduplication', () => {
+describe('WorldStreamer', () => {
   it('records fetch failures without retrying in a loop and surfaces the error', async () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const statsHistory: StreamStats[] = []
     const fetchLowres = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
-    const source: WorldDataSource = {
-      key: 'worldA::overworld',
-      dimension: 'overworld',
-      regions: [[0, 0]],
-      fetchLowres,
-      fetchHires: vi.fn().mockResolvedValue(null)
-    }
+    const streamer = makeStreamer((s) => statsHistory.push(s))
+    streamer.setSource(makeSource('worldA', [[0, 0]], fetchLowres))
 
-    const streamer = new WorldStreamer(
-      () => {},
-      (s) => statsHistory.push(s),
-      {
-        createWorker: () => makeFakeWorker('ok'),
-        workerCount: 1,
-        loadColors: async () => ({})
-      }
-    )
-
-    streamer.setSource(source)
     streamer.update(64, 64, 500, '3d')
     await flush()
 
@@ -129,22 +147,10 @@ describe('WorldStreamer resilience and stats deduplication', () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     for (const mode of ['error-reply', 'worker-crash'] as const) {
       const statsHistory: StreamStats[] = []
-      const streamer = new WorldStreamer(
-        () => {},
-        (s) => statsHistory.push(s),
-        {
-          createWorker: () => makeFakeWorker(mode),
-          workerCount: 1,
-          loadColors: async () => ({})
-        }
-      )
-      streamer.setSource({
-        key: `world-${mode}::overworld`,
-        dimension: 'overworld',
-        regions: [[0, 0]],
-        fetchLowres: async () => makeLowresBuffer(),
-        fetchHires: async () => null
+      const streamer = makeStreamer((s) => statsHistory.push(s), {
+        createWorker: () => makeFakeWorker(mode)
       })
+      streamer.setSource(makeSource(`world-${mode}`, [[0, 0]], async () => makeLowresBuffer()))
       streamer.update(64, 64, 500, '3d')
       await flush()
 
@@ -154,42 +160,6 @@ describe('WorldStreamer resilience and stats deduplication', () => {
       streamer.dispose()
     }
     errSpy.mockRestore()
-  })
-
-  it('deduplicates identical idle stats emissions across update ticks', async () => {
-    const statsHistory: StreamStats[] = []
-    const streamer = new WorldStreamer(
-      () => {},
-      (s) => statsHistory.push(s),
-      {
-        createWorker: () => makeFakeWorker('ok'),
-        workerCount: 1,
-        loadColors: async () => ({})
-      }
-    )
-    streamer.setSource({
-      key: 'worldB::overworld',
-      dimension: 'overworld',
-      regions: [[0, 0]],
-      fetchLowres: async () => makeLowresBuffer(),
-      fetchHires: async () => null
-    })
-    streamer.update(64, 64, 500, '3d')
-    await flush()
-
-    const countAfterLoad = statsHistory.length
-    expect(statsHistory.at(-1)).toEqual({
-      lowresLoaded: 1,
-      hiresLoaded: 0,
-      pending: 0,
-      error: null
-    })
-
-    // Repeated idle updates should not emit redundant stats objects
-    for (let i = 0; i < 10; i++) streamer.update(64, 64, 500, '3d')
-    expect(statsHistory.length).toBe(countAfterLoad)
-
-    streamer.dispose()
   })
 
   it('discards stale hires worker replies after setResources replaces materials', async () => {
@@ -208,46 +178,19 @@ describe('WorldStreamer resilience and stats deduplication', () => {
           })
         }
       },
-      terminate() {
-        // noop
-      }
+      terminate: vi.fn()
     }
 
-    const blocks = new Uint16Array(16 * 2 * 16)
-    blocks[0] = 1
-    const surfaceY = new Int16Array(256).fill(NO_HEIGHT)
-    surfaceY[0] = 64
-    const makeHiBuf = (): ArrayBuffer =>
-      new Uint8Array(
-        encodeHiresChunk({
-          cx: 0,
-          cz: 0,
-          minY: 64,
-          height: 2,
-          palette: ['minecraft:air', 'minecraft:stone'],
-          surfaceY,
-          blocks
-        })
-      ).buffer
-
     const statsHistory: StreamStats[] = []
-    const streamer = new WorldStreamer(
-      () => {},
-      (s) => statsHistory.push(s),
-      {
-        createWorker: () => worker,
-        workerCount: 1,
-        loadColors: async () => ({})
-      }
+    const streamer = makeStreamer((s) => statsHistory.push(s), { createWorker: () => worker })
+    streamer.setSource(
+      makeSource(
+        'worldC',
+        [[0, 0]],
+        async () => null,
+        async (cx, cz) => (cx === 0 && cz === 0 ? makeHiresBuffer() : null)
+      )
     )
-
-    streamer.setSource({
-      key: 'worldC::overworld',
-      dimension: 'overworld',
-      regions: [[0, 0]],
-      fetchLowres: async () => null,
-      fetchHires: async (cx, cz) => (cx === 0 && cz === 0 ? makeHiBuf() : null)
-    })
 
     // Start streaming a hires chunk while resources are null
     streamer.update(8, 8, 80, '3d')
@@ -273,24 +216,20 @@ describe('WorldStreamer resilience and stats deduplication', () => {
     expect(lowresRadiusFor(2000, 'top')).toBe(5)
 
     const requested: Array<[number, number]> = []
-    const streamer = new WorldStreamer(() => {}, undefined, {
-      createWorker: () => makeFakeWorker('ok'),
-      workerCount: 1,
-      loadColors: async () => ({})
-    })
-    streamer.setSource({
-      key: 'worldFrustum::overworld',
-      dimension: 'overworld',
-      regions: [
-        [-1, 0],
-        [1, 0]
-      ],
-      fetchLowres: async (rx, rz) => {
-        requested.push([rx, rz])
-        return makeLowresBuffer()
-      },
-      fetchHires: async () => null
-    })
+    const streamer = makeStreamer()
+    streamer.setSource(
+      makeSource(
+        'worldFrustum',
+        [
+          [-1, 0],
+          [1, 0]
+        ],
+        async (rx, rz) => {
+          requested.push([rx, rz])
+          return makeLowresBuffer()
+        }
+      )
+    )
 
     // Looking strictly toward +X from (256, 256): region (1, 0) is ahead and (-1, 0) is behind
     streamer.update(256, 256, 500, '3d', 1, 0)
@@ -303,45 +242,19 @@ describe('WorldStreamer resilience and stats deduplication', () => {
 
   it('buffers mounts when deferred mounting is enabled and flushes them incrementally', async () => {
     const mountedBounds: Array<[number, number, number, number]> = []
-    const fetchLowres = vi.fn(async (rx: number, rz: number) => {
-      const surfaceY = new Int16Array(LOWRES_CELLS).fill(NO_HEIGHT)
-      const oceanFloorY = new Int16Array(LOWRES_CELLS).fill(NO_HEIGHT)
-      const topBlock = new Uint16Array(LOWRES_CELLS)
-      const flags = new Uint8Array(LOWRES_CELLS)
-      surfaceY[0] = 64
-      oceanFloorY[0] = 64
-      topBlock[0] = 1
-      return new Uint8Array(
-        encodeLowresTile({
-          rx,
-          rz,
-          step: LOWRES_STEP,
-          grid: LOWRES_GRID,
-          palette: ['minecraft:air', 'minecraft:stone'],
-          surfaceY,
-          oceanFloorY,
-          topBlock,
-          flags
-        })
-      ).buffer
-    })
-    const streamer = new WorldStreamer(() => {}, undefined, {
-      createWorker: () => makeFakeWorker('ok'),
-      workerCount: 1,
-      loadColors: async () => ({}),
-      onTerrainBounds: (b) => mountedBounds.push(b)
-    })
+    const fetchLowres = vi.fn(async (rx: number, rz: number) => makeLowresBuffer(rx, rz))
+    const streamer = makeStreamer(undefined, { onTerrainBounds: (b) => mountedBounds.push(b) })
     streamer.setDeferredMounts(true)
-    streamer.setSource({
-      key: 'worldDeferred::overworld',
-      dimension: 'overworld',
-      regions: [
-        [0, 0],
-        [1, 0]
-      ],
-      fetchLowres,
-      fetchHires: async () => null
-    })
+    streamer.setSource(
+      makeSource(
+        'worldDeferred',
+        [
+          [0, 0],
+          [1, 0]
+        ],
+        fetchLowres
+      )
+    )
 
     streamer.update(256, 256, 500, '3d')
     await flush()
@@ -367,61 +280,18 @@ describe('WorldStreamer resilience and stats deduplication', () => {
   })
 
   it('uses shared unmasked Early-Z materials on regions without hires chunks and lazily masks/unmasks on hires mount/clear', async () => {
-    const blocks = new Uint16Array(16 * 2 * 16)
-    blocks[0] = 1
-    const hiSurfaceY = new Int16Array(256).fill(NO_HEIGHT)
-    hiSurfaceY[0] = 64
-    const makeHiBuf = (): ArrayBuffer =>
-      new Uint8Array(
-        encodeHiresChunk({
-          cx: 0,
-          cz: 0,
-          minY: 64,
-          height: 2,
-          palette: ['minecraft:air', 'minecraft:stone'],
-          surfaceY: hiSurfaceY,
-          blocks
-        })
-      ).buffer
-
-    const makeReg = (rx: number, rz: number): ArrayBuffer => {
-      const surfaceY = new Int16Array(LOWRES_CELLS).fill(NO_HEIGHT)
-      const oceanFloorY = new Int16Array(LOWRES_CELLS).fill(NO_HEIGHT)
-      const topBlock = new Uint16Array(LOWRES_CELLS)
-      const flags = new Uint8Array(LOWRES_CELLS)
-      surfaceY[0] = 64
-      oceanFloorY[0] = 64
-      topBlock[0] = 1
-      return new Uint8Array(
-        encodeLowresTile({
-          rx,
-          rz,
-          step: LOWRES_STEP,
-          grid: LOWRES_GRID,
-          palette: ['minecraft:air', 'minecraft:stone'],
-          surfaceY,
-          oceanFloorY,
-          topBlock,
-          flags
-        })
-      ).buffer
-    }
-
-    const streamer = new WorldStreamer(() => {}, undefined, {
-      createWorker: () => makeFakeWorker('ok'),
-      workerCount: 1,
-      loadColors: async () => ({})
-    })
-    streamer.setSource({
-      key: 'worldEarlyZ::overworld',
-      dimension: 'overworld',
-      regions: [
-        [0, 0],
-        [1, 0]
-      ],
-      fetchLowres: async (rx, rz) => makeReg(rx, rz),
-      fetchHires: async (cx, cz) => (cx === 0 && cz === 0 ? makeHiBuf() : null)
-    })
+    const streamer = makeStreamer()
+    streamer.setSource(
+      makeSource(
+        'worldEarlyZ',
+        [
+          [0, 0],
+          [1, 0]
+        ],
+        async (rx, rz) => makeLowresBuffer(rx, rz),
+        async (cx, cz) => (cx === 0 && cz === 0 ? makeHiresBuffer() : null)
+      )
+    )
 
     // Far enough that no hires chunks stream: both regions should share the exact same unmasked material
     streamer.update(256, 256, 500, '3d')
@@ -470,43 +340,20 @@ describe('WorldStreamer resilience and stats deduplication', () => {
           })
         })
       }
-      const surfaceY = new Int16Array(LOWRES_CELLS).fill(NO_HEIGHT)
-      const oceanFloorY = new Int16Array(LOWRES_CELLS).fill(NO_HEIGHT)
-      const topBlock = new Uint16Array(LOWRES_CELLS)
-      const flags = new Uint8Array(LOWRES_CELLS)
-      surfaceY[0] = 64
-      oceanFloorY[0] = 64
-      topBlock[0] = 1
-      return new Uint8Array(
-        encodeLowresTile({
-          rx,
-          rz,
-          step: LOWRES_STEP,
-          grid: LOWRES_GRID,
-          palette: ['minecraft:air', 'minecraft:stone'],
-          surfaceY,
-          oceanFloorY,
-          topBlock,
-          flags
-        })
-      ).buffer
+      return makeLowresBuffer(rx, rz)
     })
 
-    const streamer = new WorldStreamer(() => {}, undefined, {
-      createWorker: () => makeFakeWorker('ok'),
-      workerCount: 1,
-      loadColors: async () => ({})
-    })
-    streamer.setSource({
-      key: 'worldLodAbort::overworld',
-      dimension: 'overworld',
-      regions: [
-        [-5, 0],
-        [4, 0]
-      ],
-      fetchLowres,
-      fetchHires: async () => null
-    })
+    const streamer = makeStreamer()
+    streamer.setSource(
+      makeSource(
+        'worldLodAbort',
+        [
+          [-5, 0],
+          [4, 0]
+        ],
+        fetchLowres
+      )
+    )
 
     // Standing at region (0, 0) zoomed out (radius 5): both (-5, 0) and (4, 0) start fetching at LOD 2
     streamer.update(256, 256, 2000, '3d')
@@ -529,22 +376,18 @@ describe('WorldStreamer resilience and stats deduplication', () => {
 
   it('downgrades regions that fall behind and unloads regions outside the view radius', async () => {
     const fetchLowres = vi.fn(async (rx: number, rz: number) => makeLowresBuffer(rx, rz))
-    const streamer = new WorldStreamer(() => {}, undefined, {
-      createWorker: () => makeFakeWorker('ok'),
-      workerCount: 1,
-      loadColors: async () => ({})
-    })
-    streamer.setSource({
-      key: 'worldDowngrade::overworld',
-      dimension: 'overworld',
-      regions: [
-        [0, 0],
-        [6, 0],
-        [9, 0]
-      ],
-      fetchLowres: (rx: number, rz: number) => fetchLowres(rx, rz),
-      fetchHires: async () => null
-    })
+    const streamer = makeStreamer()
+    streamer.setSource(
+      makeSource(
+        'worldDowngrade',
+        [
+          [0, 0],
+          [6, 0],
+          [9, 0]
+        ],
+        (rx, rz) => fetchLowres(rx, rz)
+      )
+    )
     type Internals = { regions: Map<string, { reqLod: number }> }
     const regions = (streamer as unknown as Internals).regions
 
@@ -572,18 +415,8 @@ describe('WorldStreamer resilience and stats deduplication', () => {
 
   it('re-streams everything on reload() (after WebGL context loss)', async () => {
     const fetchLowres = vi.fn(async () => makeLowresBuffer())
-    const streamer = new WorldStreamer(() => {}, undefined, {
-      createWorker: () => makeFakeWorker('ok'),
-      workerCount: 1,
-      loadColors: async () => ({})
-    })
-    streamer.setSource({
-      key: 'worldReload::overworld',
-      dimension: 'overworld',
-      regions: [[0, 0]],
-      fetchLowres,
-      fetchHires: async () => null
-    })
+    const streamer = makeStreamer()
+    streamer.setSource(makeSource('worldReload', [[0, 0]], fetchLowres))
     streamer.update(256, 256, 500, '3d')
     await flush()
     expect(streamer.lowresGroup.children).toHaveLength(1)

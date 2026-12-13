@@ -103,6 +103,16 @@ function packColor(v: number): number {
   return n < 0 ? 0 : n > 255 ? 255 : n
 }
 
+function growTyped<T extends Float32Array | Int8Array | Uint8Array>(
+  arr: T,
+  used: number,
+  nextLen: number
+): T {
+  const next = new (arr.constructor as new (len: number) => T)(nextLen)
+  next.set(arr.subarray(0, used))
+  return next
+}
+
 class QuadBuf {
   pos: Float32Array
   norm: Int8Array
@@ -133,38 +143,52 @@ class QuadBuf {
   private ensure(extraVerts: number): void {
     if (this.verts + extraVerts <= this.cap) return
     const nextCap = Math.max(this.cap * 2, this.verts + extraVerts)
-    const nextPos = new Float32Array(nextCap * 3)
-    nextPos.set(this.pos.subarray(0, this.verts * 3))
-    this.pos = nextPos
-
-    const nextNorm = new Int8Array(nextCap * 4)
-    nextNorm.set(this.norm.subarray(0, this.verts * 4))
-    this.norm = nextNorm
-
-    if (this.byteUv) {
-      const nextUv = new Uint8Array(nextCap * 2)
-      nextUv.set(this.uvU8!.subarray(0, this.verts * 2))
-      this.uvU8 = nextUv
-    } else {
-      const nextUv = new Float32Array(nextCap * 2)
-      nextUv.set(this.uvF!.subarray(0, this.verts * 2))
-      this.uvF = nextUv
-    }
-
-    const nextCol = new Uint8Array(nextCap * 4)
-    nextCol.set(this.col.subarray(0, this.verts * 4))
-    this.col = nextCol
-
+    this.pos = growTyped(this.pos, this.verts * 3, nextCap * 3)
+    this.norm = growTyped(this.norm, this.verts * 4, nextCap * 4)
+    if (this.byteUv) this.uvU8 = growTyped(this.uvU8!, this.verts * 2, nextCap * 2)
+    else this.uvF = growTyped(this.uvF!, this.verts * 2, nextCap * 2)
+    this.col = growTyped(this.col, this.verts * 4, nextCap * 4)
     this.cap = nextCap
   }
 
-  private expandBounds(x: number, y: number, z: number): void {
+  private writeVert(
+    vi: number,
+    x: number,
+    y: number,
+    z: number,
+    u: number,
+    v: number,
+    r: number,
+    g: number,
+    b: number,
+    ao: number
+  ): void {
     if (x < this.minX) this.minX = x
     if (x > this.maxX) this.maxX = x
     if (y < this.minY) this.minY = y
     if (y > this.maxY) this.maxY = y
     if (z < this.minZ) this.minZ = z
     if (z > this.maxZ) this.maxZ = z
+
+    const p3 = vi * 3
+    this.pos[p3] = x
+    this.pos[p3 + 1] = y
+    this.pos[p3 + 2] = z
+
+    const p4 = vi * 4
+    this.col[p4] = packColor(r * ao)
+    this.col[p4 + 1] = packColor(g * ao)
+    this.col[p4 + 2] = packColor(b * ao)
+    this.col[p4 + 3] = 255
+
+    const p2 = vi * 2
+    if (this.byteUv) {
+      this.uvU8![p2] = packColor(u)
+      this.uvU8![p2 + 1] = packColor(v)
+    } else {
+      this.uvF![p2] = u
+      this.uvF![p2 + 1] = v
+    }
   }
 
   pushQuad(
@@ -197,171 +221,25 @@ class QuadBuf {
     flip = false
   ): void {
     this.ensure(4)
-    this.expandBounds(x0, y0, z0)
-    this.expandBounds(x1, y1, z1)
-    this.expandBounds(x2, y2, z2)
-    this.expandBounds(x3, y3, z3)
-
     const pnx = packNorm(nx)
     const pny = packNorm(ny)
     const pnz = packNorm(nz)
-
-    const c0r = packColor(r * ao0)
-    const c0g = packColor(g * ao0)
-    const c0b = packColor(b * ao0)
-    const c1r = packColor(r * ao1)
-    const c1g = packColor(g * ao1)
-    const c1b = packColor(b * ao1)
-    const c2r = packColor(r * ao2)
-    const c2g = packColor(g * ao2)
-    const c2b = packColor(b * ao2)
-    const c3r = packColor(r * ao3)
-    const c3g = packColor(g * ao3)
-    const c3b = packColor(b * ao3)
-
-    const pos = this.pos
     const norm = this.norm
-    const col = this.col
-    let p3 = this.verts * 3
-    let p2 = this.verts * 2
-    let p4 = this.verts * 4
+    const base = this.verts
+    const nOff = base * 4
 
     // Fill shared face normal for all 4 vertices (w stays 0)
-    for (let i = p4; i < p4 + 16; i += 4) {
+    for (let i = nOff; i < nOff + 16; i += 4) {
       norm[i] = pnx
       norm[i + 1] = pny
       norm[i + 2] = pnz
     }
 
-    if (!flip) {
-      pos[p3] = x0
-      pos[p3 + 1] = y0
-      pos[p3 + 2] = z0
-      col[p4] = c0r
-      col[p4 + 1] = c0g
-      col[p4 + 2] = c0b
-      col[p4 + 3] = 255
-      p4 += 4
-      p3 += 3
-
-      pos[p3] = x1
-      pos[p3 + 1] = y1
-      pos[p3 + 2] = z1
-      col[p4] = c1r
-      col[p4 + 1] = c1g
-      col[p4 + 2] = c1b
-      col[p4 + 3] = 255
-      p4 += 4
-      p3 += 3
-
-      pos[p3] = x2
-      pos[p3 + 1] = y2
-      pos[p3 + 2] = z2
-      col[p4] = c2r
-      col[p4 + 1] = c2g
-      col[p4 + 2] = c2b
-      col[p4 + 3] = 255
-      p4 += 4
-      p3 += 3
-
-      pos[p3] = x3
-      pos[p3 + 1] = y3
-      pos[p3 + 2] = z3
-      col[p4] = c3r
-      col[p4 + 1] = c3g
-      col[p4 + 2] = c3b
-      col[p4 + 3] = 255
-
-      if (this.byteUv) {
-        const uv = this.uvU8!
-        const bu0 = packColor(u0)
-        const bv0 = packColor(v0t)
-        const bu1 = packColor(u1)
-        const bv1 = packColor(v1t)
-        uv[p2++] = bu0
-        uv[p2++] = bv0
-        uv[p2++] = bu1
-        uv[p2++] = bv0
-        uv[p2++] = bu1
-        uv[p2++] = bv1
-        uv[p2++] = bu0
-        uv[p2] = bv1
-      } else {
-        const uv = this.uvF!
-        uv[p2++] = u0
-        uv[p2++] = v0t
-        uv[p2++] = u1
-        uv[p2++] = v0t
-        uv[p2++] = u1
-        uv[p2++] = v1t
-        uv[p2++] = u0
-        uv[p2] = v1t
-      }
-    } else {
-      pos[p3] = x1
-      pos[p3 + 1] = y1
-      pos[p3 + 2] = z1
-      col[p4] = c1r
-      col[p4 + 1] = c1g
-      col[p4 + 2] = c1b
-      col[p4 + 3] = 255
-      p4 += 4
-      p3 += 3
-
-      pos[p3] = x2
-      pos[p3 + 1] = y2
-      pos[p3 + 2] = z2
-      col[p4] = c2r
-      col[p4 + 1] = c2g
-      col[p4 + 2] = c2b
-      col[p4 + 3] = 255
-      p4 += 4
-      p3 += 3
-
-      pos[p3] = x3
-      pos[p3 + 1] = y3
-      pos[p3 + 2] = z3
-      col[p4] = c3r
-      col[p4 + 1] = c3g
-      col[p4 + 2] = c3b
-      col[p4 + 3] = 255
-      p4 += 4
-      p3 += 3
-
-      pos[p3] = x0
-      pos[p3 + 1] = y0
-      pos[p3 + 2] = z0
-      col[p4] = c0r
-      col[p4 + 1] = c0g
-      col[p4 + 2] = c0b
-      col[p4 + 3] = 255
-
-      if (this.byteUv) {
-        const uv = this.uvU8!
-        const bu0 = packColor(u0)
-        const bv0 = packColor(v0t)
-        const bu1 = packColor(u1)
-        const bv1 = packColor(v1t)
-        uv[p2++] = bu1
-        uv[p2++] = bv0
-        uv[p2++] = bu1
-        uv[p2++] = bv1
-        uv[p2++] = bu0
-        uv[p2++] = bv1
-        uv[p2++] = bu0
-        uv[p2] = bv0
-      } else {
-        const uv = this.uvF!
-        uv[p2++] = u1
-        uv[p2++] = v0t
-        uv[p2++] = u1
-        uv[p2++] = v1t
-        uv[p2++] = u0
-        uv[p2++] = v1t
-        uv[p2++] = u0
-        uv[p2] = v0t
-      }
-    }
+    // Flipping the quad diagonal is a 1-step cyclic shift of the 4 vertex slots
+    this.writeVert(base + (flip ? 3 : 0), x0, y0, z0, u0, v0t, r, g, b, ao0)
+    this.writeVert(base + (flip ? 0 : 1), x1, y1, z1, u1, v0t, r, g, b, ao1)
+    this.writeVert(base + (flip ? 1 : 2), x2, y2, z2, u1, v1t, r, g, b, ao2)
+    this.writeVert(base + (flip ? 2 : 3), x3, y3, z3, u0, v1t, r, g, b, ao3)
 
     this.verts += 4
   }
@@ -410,6 +288,39 @@ function colorForBlock(short: string, flags: number): Rgb {
 }
 
 const INV_63 = 1 / 63
+const SKIRT_DIRS: readonly [boolean, 1 | -1, number][] = [
+  [true, 1, 0.84],
+  [true, -1, 0.76],
+  [false, 1, 0.74],
+  [false, -1, 0.8]
+]
+
+const CROSS_LO = 0.14
+const CROSS_HI = 1 - CROSS_LO
+const CROSS_QUADS: readonly [number, number, number, number, number, number, number][] = [
+  [CROSS_LO, CROSS_LO, CROSS_HI, CROSS_HI, 0.7, -0.7, 0.92],
+  [CROSS_HI, CROSS_HI, CROSS_LO, CROSS_LO, -0.7, 0.7, 0.92],
+  [CROSS_LO, CROSS_HI, CROSS_HI, CROSS_LO, -0.7, -0.7, 0.88],
+  [CROSS_HI, CROSS_LO, CROSS_LO, CROSS_HI, 0.7, 0.7, 0.88]
+]
+
+// Horizontal hires voxel faces: [nx, nz, u0x, u0z, u1x, u1z, tx, tz, shade]
+const HORIZONTAL_FACES: readonly [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number
+][] = [
+  [0, 1, 1, 1, 0, 1, 1, 0, 0.88], // +Z (south)
+  [0, -1, 0, 0, 1, 0, -1, 0, 0.84], // -Z (north)
+  [1, 0, 1, 0, 1, 1, 0, -1, 0.78], // +X (east)
+  [-1, 0, 0, 1, 0, 0, 0, 1, 0.76] // -X (west)
+]
 
 function packRgb6(r: number, g: number, b: number): number {
   const rq = Math.max(0, Math.min(63, Math.round(r * 63)))
@@ -546,6 +457,192 @@ export function meshLowres(id: number, buffer: ArrayBuffer, lod: LowresLod = 0):
   const chunkCells = grid / chunksPerSide
   const visited = new Uint8Array(chunkCells * chunkCells)
 
+  const mergeLayer = (
+    keys: Int32Array,
+    heights: Int16Array,
+    yOffset: number,
+    buf: QuadBuf,
+    gxBase: number,
+    gzBase: number,
+    uc: number,
+    vc: number
+  ): void => {
+    visited.fill(0)
+    for (let lz = 0; lz < chunkCells; lz++) {
+      const gz = gzBase + lz
+      const rowOff = gz * grid + gxBase
+      const vRow = lz * chunkCells
+      for (let lx = 0; lx < chunkCells; lx++) {
+        if (visited[vRow + lx]) continue
+        const key = keys[rowOff + lx]
+        if (key < 0) continue
+
+        let w = 1
+        while (lx + w < chunkCells && !visited[vRow + lx + w] && keys[rowOff + lx + w] === key) {
+          w++
+        }
+
+        let h = 1
+        outer: while (lz + h < chunkCells) {
+          const nextRow = (gz + h) * grid + gxBase + lx
+          const nextVRow = (lz + h) * chunkCells + lx
+          for (let dx = 0; dx < w; dx++) {
+            if (visited[nextVRow + dx] || keys[nextRow + dx] !== key) break outer
+          }
+          h++
+        }
+
+        for (let dz = 0; dz < h; dz++) {
+          const vr = (lz + dz) * chunkCells + lx
+          for (let dx = 0; dx < w; dx++) visited[vr + dx] = 1
+        }
+
+        const y = heights[rowOff + lx] + yOffset
+        const wx0 = ox + (gxBase + lx) * step
+        const wx1 = wx0 + w * step
+        const wz0 = oz + gz * step
+        const wz1 = wz0 + h * step
+        const r = ((key >>> 12) & 63) * INV_63
+        const g = ((key >>> 6) & 63) * INV_63
+        const b = (key & 63) * INV_63
+        buf.pushQuad(
+          wx0,
+          y,
+          wz0,
+          wx0,
+          y,
+          wz1,
+          wx1,
+          y,
+          wz1,
+          wx1,
+          y,
+          wz0,
+          0,
+          1,
+          0,
+          uc,
+          vc,
+          uc,
+          vc,
+          r,
+          g,
+          b
+        )
+      }
+    }
+  }
+
+  const emitSkirt = (
+    axisZ: boolean,
+    sign: 1 | -1,
+    shade: number,
+    gxBase: number,
+    gzBase: number,
+    uc: number,
+    vc: number
+  ): void => {
+    const nDelta = axisZ ? sign * grid : sign
+    const stepDelta = axisZ ? 1 : grid
+    const gInnerBase = axisZ ? gxBase : gzBase
+    for (let outer = 0; outer < chunkCells; outer++) {
+      const gOuter = (axisZ ? gzBase : gxBase) + outer
+      const hasNeighbor = sign > 0 ? gOuter + 1 < grid : gOuter > 0
+      const baseIdx = axisZ ? gOuter * grid + gxBase : gzBase * grid + gOuter
+      for (let inner = 0; inner < chunkCells;) {
+        const idx = baseIdx + inner * stepDelta
+        const gY = groundYArr[idx]
+        if (gY === NO_HEIGHT) {
+          inner++
+          continue
+        }
+        const nY = hasNeighbor ? groundYArr[idx + nDelta] : NO_HEIGHT
+        const yN = nY === NO_HEIGHT ? gY - 4 : nY
+        if (yN >= gY) {
+          inner++
+          continue
+        }
+        const bot = Math.max(yN + 1, gY - 24)
+        const rgb = baseRgbArr[idx]
+        let run = 1
+        while (inner + run < chunkCells) {
+          const nIdx = baseIdx + (inner + run) * stepDelta
+          if (groundYArr[nIdx] !== gY || baseRgbArr[nIdx] !== rgb) break
+          const nnY = hasNeighbor ? groundYArr[nIdx + nDelta] : NO_HEIGHT
+          const nyN = nnY === NO_HEIGHT ? gY - 4 : nnY
+          if (nyN >= gY || Math.max(nyN + 1, gY - 24) !== bot) break
+          run++
+        }
+        const topY = gY + 1
+        const r = Math.min(1, ((rgb >>> 12) & 63) * INV_63 * shade)
+        const g = Math.min(1, ((rgb >>> 6) & 63) * INV_63 * shade)
+        const b = Math.min(1, (rgb & 63) * INV_63 * shade)
+        if (axisZ) {
+          const wz = oz + (gOuter + (sign > 0 ? 1 : 0)) * step
+          const wx0 = ox + (gInnerBase + inner) * step
+          const wx1 = wx0 + run * step
+          const xa = sign > 0 ? wx1 : wx0
+          const xb = sign > 0 ? wx0 : wx1
+          terrainBuf.pushQuad(
+            xa,
+            topY,
+            wz,
+            xb,
+            topY,
+            wz,
+            xb,
+            bot,
+            wz,
+            xa,
+            bot,
+            wz,
+            0,
+            0,
+            sign,
+            uc,
+            vc,
+            uc,
+            vc,
+            r,
+            g,
+            b
+          )
+        } else {
+          const wx = ox + (gOuter + (sign > 0 ? 1 : 0)) * step
+          const wz0 = oz + (gInnerBase + inner) * step
+          const wz1 = wz0 + run * step
+          const za = sign > 0 ? wz0 : wz1
+          const zb = sign > 0 ? wz1 : wz0
+          terrainBuf.pushQuad(
+            wx,
+            topY,
+            za,
+            wx,
+            topY,
+            zb,
+            wx,
+            bot,
+            zb,
+            wx,
+            bot,
+            za,
+            sign,
+            0,
+            0,
+            uc,
+            vc,
+            uc,
+            vc,
+            r,
+            g,
+            b
+          )
+        }
+        inner += run
+      }
+    }
+  }
+
   for (let lcz = 0; lcz < chunksPerSide; lcz++) {
     const gzBase = lcz * chunkCells
     const vc = (lcz + 0.5) / chunksPerSide
@@ -554,394 +651,13 @@ export function meshLowres(id: number, buffer: ArrayBuffer, lod: LowresLod = 0):
       const gxBase = lcx * chunkCells
       const uc = (lcx + 0.5) / chunksPerSide
 
-      // 1. Greedy 2D terrain top quads inside chunk (lcx, lcz)
-      visited.fill(0)
-      for (let lz = 0; lz < chunkCells; lz++) {
-        const gz = gzBase + lz
-        const rowOff = gz * grid + gxBase
-        const vRow = lz * chunkCells
-        for (let lx = 0; lx < chunkCells; lx++) {
-          if (visited[vRow + lx]) continue
-          const key = terrainKeyArr[rowOff + lx]
-          if (key < 0) continue
+      // 1. Greedy 2D terrain top & water surface quads inside chunk (lcx, lcz)
+      mergeLayer(terrainKeyArr, groundYArr, 1, terrainBuf, gxBase, gzBase, uc, vc)
+      mergeLayer(waterKeyArr, surfaceY, 0.85, waterBuf, gxBase, gzBase, uc, vc)
 
-          let w = 1
-          while (
-            lx + w < chunkCells &&
-            !visited[vRow + lx + w] &&
-            terrainKeyArr[rowOff + lx + w] === key
-          ) {
-            w++
-          }
-
-          let h = 1
-          outerTerrain: while (lz + h < chunkCells) {
-            const nextRow = (gz + h) * grid + gxBase + lx
-            const nextVRow = (lz + h) * chunkCells + lx
-            for (let dx = 0; dx < w; dx++) {
-              if (visited[nextVRow + dx] || terrainKeyArr[nextRow + dx] !== key) break outerTerrain
-            }
-            h++
-          }
-
-          for (let dz = 0; dz < h; dz++) {
-            const vr = (lz + dz) * chunkCells + lx
-            for (let dx = 0; dx < w; dx++) visited[vr + dx] = 1
-          }
-
-          const topY = groundYArr[rowOff + lx] + 1
-          const wx0 = ox + (gxBase + lx) * step
-          const wx1 = wx0 + w * step
-          const wz0 = oz + gz * step
-          const wz1 = wz0 + h * step
-          const r = ((key >>> 12) & 63) * INV_63
-          const g = ((key >>> 6) & 63) * INV_63
-          const b = (key & 63) * INV_63
-          terrainBuf.pushQuad(
-            wx0,
-            topY,
-            wz0,
-            wx0,
-            topY,
-            wz1,
-            wx1,
-            topY,
-            wz1,
-            wx1,
-            topY,
-            wz0,
-            0,
-            1,
-            0,
-            uc,
-            vc,
-            uc,
-            vc,
-            r,
-            g,
-            b
-          )
-        }
-      }
-
-      // 2. Greedy 2D water surface quads inside chunk (lcx, lcz)
-      visited.fill(0)
-      for (let lz = 0; lz < chunkCells; lz++) {
-        const gz = gzBase + lz
-        const rowOff = gz * grid + gxBase
-        const vRow = lz * chunkCells
-        for (let lx = 0; lx < chunkCells; lx++) {
-          if (visited[vRow + lx]) continue
-          const key = waterKeyArr[rowOff + lx]
-          if (key < 0) continue
-
-          let w = 1
-          while (
-            lx + w < chunkCells &&
-            !visited[vRow + lx + w] &&
-            waterKeyArr[rowOff + lx + w] === key
-          ) {
-            w++
-          }
-
-          let h = 1
-          outerWater: while (lz + h < chunkCells) {
-            const nextRow = (gz + h) * grid + gxBase + lx
-            const nextVRow = (lz + h) * chunkCells + lx
-            for (let dx = 0; dx < w; dx++) {
-              if (visited[nextVRow + dx] || waterKeyArr[nextRow + dx] !== key) break outerWater
-            }
-            h++
-          }
-
-          for (let dz = 0; dz < h; dz++) {
-            const vr = (lz + dz) * chunkCells + lx
-            for (let dx = 0; dx < w; dx++) visited[vr + dx] = 1
-          }
-
-          const wy = surfaceY[rowOff + lx] + 0.85
-          const wx0 = ox + (gxBase + lx) * step
-          const wx1 = wx0 + w * step
-          const wz0 = oz + gz * step
-          const wz1 = wz0 + h * step
-          const r = ((key >>> 12) & 63) * INV_63
-          const g = ((key >>> 6) & 63) * INV_63
-          const b = (key & 63) * INV_63
-          waterBuf.pushQuad(
-            wx0,
-            wy,
-            wz0,
-            wx0,
-            wy,
-            wz1,
-            wx1,
-            wy,
-            wz1,
-            wx1,
-            wy,
-            wz0,
-            0,
-            1,
-            0,
-            uc,
-            vc,
-            uc,
-            vc,
-            r,
-            g,
-            b
-          )
-        }
-      }
-
-      // 3. Cliff skirts with 1D run-length merging along each face direction
-      // +Z (south) and -Z (north) skirts merge horizontally along X
-      for (let lz = 0; lz < chunkCells; lz++) {
-        const gz = gzBase + lz
-        const wz0 = oz + gz * step
-        const wz1 = wz0 + step
-        const rowOff = gz * grid + gxBase
-
-        // +Z (south)
-        for (let lx = 0; lx < chunkCells;) {
-          const idx = rowOff + lx
-          const gY = groundYArr[idx]
-          if (gY === NO_HEIGHT) {
-            lx++
-            continue
-          }
-          const nS = gz + 1 < grid ? groundYArr[idx + grid] : NO_HEIGHT
-          const yS = nS === NO_HEIGHT ? gY - 4 : nS
-          if (yS >= gY) {
-            lx++
-            continue
-          }
-          const bot = Math.max(yS + 1, gY - 24)
-          const rgb = baseRgbArr[idx]
-          let w = 1
-          while (lx + w < chunkCells) {
-            const nIdx = rowOff + lx + w
-            if (groundYArr[nIdx] !== gY || baseRgbArr[nIdx] !== rgb) break
-            const nnS = gz + 1 < grid ? groundYArr[nIdx + grid] : NO_HEIGHT
-            const nyS = nnS === NO_HEIGHT ? gY - 4 : nnS
-            if (nyS >= gY || Math.max(nyS + 1, gY - 24) !== bot) break
-            w++
-          }
-          const wx0 = ox + (gxBase + lx) * step
-          const wx1 = wx0 + w * step
-          const topY = gY + 1
-          const r = Math.min(1, ((rgb >>> 12) & 63) * INV_63 * 0.84)
-          const g = Math.min(1, ((rgb >>> 6) & 63) * INV_63 * 0.84)
-          const b = Math.min(1, (rgb & 63) * INV_63 * 0.84)
-          terrainBuf.pushQuad(
-            wx1,
-            topY,
-            wz1,
-            wx0,
-            topY,
-            wz1,
-            wx0,
-            bot,
-            wz1,
-            wx1,
-            bot,
-            wz1,
-            0,
-            0,
-            1,
-            uc,
-            vc,
-            uc,
-            vc,
-            r,
-            g,
-            b
-          )
-          lx += w
-        }
-
-        // -Z (north)
-        for (let lx = 0; lx < chunkCells;) {
-          const idx = rowOff + lx
-          const gY = groundYArr[idx]
-          if (gY === NO_HEIGHT) {
-            lx++
-            continue
-          }
-          const nN = gz > 0 ? groundYArr[idx - grid] : NO_HEIGHT
-          const yN = nN === NO_HEIGHT ? gY - 4 : nN
-          if (yN >= gY) {
-            lx++
-            continue
-          }
-          const bot = Math.max(yN + 1, gY - 24)
-          const rgb = baseRgbArr[idx]
-          let w = 1
-          while (lx + w < chunkCells) {
-            const nIdx = rowOff + lx + w
-            if (groundYArr[nIdx] !== gY || baseRgbArr[nIdx] !== rgb) break
-            const nnN = gz > 0 ? groundYArr[nIdx - grid] : NO_HEIGHT
-            const nyN = nnN === NO_HEIGHT ? gY - 4 : nnN
-            if (nyN >= gY || Math.max(nyN + 1, gY - 24) !== bot) break
-            w++
-          }
-          const wx0 = ox + (gxBase + lx) * step
-          const wx1 = wx0 + w * step
-          const topY = gY + 1
-          const r = Math.min(1, ((rgb >>> 12) & 63) * INV_63 * 0.76)
-          const g = Math.min(1, ((rgb >>> 6) & 63) * INV_63 * 0.76)
-          const b = Math.min(1, (rgb & 63) * INV_63 * 0.76)
-          terrainBuf.pushQuad(
-            wx0,
-            topY,
-            wz0,
-            wx1,
-            topY,
-            wz0,
-            wx1,
-            bot,
-            wz0,
-            wx0,
-            bot,
-            wz0,
-            0,
-            0,
-            -1,
-            uc,
-            vc,
-            uc,
-            vc,
-            r,
-            g,
-            b
-          )
-          lx += w
-        }
-      }
-
-      // +X (east) and -X (west) skirts merge along Z
-      for (let lx = 0; lx < chunkCells; lx++) {
-        const gx = gxBase + lx
-        const wx0 = ox + gx * step
-        const wx1 = wx0 + step
-
-        // +X (east)
-        for (let lz = 0; lz < chunkCells;) {
-          const gz = gzBase + lz
-          const idx = gz * grid + gx
-          const gY = groundYArr[idx]
-          if (gY === NO_HEIGHT) {
-            lz++
-            continue
-          }
-          const nE = gx + 1 < grid ? groundYArr[idx + 1] : NO_HEIGHT
-          const yE = nE === NO_HEIGHT ? gY - 4 : nE
-          if (yE >= gY) {
-            lz++
-            continue
-          }
-          const bot = Math.max(yE + 1, gY - 24)
-          const rgb = baseRgbArr[idx]
-          let h = 1
-          while (lz + h < chunkCells) {
-            const nIdx = (gz + h) * grid + gx
-            if (groundYArr[nIdx] !== gY || baseRgbArr[nIdx] !== rgb) break
-            const nnE = gx + 1 < grid ? groundYArr[nIdx + 1] : NO_HEIGHT
-            const nyE = nnE === NO_HEIGHT ? gY - 4 : nnE
-            if (nyE >= gY || Math.max(nyE + 1, gY - 24) !== bot) break
-            h++
-          }
-          const wz0 = oz + gz * step
-          const wz1 = wz0 + h * step
-          const topY = gY + 1
-          const r = Math.min(1, ((rgb >>> 12) & 63) * INV_63 * 0.74)
-          const g = Math.min(1, ((rgb >>> 6) & 63) * INV_63 * 0.74)
-          const b = Math.min(1, (rgb & 63) * INV_63 * 0.74)
-          terrainBuf.pushQuad(
-            wx1,
-            topY,
-            wz0,
-            wx1,
-            topY,
-            wz1,
-            wx1,
-            bot,
-            wz1,
-            wx1,
-            bot,
-            wz0,
-            1,
-            0,
-            0,
-            uc,
-            vc,
-            uc,
-            vc,
-            r,
-            g,
-            b
-          )
-          lz += h
-        }
-
-        // -X (west)
-        for (let lz = 0; lz < chunkCells;) {
-          const gz = gzBase + lz
-          const idx = gz * grid + gx
-          const gY = groundYArr[idx]
-          if (gY === NO_HEIGHT) {
-            lz++
-            continue
-          }
-          const nW = gx > 0 ? groundYArr[idx - 1] : NO_HEIGHT
-          const yW = nW === NO_HEIGHT ? gY - 4 : nW
-          if (yW >= gY) {
-            lz++
-            continue
-          }
-          const bot = Math.max(yW + 1, gY - 24)
-          const rgb = baseRgbArr[idx]
-          let h = 1
-          while (lz + h < chunkCells) {
-            const nIdx = (gz + h) * grid + gx
-            if (groundYArr[nIdx] !== gY || baseRgbArr[nIdx] !== rgb) break
-            const nnW = gx > 0 ? groundYArr[nIdx - 1] : NO_HEIGHT
-            const nyW = nnW === NO_HEIGHT ? gY - 4 : nnW
-            if (nyW >= gY || Math.max(nyW + 1, gY - 24) !== bot) break
-            h++
-          }
-          const wz0 = oz + gz * step
-          const wz1 = wz0 + h * step
-          const topY = gY + 1
-          const r = Math.min(1, ((rgb >>> 12) & 63) * INV_63 * 0.8)
-          const g = Math.min(1, ((rgb >>> 6) & 63) * INV_63 * 0.8)
-          const b = Math.min(1, (rgb & 63) * INV_63 * 0.8)
-          terrainBuf.pushQuad(
-            wx0,
-            topY,
-            wz1,
-            wx0,
-            topY,
-            wz0,
-            wx0,
-            bot,
-            wz0,
-            wx0,
-            bot,
-            wz1,
-            -1,
-            0,
-            0,
-            uc,
-            vc,
-            uc,
-            vc,
-            r,
-            g,
-            b
-          )
-          lz += h
-        }
+      // 2. Cliff skirts with 1D run-length merging along each face direction (+Z, -Z, +X, -X)
+      for (const [axisZ, sign, shade] of SKIRT_DIRS) {
+        emitSkirt(axisZ, sign, shade, gxBase, gzBase, uc, vc)
       }
     }
   }
@@ -1157,107 +873,32 @@ export function meshHires(
           const [u0, v0, u1, v1] = m.sideUv
           const [r, g, b] = m.topColor
           const y1 = wy + 0.9
-          const pad = 0.14
-          const xA = wx + pad
-          const xB = wx + 1 - pad
-          const zA = wz + pad
-          const zB = wz + 1 - pad
-          dst.pushQuad(
-            xA,
-            y1,
-            zA,
-            xB,
-            y1,
-            zB,
-            xB,
-            wy,
-            zB,
-            xA,
-            wy,
-            zA,
-            0.7,
-            0.3,
-            -0.7,
-            u0,
-            v0,
-            u1,
-            v1,
-            r * 0.92,
-            g * 0.92,
-            b * 0.92
-          )
-          dst.pushQuad(
-            xB,
-            y1,
-            zB,
-            xA,
-            y1,
-            zA,
-            xA,
-            wy,
-            zA,
-            xB,
-            wy,
-            zB,
-            -0.7,
-            0.3,
-            0.7,
-            u0,
-            v0,
-            u1,
-            v1,
-            r * 0.92,
-            g * 0.92,
-            b * 0.92
-          )
-          dst.pushQuad(
-            xA,
-            y1,
-            zB,
-            xB,
-            y1,
-            zA,
-            xB,
-            wy,
-            zA,
-            xA,
-            wy,
-            zB,
-            -0.7,
-            0.3,
-            -0.7,
-            u0,
-            v0,
-            u1,
-            v1,
-            r * 0.88,
-            g * 0.88,
-            b * 0.88
-          )
-          dst.pushQuad(
-            xB,
-            y1,
-            zA,
-            xA,
-            y1,
-            zB,
-            xA,
-            wy,
-            zB,
-            xB,
-            wy,
-            zA,
-            0.7,
-            0.3,
-            0.7,
-            u0,
-            v0,
-            u1,
-            v1,
-            r * 0.88,
-            g * 0.88,
-            b * 0.88
-          )
+          for (const [dx0, dz0, dx1, dz1, nx, nz, shade] of CROSS_QUADS) {
+            dst.pushQuad(
+              wx + dx0,
+              y1,
+              wz + dz0,
+              wx + dx1,
+              y1,
+              wz + dz1,
+              wx + dx1,
+              wy,
+              wz + dz1,
+              wx + dx0,
+              wy,
+              wz + dz0,
+              nx,
+              0.3,
+              nz,
+              u0,
+              v0,
+              u1,
+              v1,
+              r * shade,
+              g * shade,
+              b * shade
+            )
+          }
           continue
         }
 
@@ -1334,158 +975,57 @@ export function meshHires(
           )
         }
 
-        // +Z (south)
-        if (!(m.water && lz === 15) && !hiddenBy(m, at(lx, ly, lz + 1))) {
-          const [u0, v0, u1, v1] = m.sideUv
-          const [r, g, b] = m.sideColor
-          const az = lz + 1
-          const a0 = aoFactor(occ(lx + 1, ly, az), occ(lx, ly + 1, az), occ(lx + 1, ly + 1, az))
-          const a1 = aoFactor(occ(lx - 1, ly, az), occ(lx, ly + 1, az), occ(lx - 1, ly + 1, az))
-          const a2 = aoFactor(occ(lx - 1, ly, az), occ(lx, ly - 1, az), occ(lx - 1, ly - 1, az))
-          const a3 = aoFactor(occ(lx + 1, ly, az), occ(lx, ly - 1, az), occ(lx + 1, ly - 1, az))
-          dst.pushQuad(
-            wx + 1,
-            topY,
-            wz + 1,
-            wx,
-            topY,
-            wz + 1,
-            wx,
-            wy,
-            wz + 1,
-            wx + 1,
-            wy,
-            wz + 1,
-            0,
-            0,
-            1,
-            u1,
-            v0,
-            u0,
-            v1,
-            r * 0.88,
-            g * 0.88,
-            b * 0.88,
-            a0,
-            a1,
-            a2,
-            a3,
-            a0 + a2 < a1 + a3
+        // Horizontal faces (+Z, -Z, +X, -X)
+        const [su0, sv0, su1, sv1] = m.sideUv
+        const [sr, sg, sb] = m.sideColor
+        for (const [nx, nz, u0x, u0z, u1x, u1z, tx, tz, shade] of HORIZONTAL_FACES) {
+          const ax = lx + nx
+          const az = lz + nz
+          if (m.water && (ax < 0 || ax > 15 || az < 0 || az > 15)) continue
+          if (hiddenBy(m, at(ax, ly, az))) continue
+          const a0 = aoFactor(
+            occ(ax + tx, ly, az + tz),
+            occ(ax, ly + 1, az),
+            occ(ax + tx, ly + 1, az + tz)
           )
-        }
-
-        // -Z (north)
-        if (!(m.water && lz === 0) && !hiddenBy(m, at(lx, ly, lz - 1))) {
-          const [u0, v0, u1, v1] = m.sideUv
-          const [r, g, b] = m.sideColor
-          const az = lz - 1
-          const a0 = aoFactor(occ(lx - 1, ly, az), occ(lx, ly + 1, az), occ(lx - 1, ly + 1, az))
-          const a1 = aoFactor(occ(lx + 1, ly, az), occ(lx, ly + 1, az), occ(lx + 1, ly + 1, az))
-          const a2 = aoFactor(occ(lx + 1, ly, az), occ(lx, ly - 1, az), occ(lx + 1, ly - 1, az))
-          const a3 = aoFactor(occ(lx - 1, ly, az), occ(lx, ly - 1, az), occ(lx - 1, ly - 1, az))
-          dst.pushQuad(
-            wx,
-            topY,
-            wz,
-            wx + 1,
-            topY,
-            wz,
-            wx + 1,
-            wy,
-            wz,
-            wx,
-            wy,
-            wz,
-            0,
-            0,
-            -1,
-            u1,
-            v0,
-            u0,
-            v1,
-            r * 0.84,
-            g * 0.84,
-            b * 0.84,
-            a0,
-            a1,
-            a2,
-            a3,
-            a0 + a2 < a1 + a3
+          const a1 = aoFactor(
+            occ(ax - tx, ly, az - tz),
+            occ(ax, ly + 1, az),
+            occ(ax - tx, ly + 1, az - tz)
           )
-        }
-
-        // +X (east)
-        if (!(m.water && lx === 15) && !hiddenBy(m, at(lx + 1, ly, lz))) {
-          const [u0, v0, u1, v1] = m.sideUv
-          const [r, g, b] = m.sideColor
-          const ax = lx + 1
-          const a0 = aoFactor(occ(ax, ly, lz - 1), occ(ax, ly + 1, lz), occ(ax, ly + 1, lz - 1))
-          const a1 = aoFactor(occ(ax, ly, lz + 1), occ(ax, ly + 1, lz), occ(ax, ly + 1, lz + 1))
-          const a2 = aoFactor(occ(ax, ly, lz + 1), occ(ax, ly - 1, lz), occ(ax, ly - 1, lz + 1))
-          const a3 = aoFactor(occ(ax, ly, lz - 1), occ(ax, ly - 1, lz), occ(ax, ly - 1, lz - 1))
-          dst.pushQuad(
-            wx + 1,
-            topY,
-            wz,
-            wx + 1,
-            topY,
-            wz + 1,
-            wx + 1,
-            wy,
-            wz + 1,
-            wx + 1,
-            wy,
-            wz,
-            1,
-            0,
-            0,
-            u1,
-            v0,
-            u0,
-            v1,
-            r * 0.78,
-            g * 0.78,
-            b * 0.78,
-            a0,
-            a1,
-            a2,
-            a3,
-            a0 + a2 < a1 + a3
+          const a2 = aoFactor(
+            occ(ax - tx, ly, az - tz),
+            occ(ax, ly - 1, az),
+            occ(ax - tx, ly - 1, az - tz)
           )
-        }
-
-        // -X (west)
-        if (!(m.water && lx === 0) && !hiddenBy(m, at(lx - 1, ly, lz))) {
-          const [u0, v0, u1, v1] = m.sideUv
-          const [r, g, b] = m.sideColor
-          const ax = lx - 1
-          const a0 = aoFactor(occ(ax, ly, lz + 1), occ(ax, ly + 1, lz), occ(ax, ly + 1, lz + 1))
-          const a1 = aoFactor(occ(ax, ly, lz - 1), occ(ax, ly + 1, lz), occ(ax, ly + 1, lz - 1))
-          const a2 = aoFactor(occ(ax, ly, lz - 1), occ(ax, ly - 1, lz), occ(ax, ly - 1, lz - 1))
-          const a3 = aoFactor(occ(ax, ly, lz + 1), occ(ax, ly - 1, lz), occ(ax, ly - 1, lz + 1))
+          const a3 = aoFactor(
+            occ(ax + tx, ly, az + tz),
+            occ(ax, ly - 1, az),
+            occ(ax + tx, ly - 1, az + tz)
+          )
           dst.pushQuad(
-            wx,
+            wx + u0x,
             topY,
-            wz + 1,
-            wx,
+            wz + u0z,
+            wx + u1x,
             topY,
-            wz,
-            wx,
+            wz + u1z,
+            wx + u1x,
             wy,
-            wz,
-            wx,
+            wz + u1z,
+            wx + u0x,
             wy,
-            wz + 1,
-            -1,
+            wz + u0z,
+            nx,
             0,
-            0,
-            u1,
-            v0,
-            u0,
-            v1,
-            r * 0.76,
-            g * 0.76,
-            b * 0.76,
+            nz,
+            su1,
+            sv0,
+            su0,
+            sv1,
+            sr * shade,
+            sg * shade,
+            sb * shade,
             a0,
             a1,
             a2,

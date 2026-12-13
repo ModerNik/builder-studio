@@ -1,4 +1,4 @@
-import { app, dialog, shell } from 'electron'
+import { app, shell } from 'electron'
 import { join } from 'path'
 import { z } from 'zod'
 import {
@@ -17,7 +17,7 @@ import { browserCheck, command, diagnose, engineCheck, installedGit } from '../r
 import { bootstrapWorkspace, validateWorkspace } from '../workspace/workspace'
 import { prepareFolders, prepareTools } from '../runtime/setup'
 import type { IpcContext } from '../index'
-import type { Handle } from './guard'
+import { none, pickPath, type Handle } from './guard'
 import { perfEnabled, perfSample } from '../app/perf'
 
 /** First-run setup, the managed runtime, settings, updates and Minecraft game files. */
@@ -34,7 +34,6 @@ export function registerSetup(ctx: IpcContext, handle: Handle): void {
     availability,
     saveSettings
   } = ctx
-  const none = z.undefined()
   handle('window:state', none, () => ({ maximized: !!state.win?.isMaximized() }))
   handle('window:minimize', none, () => void state.win?.minimize())
   handle('window:toggleMaximize', none, () => {
@@ -101,14 +100,13 @@ export function registerSetup(ctx: IpcContext, handle: Handle): void {
       })
     })
   )
-  handle('setup:pickFile', z.string(), async (defaultPath) => {
-    const result = await dialog.showOpenDialog(state.win!, {
+  handle('setup:pickFile', z.string(), (defaultPath) =>
+    pickPath(state.win, {
       title: 'Select a file',
       defaultPath: defaultPath || undefined,
       properties: ['openFile']
     })
-    return result.canceled ? null : result.filePaths[0]
-  })
+  )
   handle('runtime:state', none, () => ({
     ...runtime.state,
     busy: runtime.state.busy || !!state.preparing
@@ -157,10 +155,9 @@ export function registerSetup(ctx: IpcContext, handle: Handle): void {
     const next = resolved(s)
     if (
       next.workspace &&
-      ((['workspace', 'resources', 'runtime', 'runtimeHome', 'cache'] as const).some(
+      (['workspace', 'resources', 'runtime', 'runtimeHome', 'cache'] as const).some(
         (key) => old[key] !== next[key]
-      ) ||
-        (s.setup.completed && !getSettings().setup.completed))
+      )
     )
       return workspaceOperation(async () => {
         await validateWorkspace(resolved(s).workspace, protectedPaths(resolved(s)), true)

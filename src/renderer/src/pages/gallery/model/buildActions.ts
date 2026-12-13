@@ -6,11 +6,29 @@ import { toast } from 'sonner'
 import { normalizeProjectName, projectNameIssue, slugFromProjectName } from '@shared/project-name'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 import { errorMessage } from '@/shared/ui/feedback/errors'
+import { readStored, writeStored } from '@/shared/lib/layout'
 import { studio } from '@/shared/api/studio'
 import { useSettings } from '@/entities/settings/model/settings'
 import { useRunOptions } from '@/entities/job/model/run'
 import { commitSchematic, useSchematicFile } from '@/features/import-schematic/model/schematic'
 import { nameFromFile } from './buildName'
+
+export type GalleryLayout = 'grid' | 'list'
+
+const layoutKey = (workspace: string): string => `gallery-layout:${workspace}`
+
+export function useGalleryLayout(
+  workspace: string
+): [GalleryLayout, (next: GalleryLayout) => void] {
+  const [layout, setLayoutState] = useState<GalleryLayout>(() =>
+    readStored<string>(layoutKey(workspace), 'grid') === 'list' ? 'list' : 'grid'
+  )
+  const setLayout = (next: GalleryLayout): void => {
+    setLayoutState(next)
+    writeStored(layoutKey(workspace), next)
+  }
+  return [layout, setLayout]
+}
 
 /** No workspace yet: reopen first-run setup at the workspace step. */
 export const openSetup = (): void =>
