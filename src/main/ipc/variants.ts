@@ -3,7 +3,6 @@ import { LaneIdSchema, PermitSchema, VariantStartSchema } from '@shared/api'
 import type { IpcContext } from '../index'
 import { none, type Handle } from './guard'
 
-/** Variant lanes. */
 export function registerVariants(ctx: IpcContext, handle: Handle): void {
   const { variants } = ctx
   handle('variants:start', VariantStartSchema, (v) => variants.start(v))

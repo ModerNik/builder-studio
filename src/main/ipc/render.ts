@@ -30,7 +30,6 @@ function ensureExtension(name: string, format: RenderImageFormat): string {
     : `${clean.replace(/\.(png|webp|jpe?g)$/i, '')}${ext}`
 }
 
-/** Render Studio image export: clipboard copy, single/batch save dialogs, reveal, and saving build previews. */
 export function registerRender(ctx: IpcContext, handle: Handle): void {
   const { state, broadcast } = ctx
   const savedFiles = new RecentPaths()

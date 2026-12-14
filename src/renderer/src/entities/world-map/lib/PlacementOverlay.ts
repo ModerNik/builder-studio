@@ -1,5 +1,3 @@
-// Interactive 3D placement overlay for both Scout Terrain (area box + corner handles + margin)
-// and Place Build (live 3D .litematic schematic + 90-degree rotation + 3D X/Y/Z TransformControls).
 import * as THREE from 'three'
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
 import {
@@ -173,7 +171,6 @@ export class PlacementOverlay {
     }
   }
 
-  /** Load a build's .litematic schematic to render live on top of the 3D terrain. */
   async setBuildSrc(src: string | null): Promise<void> {
     if (src === this.loadedSrc) return
     this.loadedSrc = src
@@ -288,7 +285,6 @@ export class PlacementOverlay {
     const [sx, , sz] = this.buildSize
     const rad = (-this.rotation * Math.PI) / 180
     this.buildGroup.rotation.set(0, rad, 0)
-    // Offset so the rotated bounding box's min X/Z corner stays exactly at origin[0], origin[2]
     let ox = this.origin[0]
     let oz = this.origin[2]
     if (this.rotation === 90) {
@@ -343,7 +339,6 @@ export class PlacementOverlay {
         : (groundY ?? this.worldScene.streamer.heightAt(Math.round(cx), Math.round(cz)) ?? 64) +
           1.15
 
-    // Translucent terrain footprint slab
     const fillGeo = new THREE.PlaneGeometry(w, d)
     fillGeo.rotateX(-Math.PI / 2)
     const fillMat = new THREE.MeshBasicMaterial({
@@ -358,10 +353,8 @@ export class PlacementOverlay {
     fill.renderOrder = 8
     this.boxGroup.add(fill)
 
-    // Crisp solid perimeter
     this.boxGroup.add(buildPerimeterLine([x1, z1, x2, z2], baseY + 0.15, accent, false))
 
-    // In Area mode, add a subtle vertical prism frame + 4 draggable corner markers
     if (this.mode === 'area') {
       const h = Math.min(24, Math.max(8, Math.round(Math.min(w, d) * 0.25)))
       const prismMat = new THREE.LineBasicMaterial({
@@ -402,7 +395,6 @@ export class PlacementOverlay {
       this.boxGroup.add(wire)
     }
 
-    // Dashed outer margin perimeter
     if (this.margin > 0) {
       this.boxGroup.add(
         buildPerimeterLine(boxWithMargin([x1, z1, x2, z2], this.margin), baseY + 0.1, accent, true)

@@ -1,4 +1,3 @@
-// Cell geometry for the drawing tools: brush stamps and the points a drag passes through.
 import type { Cell } from '@/entities/viewer/model/inspection'
 
 export type BrushShape = 'sphere' | 'cube' | 'cylinder'

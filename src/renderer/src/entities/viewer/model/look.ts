@@ -1,4 +1,3 @@
-// Camera presets for the live view; the look itself lives in the renderer module, shared with the engine.
 export {
   applyLook,
   DEFAULT_LOOK,

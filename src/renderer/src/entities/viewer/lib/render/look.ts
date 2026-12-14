@@ -41,7 +41,6 @@ export interface Scene {
   bg: THREE.Color
 }
 
-/** Fit a directional light's orthographic shadow frustum tightly around `box` (and optional ground shadow). */
 export function fitDirectionalShadow(
   sun: THREE.DirectionalLight,
   box: THREE.Box3,
@@ -157,7 +156,6 @@ export function applyLook(r: Renderer, LOOK: LookOptions): Scene {
     // per-face shade as in the game: up 1.0, down 0.5, N/S 0.8, E/W 0.6 (ambient 0.5 + one light per axis side)
     r.lights.add(...buildGameLights(center))
   } else {
-    // a sun at a set compass bearing and elevation, casting shadows, plus sky and ground fill
     const d = sunDirection(LOOK.sun[0], LOOK.sun[1])
     const sun = dirLight(
       0.6,

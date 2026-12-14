@@ -1,4 +1,3 @@
-// Read-only Minecraft Java world inspector and dual-LOD binary tile extractor.
 // Never opens live saves for writing: copies region files to <cache>/world-cache/ on mtime/size change.
 import { createHash } from 'crypto'
 import { existsSync } from 'fs'
@@ -131,7 +130,6 @@ function extractPlayerLocation(p: NbtCompound): {
   return { player, playerDimension: parseDimensionTag(p.Dimension) }
 }
 
-/** Read level.dat (read-only) and list non-empty region coordinates for every available dimension. */
 export async function inspectWorld(worldPath: string): Promise<WorldInfo> {
   const levelPath = join(worldPath, 'level.dat')
   if (!existsSync(levelPath)) {
@@ -310,7 +308,6 @@ async function writeFileAtomic(
   }
 }
 
-/** Ensure an up-to-date read-only copy of r.<rx>.<rz>.mca exists in cacheRoot and return its path + stamp. */
 async function ensureRegionSnapshot(
   worldPath: string,
   dim: WorldDimension,
@@ -355,7 +352,6 @@ async function loadRegionBytes(
   if (!snap) return null
   const cached = regionMem.get(snap.path)
   if (cached && cached.stamp === snap.stamp) {
-    // Refresh LRU order
     regionMem.delete(snap.path)
     regionMem.set(snap.path, cached)
     return cached
@@ -395,7 +391,6 @@ function scanColumnDownLazy(
   return null
 }
 
-/** Delete `r.X.Z.mca.<stamp>.wlo` tiles of the same region other than `current` (each region edit leaves one behind). */
 async function removeStaleTiles(current: string): Promise<void> {
   const dir = dirname(current)
   const prefix = basename(current).replace(/\.[^.]+\.wlo$/, '.')
@@ -407,7 +402,6 @@ async function removeStaleTiles(current: string): Promise<void> {
   )
 }
 
-/** Build or read disk-cached LOD-1 binary lowres region tile (256x256 cells covering 512x512 blocks). */
 export async function readLowresTile(
   worldPath: string,
   dim: WorldDimension,
@@ -450,7 +444,6 @@ export async function readLowresTile(
         const ofHm = nether ? null : readHeightmap(chunk, 'OCEAN_FLOOR')
         const bPreset = biomePreset(readChunkBiome(chunk)) << 4
 
-        // Sample 8x8 cells per chunk (step = 2 blocks) using O(1) direct bit-packed reads
         for (let dz = 0; dz < 16; dz += LOWRES_STEP) {
           for (let dx = 0; dx < 16; dx += LOWRES_STEP) {
             const gx = (lcx * 16 + dx) / LOWRES_STEP
@@ -548,7 +541,6 @@ export async function readLowresTile(
   })
 }
 
-/** Extract a LOD-0 hires 16x16 chunk's exposed vertical block band as a compact binary buffer. */
 export async function readHiresChunk(
   worldPath: string,
   dim: WorldDimension,
@@ -633,10 +625,8 @@ export async function readHiresChunk(
     const sy1 = sy0 + 15
     if (sy1 < minY || sy0 > maxBandY) continue
 
-    // Only unpack sections that actually overlap the visible vertical band
     const sec = unpackLazySection(lazySec)
 
-    // Map this section's local palette into the chunk's unified palette
     const lut = new Uint16Array(sec.palette.length)
     for (let p = 0; p < sec.palette.length; p++) {
       const st = sec.palette[p]

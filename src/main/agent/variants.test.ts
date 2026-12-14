@@ -41,7 +41,6 @@ it('runs lanes on the selected provider, forks in each lane and keeps the cap', 
     })
   ).rejects.toThrow('at most 2')
   await service.start(request)
-  // the lane forks for itself, so the app-server holding the fork is the one that continues it
   expect(made[0].fork).toHaveBeenCalledWith(request.from, 'tower#A')
   expect(made[0].send).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -50,7 +49,6 @@ it('runs lanes on the selected provider, forks in each lane and keeps the cap', 
       resume: { provider: 'codex', id: '019abcde-1234-7000-8000-000000000001' }
     })
   )
-  // a provider switch replaces the lane instead of sending through the old one
   provider = 'claude'
   await service.start({ ...request, from: null })
   expect(make).toHaveBeenCalledTimes(2)

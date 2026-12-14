@@ -1,6 +1,3 @@
-// Off-main-thread BlueMap-style dual-LOD mesher Web Worker.
-// Builds transferable vertex buffers for LOD-1 region tiles (.wlo) and LOD-0 voxel chunks (.whi).
-// Uses chunk-aligned greedy 2D meshing for lowres terrain/water and flat-scalar buffers for minimal GC.
 import {
   decodeHiresChunk,
   decodeLowresTile,
@@ -77,7 +74,6 @@ type WorkerIn =
 let colors: Record<string, Rgb> = { ...FALLBACK_COLORS }
 let atlas: BlockAtlasMap | null = null
 
-/** Build the standard repeating quad triangle index buffer [0,1,2, 0,2,3, ...]. */
 export function buildQuadIndices(quadCount: number): Uint32Array {
   const indices = new Uint32Array(quadCount * 6)
   for (let q = 0; q < quadCount; q++) {
@@ -401,10 +397,8 @@ export function meshLowres(id: number, buffer: ArrayBuffer, lod: LowresLod = 0):
   const ox = rx * 512
   const oz = rz * 512
 
-  // Pre-resolve palette short names
   const shorts = palette.map(shortName)
 
-  // Precompute per-cell ground height, packed base color, terrain top key, and water key
   const groundYArr = new Int16Array(cells).fill(NO_HEIGHT)
   const baseRgbArr = new Int32Array(cells)
   const terrainKeyArr = new Int32Array(cells).fill(-1)
@@ -651,11 +645,9 @@ export function meshLowres(id: number, buffer: ArrayBuffer, lod: LowresLod = 0):
       const gxBase = lcx * chunkCells
       const uc = (lcx + 0.5) / chunksPerSide
 
-      // 1. Greedy 2D terrain top & water surface quads inside chunk (lcx, lcz)
       mergeLayer(terrainKeyArr, groundYArr, 1, terrainBuf, gxBase, gzBase, uc, vc)
       mergeLayer(waterKeyArr, surfaceY, 0.85, waterBuf, gxBase, gzBase, uc, vc)
 
-      // 2. Cliff skirts with 1D run-length merging along each face direction (+Z, -Z, +X, -X)
       for (const [axisZ, sign, shade] of SKIRT_DIRS) {
         emitSkirt(axisZ, sign, shade, gxBase, gzBase, uc, vc)
       }
@@ -676,7 +668,6 @@ export function meshLowres(id: number, buffer: ArrayBuffer, lod: LowresLod = 0):
   }
 }
 
-// Block classification for fast hires voxel meshing
 const CROSS_RE =
   /^(?:short_grass|tall_grass|fern|large_fern|dead_bush|dandelion|poppy|blue_orchid|allium|azure_bluet|red_tulip|orange_tulip|white_tulip|pink_tulip|oxeye_daisy|cornflower|lily_of_the_valley|wither_rose|sunflower|lilac|rose_bush|peony|sugar_cane|sweet_berry_bush|pink_petals|brown_mushroom|red_mushroom|crimson_fungus|warped_fungus|crimson_roots|warped_roots|nether_sprouts|bamboo|seagrass|tall_seagrass|kelp|kelp_plant|.*_sapling)$/
 const THIN_RE = /^(?:snow|lily_pad|.*_carpet|.*_pressure_plate|moss_carpet)$/
@@ -708,7 +699,6 @@ function aoFactor(side1: number, side2: number, corner: number): number {
   return AO_CURVE[side1 + side2 + corner]
 }
 
-/** Build full 3D face-culled, AO-shaded, textured voxel geometry for a 16x16 hires chunk. */
 export function meshHires(
   id: number,
   buffer: ArrayBuffer,
@@ -806,7 +796,6 @@ export function meshHires(
     }
   })
 
-  // Flat opacity lookup grid for fast 6-neighbor early-out and O(1) AO sampling
   const metaOpaque = new Uint8Array(meta.length)
   for (let i = 0; i < meta.length; i++) metaOpaque[i] = meta[i].opaque ? 1 : 0
   const opaqueGrid = new Uint8Array(blocks.length)
@@ -868,7 +857,6 @@ export function meshHires(
         const wx = ox + lx
         const dst = bufs[m.bucket]
 
-        // Cross-quad plants (flowers, short grass, ferns, saplings)
         if (m.cross) {
           const [u0, v0, u1, v1] = m.sideUv
           const [r, g, b] = m.topColor
@@ -905,7 +893,6 @@ export function meshHires(
         const nUp = ly < maxLy ? meta[blocks[idx + 256]] : meta[0]
         const topY = m.water && !nUp.water ? wy + 0.875 : wy + m.height
 
-        // +Y (top)
         if (!hiddenBy(m, nUp) || m.height < 1) {
           const [u0, v0, u1, v1] = m.topUv
           const [r, g, b] = m.topColor
@@ -945,7 +932,6 @@ export function meshHires(
           )
         }
 
-        // -Y (bottom)
         if (ly > 0 && !hiddenBy(m, meta[blocks[idx - 256]])) {
           const [u0, v0, u1, v1] = m.bottomUv
           const [r, g, b] = m.bottomColor
@@ -975,7 +961,6 @@ export function meshHires(
           )
         }
 
-        // Horizontal faces (+Z, -Z, +X, -X)
         const [su0, sv0, su1, sv1] = m.sideUv
         const [sr, sg, sb] = m.sideColor
         for (const [nx, nz, u0x, u0z, u1x, u1z, tx, tz, shade] of HORIZONTAL_FACES) {

@@ -109,7 +109,6 @@ it('stops an idle worker and respawns on the next call; a call in flight is neve
   first.stdout.emit('data', '{"id":1,"type":"result","data":1}\n')
   await expect(slow).resolves.toBe(1)
   vi.advanceTimersByTime(999)
-  // a call arriving before the timeout starts the countdown again once it settles
   const quick = bridge.call('lint')
   vi.advanceTimersByTime(5000)
   first.stdout.emit('data', '{"id":2,"type":"result","data":2}\n')

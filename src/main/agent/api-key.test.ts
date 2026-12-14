@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest'
 import { ApiKeyStore, type Codec } from './api-key'
 
 const KEY = 'sk-ant-api03-' + 'unit-test-'.repeat(4)
-// reverses the bytes, so a plain-text key on disk would show up
 const codec = (available = true): Codec => ({
   isEncryptionAvailable: () => available,
   encryptString: (t) => Buffer.from([...Buffer.from(t)].reverse()),

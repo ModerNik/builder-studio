@@ -1,31 +1,25 @@
-// Workbench layout (S3): container-width tiers, the dock state machine, overflow fitting and remembered layout.
-// Pure functions first (tested in layout.test.ts), then the React hooks that feed them.
 import { useEffect, useState, type RefObject } from 'react'
 
-/** S3 tiers by container width in rem (the root size grows with the window): ≥90 wide (1440px at 16px),
- * 68.75–90 desktop (1100px), 40–68.75 tablet (640px), below that phone. */
 export type Tier = 'wide' | 'desktop' | 'tablet' | 'phone'
 export const tierOf = (rem: number): Tier =>
   rem >= 90 ? 'wide' : rem >= 68.75 ? 'desktop' : rem >= 40 ? 'tablet' : 'phone'
-/** Docks sit beside the canvas; below 1100 every panel moves into one sheet. */
 export const docked = (tier: Tier): boolean => tier === 'wide' || tier === 'desktop'
 
 export type DockSide = 'right' | 'bottom'
 export interface DockPanelSpec {
   id: string
   side: DockSide
-  /** Open on first use at wide; at desktop only right panels open by default (Activity starts closed). */
   defaultOpen?: boolean
 }
 export type SheetSize = 'half' | 'full'
 export interface DockState {
-  open: string[] // panels shown in docks (wide, desktop)
-  active: Partial<Record<DockSide, string>> // the tab in front where panels share a group
-  sheet: { tab: string; size: SheetSize } | null // tablet and phone
+  open: string[]
+  active: Partial<Record<DockSide, string>>
+  sheet: { tab: string; size: SheetSize } | null
 }
 export interface DockLayout {
-  columns: string[][] // right dock, left to right; tabs within a column
-  bottom: string[] // bottom dock tabs
+  columns: string[][]
+  bottom: string[]
   sheet: { tabs: string[]; tab: string; size: SheetSize } | null
 }
 
@@ -35,7 +29,6 @@ export function defaultDock(tier: Tier, panels: DockPanelSpec[]): DockState {
   return { open: open.map((p) => p.id), active: {}, sheet: null }
 }
 
-/** Where each panel goes for a tier: two right columns at wide, one tabbed column at desktop, a sheet below. */
 export function resolveDock(tier: Tier, panels: DockPanelSpec[], state: DockState): DockLayout {
   if (!docked(tier)) {
     const tabs = panels.map((p) => p.id)
@@ -49,7 +42,6 @@ export function resolveDock(tier: Tier, panels: DockPanelSpec[], state: DockStat
   const open = (side: DockSide): string[] =>
     panels.filter((p) => p.side === side && state.open.includes(p.id)).map((p) => p.id)
   const right = open('right')
-  // wide: the first open panel gets its own column and the rest share the second
   const columns =
     right.length === 0
       ? []
@@ -59,7 +51,6 @@ export function resolveDock(tier: Tier, panels: DockPanelSpec[], state: DockStat
   return { columns, bottom: open('bottom'), sheet: null }
 }
 
-/** The tab a group shows: the side's active panel when it is in the group, else the first. */
 export const frontOf = (group: string[], state: DockState, side: DockSide): string =>
   group.find((id) => id === state.active[side]) ?? group[0]
 
@@ -74,11 +65,11 @@ function visible(tier: Tier, panels: DockPanelSpec[], state: DockState, id: stri
 }
 
 export type DockAction =
-  | { type: 'toggle'; id: string } // Ctrl I / J / ` and the Panels toggles
-  | { type: 'select'; id: string } // a dock or sheet tab
-  | { type: 'open'; id: string } // show it in front, never close it (a screen asking for the Assistant)
+  | { type: 'toggle'; id: string }
+  | { type: 'select'; id: string }
+  | { type: 'open'; id: string }
   | { type: 'close'; id: string }
-  | { type: 'collapse'; side: DockSide } // fold a dock to its rail
+  | { type: 'collapse'; side: DockSide }
   | { type: 'sheet-size'; size: SheetSize }
   | { type: 'close-sheet' }
 
@@ -123,10 +114,6 @@ export function dockReducer(
   }
 }
 
-/**
- * How many leading items fit in `available` px. When not all of them fit, room is kept for a More button.
- * `pinned` px stay reserved for items that never overflow (a primary action at the end).
- */
 export function fitCount(
   widths: number[],
   available: number,
@@ -145,10 +132,6 @@ export function fitCount(
   return widths.length
 }
 
-/**
- * When a kept item (e.g. the active tab) would overflow, returns how many leading items fit beside
- * that kept item (`keepWidth`) and the More button without clipping either.
- */
 export function fitLeadingWithKept(
   widths: number[],
   available: number,
@@ -165,8 +148,6 @@ export function fitLeadingWithKept(
   return widths.length
 }
 
-/** A value kept per viewer in localStorage; private windows and blocked storage fall back to `fallback`. */
-/** A remembered layout with a panel id renamed (the Editor dock was `inspector`), so it stays open. */
 export function renamePanel<T extends DockState & { sizes?: Record<string, number> }>(
   state: T,
   from: string,
@@ -266,7 +247,6 @@ export function useFit(
   return count
 }
 
-/** A token's length in px (e.g. `--dock-editor`), read from the document. */
 export function tokenPx(token: string, fallback: number): number {
   if (typeof document === 'undefined') return fallback
   const v = getComputedStyle(document.documentElement).getPropertyValue(token).trim()
@@ -277,7 +257,6 @@ export function tokenPx(token: string, fallback: number): number {
   return v.endsWith('rem') ? n * remPx() : n
 }
 
-/** The root font size in px; it grows with the window, so rem tokens do too. */
 export function remPx(): number {
   if (typeof document === 'undefined') return 16
   return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16

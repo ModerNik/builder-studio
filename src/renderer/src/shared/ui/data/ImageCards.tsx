@@ -1,6 +1,3 @@
-// Image cards: a preview on viewer backdrop with text under it. BuildCard (Gallery; with a row variant for the
-// list view), PrefabTile (Labs prefab sheets) and RefTile (References images). Each takes data and
-// callbacks; copying, opening and saving are the screen's.
 import {
   useEffect,
   useRef,
@@ -22,7 +19,6 @@ const cardFocus =
   'has-[[data-slot=card-open]:focus-visible]:outline-(length:--focus-width) has-[[data-slot=card-open]:focus-visible]:outline-offset-(--focus-offset) has-[[data-slot=card-open]:focus-visible]:outline-focus has-[[data-slot=card-open]:focus-visible]:outline-solid'
 const stretched = 'outline-none after:absolute after:inset-0 after:content-[""]'
 
-/** A preview image on viewer backdrop at a fixed aspect; a missing or broken image shows `fallback`. */
 export function ImageMedia({
   src,
   alt = '',
@@ -35,15 +31,10 @@ export function ImageMedia({
 }: {
   src?: string | null
   alt?: string
-  /** CSS aspect-ratio, e.g. "16 / 10". */
   aspect: string
-  /** `cover` fills and crops; `contain` shows the full image without cropping. */
   fit?: 'cover' | 'contain'
-  /** Sprites and block art: no smoothing. */
   pixelated?: boolean
-  /** Shown when there is no image or it fails to load. */
   fallback?: ReactNode
-  /** Overlays: a corner badge, a progress bar. */
   children?: ReactNode
   className?: string
 }): ReactElement {
@@ -82,7 +73,6 @@ export function ImageMedia({
   )
 }
 
-/** A thin bar along the image's bottom edge; null value is indeterminate. */
 function ImageProgress({ value, label }: { value: number | null; label: string }): ReactElement {
   return (
     <div
@@ -106,21 +96,15 @@ function ImageProgress({ value, label }: { value: number | null; label: string }
 
 export interface BuildCardProps {
   name: string
-  /** The current line of the build's Status block. */
   status?: ReactNode
-  /** "Review 6 · Exported v4 · 2 h ago". */
   meta?: ReactNode
-  /** The project's full isometric preview render. */
   image?: string | null
-  /** A status badge in the image's top corner (card) or beside the title (row). */
   badge?: ReactNode
   /** A running job, 0–100, or null while its progress is unknown. Omit when nothing runs. */
   progress?: number | null
   progressLabel?: string
   onOpen: () => void
-  /** The ⋯ menu button; it sits above the open target. */
   menu?: ReactNode
-  /** `row` is the list view's horizontal project card with a 16:10 isometric thumbnail. */
   layout?: 'card' | 'row'
   className?: string
 }
@@ -132,7 +116,6 @@ const NO_PREVIEW = (
   </>
 )
 
-/** A build in the Gallery: preview, name, status and meta; the whole card opens it. */
 export function BuildCard({
   name,
   status,
@@ -225,7 +208,6 @@ export function BuildCard({
   )
 }
 
-/** Block ids break at underscores, never mid-word, and are never cut off. */
 export function BreakableId({ id }: { id: string }): ReactElement {
   const parts = id.split('_')
   return (
@@ -244,7 +226,6 @@ export function BreakableId({ id }: { id: string }): ReactElement {
   )
 }
 
-/** One prefab from a sprite sheet: the cell, name and meta; clicking copies `copyText` (its assets/ id). */
 export function PrefabTile({
   name,
   image,
@@ -258,7 +239,6 @@ export function PrefabTile({
   image?: string | null
   blocks?: number
   warnings?: number
-  /** Top blocks and warning text. */
   tooltip?: ReactNode
   copyText: string
   className?: string
@@ -311,12 +291,6 @@ export function PrefabTile({
   return tooltip ? <Tip label={tooltip}>{tile}</Tip> : tile
 }
 
-/**
- * An image reference (References): a visual-first 4:3 card that opens the lightbox. Empty notes stay
- * hidden at rest; filled notes show as a clickable caption below the image. Hover, focus and touch
- * reveal a compact action pill (Attach to chat, Add note, Delete). While copying (`adding`) it is a
- * skeleton card; a missing file keeps its card, note and Delete with "Image missing".
- */
 export function RefTile({
   name,
   image,
@@ -330,14 +304,12 @@ export function RefTile({
   missing = false,
   className
 }: {
-  /** The file name; the image's alt text and the open button's name. */
   name: string
   image?: string | null
   note: string
   onNoteSave: (note: string) => void | boolean | Promise<boolean | void>
   onOpen?: () => void
   onDelete?: () => void
-  /** Highlighted and badged when queued for the next assistant message. */
   attached?: boolean
   onToggleAttach?: () => void
   adding?: boolean

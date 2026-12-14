@@ -1,4 +1,3 @@
-// What the Import builds dialog does: follow the import state, preview the paths, and recover, bootstrap or import.
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { ImportPreview, ImportState } from '@shared/api'

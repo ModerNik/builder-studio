@@ -1,4 +1,3 @@
-// Sandboxed preload: the renderer gets window.studio and never ipcRenderer itself.
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Channel, StudioApi } from '@shared/api'
 

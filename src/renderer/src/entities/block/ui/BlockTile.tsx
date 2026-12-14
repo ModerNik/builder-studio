@@ -1,17 +1,14 @@
-// A block as a square button: its isometric icon from the game's textures, or its color without them.
 import type { ComponentProps, ReactElement } from 'react'
 import { X } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { Swatch } from '@/shared/ui/data/values'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/primitives/tooltip'
 
-/** The block's icon or swatch alone, for headers and rows. */
 export function BlockIcon({
   icon,
   color,
   className
 }: {
-  /** An image URL; '' or undefined falls back to the color. */
   icon?: string
   color?: string | null
   className?: string
@@ -37,7 +34,6 @@ export function BlockTile({
   className,
   ...props
 }: Omit<ComponentProps<'button'>, 'children' | 'color'> & {
-  /** The block's name: the accessible name and the tooltip. */
   label: string
   icon?: string
   color?: string | null

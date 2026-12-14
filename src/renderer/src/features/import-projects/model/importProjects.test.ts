@@ -23,7 +23,6 @@ describe('createPreviewQueue', () => {
       }
     )
 
-    // Cancel scan #1 and immediately enqueue scan #2 (e.g., toggling the assets checkbox)
     queue.cancel()
     queue.enqueue(
       async () => {
@@ -42,7 +41,6 @@ describe('createPreviewQueue', () => {
     expect(onCancel).toHaveBeenCalledTimes(1)
     expect(secondStarted).toBe(false)
 
-    // First scan finishes unwinding -> second scan now runs and settles cleanly
     finishFirst()
     await vi.waitFor(() => expect(events).toContain('settled-2'))
     expect(events).toEqual([

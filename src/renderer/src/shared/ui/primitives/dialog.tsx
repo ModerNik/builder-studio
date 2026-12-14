@@ -40,7 +40,6 @@ function DialogOverlay({
   )
 }
 
-/** The close button every modal layer shares: an icon button, top end corner. */
 function ModalClose({ className }: { className?: string }): React.ReactElement {
   return (
     <DialogPrimitive.Close asChild>
@@ -63,7 +62,6 @@ const dialogSizes = {
   full: 'sm:max-w-wide sm:h-[calc(100dvh-4rem)]'
 }
 
-/** A modal dialog: focus is trapped inside and returns to the trigger on close; Esc closes. */
 function DialogContent({
   className,
   children,
@@ -73,9 +71,7 @@ function DialogContent({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
-  /** sm 384px, default 480px (max-w-dialog), lg 720px (max-w-dialog-lg), full nearly the window. */
   size?: keyof typeof dialogSizes
-  /** Below 640px: a centered card, or a full-height sheet with the footer at the bottom (long forms). */
   phone?: 'centered' | 'sheet'
 }): React.ReactElement {
   const focus = useModalFocus(props)
@@ -113,7 +109,6 @@ function DialogHeader({ className, ...props }: React.ComponentProps<'div'>): Rea
   )
 }
 
-/** The part that scrolls when content runs long; header and footer stay in place. */
 function DialogBody({ className, ...props }: React.ComponentProps<'div'>): React.ReactElement {
   return (
     <div

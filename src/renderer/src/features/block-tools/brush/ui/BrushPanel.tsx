@@ -1,4 +1,3 @@
-// Brush's settings in the Edit tab (DESIGN › Tool options).
 import type { ReactElement } from 'react'
 import { Choice, Hint, Row, Rows, Size } from '@/entities/block-edit/ui/OptionRows'
 import type { BrushOptions } from '../model/brush'

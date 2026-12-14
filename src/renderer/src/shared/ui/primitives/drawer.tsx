@@ -22,7 +22,6 @@ function DrawerClose(
   return <DialogPrimitive.Close data-slot="drawer-close" {...props} />
 }
 
-/** A bottom sheet for narrow and touch windows: rounded top, a grab handle, safe-area padding. */
 function DrawerContent({
   className,
   children,

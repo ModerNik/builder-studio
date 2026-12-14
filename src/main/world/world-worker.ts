@@ -1,5 +1,3 @@
-// Off-main-thread Node worker for Minecraft .mca region decompression, selective NBT parsing,
-// and LOD-1 / LOD-0 binary tile extraction. Keeps Electron's main process completely responsive.
 import { parentPort } from 'node:worker_threads'
 import type { WorldDimension } from '@shared/api'
 import { readHiresChunk, readLowresTile } from './world-reader'

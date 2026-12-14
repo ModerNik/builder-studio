@@ -1,9 +1,7 @@
-// What a parallel variant lane is told, and which of its files go to Review. Main's laneGuard (main/lanes.ts)
-// enforces the same rules on every tool call; the prompt only saves the agent from finding them by denial.
+// Main's laneGuard (main/lanes.ts) enforces these file rules on every tool call; the prompt states them up front to avoid avoidable denials.
 
 export const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'] as const
 
-/** The first message of lane `lane`: the shared brief, this lane's direction and the file rules. */
 export function lanePrompt(
   lane: string,
   count: number,
@@ -29,7 +27,6 @@ export function lanePrompt(
     .join('\n\n')
 }
 
-/** The newest version of each lane's output (stem ending _<lane>), for one Review round. */
 export function laneFiles(versions: { path: string }[], lanes: string[]): string[] {
   // versions come newest first
   return lanes.flatMap((l) => {
@@ -41,7 +38,6 @@ export function laneFiles(versions: { path: string }[], lanes: string[]): string
 type LaneLike = { asks: unknown[]; state: { status: string; error?: string | null } | null }
 type LaneState = 'queued' | 'running' | 'awaiting-approval' | 'done' | 'failed' | 'idle'
 
-/** A lane's status for its badge and the switcher: Starting, Needs you, Running, Failed or Done. */
 export function laneState(l: LaneLike | undefined): LaneState {
   if (!l?.state || l.state.status === 'starting') return 'queued'
   if (l.asks.length) return 'awaiting-approval'
@@ -50,7 +46,6 @@ export function laneState(l: LaneLike | undefined): LaneState {
   return l.state.status === 'idle' ? 'done' : 'idle'
 }
 
-/** "1 needs you · 1 failed · 1 done", leaving out the running and starting lanes. */
 export function laneSummary(states: LaneState[]): string {
   const n = (s: LaneState): number => states.filter((x) => x === s).length
   return [

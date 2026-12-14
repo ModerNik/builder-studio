@@ -1,6 +1,3 @@
-/* Workbench shell rules that utilities cannot express: the window title bar and the sheet motion. */
-
-/* Desktop app: the header is the window title bar */
 .workbench-titlebar[data-chrome='app'] {
   -webkit-app-region: drag;
   height: var(--shell-titlebar);
@@ -19,7 +16,6 @@
 .workbench-window-controls {
   -webkit-app-region: no-drag;
 }
-/* Web and tablet: a plain header, matching the 44px bar on mouse and growing cleanly on touch */
 .workbench-titlebar[data-chrome='web'] {
   height: max(var(--shell-titlebar), calc(var(--density-control) + var(--space-2)));
   padding-inline: var(--space-4);
@@ -27,7 +23,6 @@
 [data-tier='phone'] .workbench-titlebar[data-chrome='web'] {
   padding-inline: var(--space-3);
 }
-/* Kit preview of the app title bar */
 .workbench-titlebar[data-chrome='preview'] {
   height: var(--shell-titlebar);
   padding-inline: var(--space-4);
@@ -36,7 +31,6 @@
   padding-inline-end: 0;
 }
 
-/* Skip link: off screen until focused */
 .workbench-skip {
   position: absolute;
   inset-inline-start: var(--space-2);
@@ -48,7 +42,6 @@
   transform: none;
 }
 
-/* Panel sheet (tablet half or full, phone full screen): fades and rises by the travel distance */
 @keyframes workbench-sheet-in {
   from {
     opacity: 0;

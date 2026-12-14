@@ -1,5 +1,3 @@
-// The blocks of a Minecraft version with their states, read from the engine's catalog
-// (schematica/blocks/data/release_catalog.json.z beside its Python) without starting Python.
 import { existsSync, readFileSync } from 'fs'
 import { dirname, join } from 'path'
 import { inflateSync } from 'zlib'
@@ -58,7 +56,6 @@ function defaultsOf(b: RawBlock, props: BlockProp[]): Record<string, string> {
   return out
 }
 
-/** Every block of `version`, or null when the catalog does not know it. */
 export function blocksOf(catalog: Catalog, version: string): BlockInfo[] | null {
   const entry = catalog.versions[version]
   if (!entry) return null

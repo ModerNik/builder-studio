@@ -1,4 +1,3 @@
-// Per-project Location screen state persistence in localStorage (survives tab switches and restarts).
 import { z } from 'zod'
 import { WorldDimensionSchema } from '@shared/api'
 import { readStored, writeStored } from '@/shared/lib/layout'

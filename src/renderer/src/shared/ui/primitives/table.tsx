@@ -1,10 +1,6 @@
 import * as React from 'react'
 import { cn } from '@/shared/lib/utils'
 
-/**
- * Plain table parts. The wrapper scrolls; give it a max height for a sticky header (TableHeader sticky).
- * Rows are --density-row tall; dense drops them to the small control height.
- */
 function Table({
   className,
   dense = false,

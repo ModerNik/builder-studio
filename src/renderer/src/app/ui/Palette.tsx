@@ -1,4 +1,3 @@
-// The command palette (Ctrl K): builds, the current build's actions and app commands.
 // Loaded on first open: cmdk and the store subscriptions below stay out of the boot path.
 import type { ReactElement } from 'react'
 import { useNavigate } from '@tanstack/react-router'

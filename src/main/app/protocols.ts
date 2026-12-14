@@ -1,5 +1,3 @@
-// build://repo/<repo-relative path> serves workspace files; resource/cache mounts expose selected public files; mcpack://pack/ serves the jar-built pack.
-// Nothing else on disk is reachable from the renderer.
 import { existsSync } from 'fs'
 import { join } from 'path'
 import { net, protocol } from 'electron'
@@ -23,7 +21,6 @@ function getWorldPool(): WorldWorkerPool {
   return worldPool
 }
 
-/** Terminate the background world reader worker threads on app exit. */
 export function disposeWorldPool(): void {
   worldPool?.dispose()
   worldPool = null

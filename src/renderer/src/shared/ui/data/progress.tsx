@@ -1,4 +1,3 @@
-// Sequences: the design log's review timeline, the setup stepper and the export checklist.
 import type { ReactElement, ReactNode } from 'react'
 import { Tip } from '@/shared/ui/common/Tip'
 import {
@@ -17,13 +16,10 @@ export type Round = {
   n: number
   title: string
   date?: string
-  /** URL of the round's preview sheet. */
   sheet?: string
-  /** One-line gist: the pick, how many pins. */
   gist?: string
 }
 
-/** Reviews newest first on a rail, each with its sheet; clicking one jumps to it. */
 export function Timeline({
   rounds,
   current,
@@ -139,11 +135,6 @@ const STEP: Record<StepStatus, { icon: LucideIcon | null; dot: string; spoken: s
   }
 }
 
-/**
- * Steps of a flow (the setup wizard): done, current, upcoming, skipped and error, each with an optional mark.
- * vertical is the rail beside a step's content; horizontal sits above it and drops labels when narrow.
- * compact (vertical only) is the 72px rail: dots and numbers, each step's name in its tooltip.
- */
 export function Stepper({
   steps,
   orientation = 'vertical',
@@ -154,9 +145,7 @@ export function Stepper({
 }: {
   steps: Step[]
   orientation?: 'vertical' | 'horizontal'
-  /** Vertical only: names move into tooltips (the rail at tablet width). */
   compact?: boolean
-  /** Makes steps that are not upcoming clickable. */
   onSelect?: (id: string) => void
   label?: string
   className?: string
@@ -292,11 +281,6 @@ const CHECK: Record<CheckStatus, { icon: LucideIcon; cls: string; spoken: string
   warning: { icon: TriangleAlert, cls: 'text-warning-text', spoken: 'Needs attention' }
 }
 
-/**
- * One line of a checklist (Export, Diagnostics, Setup's tools): status icon, an optional step number, label,
- * mono detail and its action. Without `n` it is an unnumbered requirement or tool. With
- * `onSelect` the label and detail are a button that opens the step's detail pane; `selected` marks it.
- */
 export function ChecklistRow({
   n,
   label,
@@ -306,11 +290,9 @@ export function ChecklistRow({
   selected,
   onSelect
 }: {
-  /** The step number, for ordered steps (Export); leave it out for a list of requirements or tools. */
   n?: number
   label: string
   status: CheckStatus
-  /** What the step found or wrote: counts, a path. Mono. */
   detail?: ReactNode
   action?: ReactNode
   selected?: boolean
@@ -371,7 +353,6 @@ export function ChecklistRow({
   )
 }
 
-/** The list a ChecklistRow sits in; container-aware, so actions wrap under the label when narrow. */
 export function Checklist({
   label,
   children,

@@ -1,6 +1,3 @@
-// A conversation's transcript: lib/transcript's items drawn with the chat parts, subagent steps nested, the open
-// permission asks and plans last (right above the composer) and the working line. It sticks to the bottom
-// unless the reader scrolled up. The Agent panel and the Variants lanes both use it; neither passes IPC in.
 import {
   lazy,
   Suspense,
@@ -51,34 +48,22 @@ function DiffView(props: ComponentProps<typeof LazyDiffView>): ReactElement {
 export interface TranscriptProps {
   items: Item[]
   asks: PermissionAsk[]
-  /** On a turn: the working line shows what it is doing and for how long. */
   working?: boolean
   onPermit: (p: Permit) => void
-  /** Offer "Allow and switch to Auto" on asks (Claude, the Agent panel, while not in Auto). */
   onSwitchToAuto?: () => void
-  /** The mode an approved plan continues in. */
   planMode?: Permit['mode']
-  /** Codex plan text: "Implement plan" (optional editedPlan if user edited before approving). */
   onImplementPlan?: (editedPlan?: string) => void
-  /** Codex plan text: send revision comments or notes while staying in Plan mode. */
   onRevisePlan?: (feedback: string) => void
-  /** Show / Sheet on a build.py job card: the path it wrote and whether it is the sheet. */
   onShowFile?: (path: string, sheet: boolean) => void
   /** Lint problems in an @mcb lint event; every count by default, undefined hides the badge. */
   lintProblems?: (counts: Record<string, number>) => number | undefined
-  /** A thumbnail URL for an attached image. */
   fileUrl?: (path: string) => string
-  /** Quick actions on user messages that have a persisted turn point. */
   onEditMessage?: (item: Extract<Item, { kind: 'user' }>) => void
   onForkMessage?: (item: Extract<Item, { kind: 'user' }>) => void
   onRewindMessage?: (item: Extract<Item, { kind: 'user' }>) => void
-  /** Currently edited user message and its inline edit state. */
   editingMessage?: { id: string } & MessageBubbleEditState
-  /** Disables Edit / Fork / Rewind actions while a turn or session operation runs. */
   messageActionsDisabled?: boolean
-  /** Shown when there are no items or asks yet. */
   empty?: ReactNode
-  /** Under the items: an error alert, say. */
   children?: ReactNode
   className?: string
 }
@@ -255,7 +240,6 @@ function Items(
     })
 }
 
-/** An Edit's or Write's change as a diff; null for any other tool. */
 function change(tool: string, input: Record<string, unknown>): ReactElement | null {
   const label =
     String(input.file_path ?? '')

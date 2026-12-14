@@ -1,5 +1,3 @@
-// The edit log (DESIGN › History list): oldest first, the current row marked, undone rows struck through and
-// still clickable. A click undoes or redoes to that row; Start is the build as the Workspace opened it.
 import { useState, type ReactElement } from 'react'
 import {
   FolderOpen,
@@ -48,9 +46,7 @@ export function HistoryList({
   onJump: (cursor: number) => void
   onUndo: () => void
   onRedo: () => void
-  /** Cells the saved hand edits change. */
   handEdits: number
-  /** Whether the hand edits are saved, saving or failed to save. */
   save?: SaveState
   onDiscard: () => void
   build: string

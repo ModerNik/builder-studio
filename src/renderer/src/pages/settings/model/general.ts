@@ -1,4 +1,3 @@
-// Settings › General: opening the workspace, running setup again, and the updater's buttons.
 import { useMutation } from '@tanstack/react-query'
 import { studio } from '@/shared/api/studio'
 

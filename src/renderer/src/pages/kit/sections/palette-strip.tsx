@@ -4,7 +4,6 @@ import { Guidance, Specimen, Specimens } from '../specimen'
 
 export const meta = { group: 'Data display', title: 'Palette strip' }
 
-// the canvas board's ramp: deepslate to calcite, with a cluster of close steps and one jump
 const RAMP: PaletteBlock[] = [
   { id: 'deepslate_tiles', color: '#3b3b40', l: 0.36 },
   { id: 'deepslate_bricks', color: '#4f4f54', l: 0.47 },

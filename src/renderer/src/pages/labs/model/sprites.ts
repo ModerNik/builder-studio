@@ -1,6 +1,4 @@
-// One cell of a sprite sheet as its own image URL, for kit tiles that take an image (Labs' prefab tiles:
-// tools/prefab_index.py draws 6 columns of 180 px cells, 36 to a sheet). The build:// scheme sends CORS
-// headers, so the canvas is not tainted.
+// Matches tools/prefab_index.py (6 cols × 180 px cells). build:// sends CORS headers so toDataURL() stays untainted.
 import { useQuery } from '@tanstack/react-query'
 
 const sheets = new Map<string, Promise<HTMLImageElement>>()
@@ -23,7 +21,6 @@ function load(src: string): Promise<HTMLImageElement> {
   return p
 }
 
-/** Where cell `index` sits on a sheet `cols` cells wide. */
 export const cellOrigin = (index: number, cell: number, cols: number): [number, number] => [
   (index % cols) * cell,
   Math.floor(index / cols) * cell

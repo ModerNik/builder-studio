@@ -1,4 +1,3 @@
-// Reference board helpers: queries, live chat-attachment sync, drag/paste parsing, and search/formatting.
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { create } from 'zustand'
 import type { Ref, RefAdd } from '@shared/api'
@@ -6,7 +5,6 @@ import { queryClient, studio } from '@/shared/api/studio'
 
 export const EMPTY_REF_IDS: readonly string[] = []
 
-/** References queued to go along with the next assistant message, synced between Refs board and Chat. */
 export const useChatRefs = create<{
   byBuild: Record<string, string[]>
   toggle: (build: string, id: string) => void
@@ -40,7 +38,6 @@ export const useChatRefs = create<{
 
 export const refPath = (build: string, r: Ref): string => `builds/${build}/refs/${r.file}`
 
-/** A block for the end of a prompt: image paths for the agent to Read, links, notes; '' for none. */
 export function refsText(build: string, refs: Ref[]): string {
   if (!refs.length) return ''
   const line = (r: Ref): string => {
@@ -52,7 +49,6 @@ export function refsText(build: string, refs: Ref[]): string {
   return `References from the board (builds/${build}/refs/index.json; Read the images):\n${refs.map(line).join('\n')}`
 }
 
-/** A lone http(s) web link from plain text, or null. */
 export const asLink = (s: string): string | null => {
   const lines = s
     .trim()
@@ -63,7 +59,6 @@ export const asLink = (s: string): string | null => {
   return /^https?:\/\/\S+$/.test(lines[0]) ? lines[0] : null
 }
 
-/** Extracts the first http(s) URL from an RFC 2483 `text/uri-list` payload (skipping `#` comments). */
 export function parseUriList(uriList: string): string | null {
   for (const raw of uriList.split(/\r?\n/)) {
     const line = raw.trim()
@@ -79,7 +74,6 @@ export const useRefs = (build: string): UseQueryResult<Ref[]> =>
 export const refreshRefs = (build: string): Promise<void> =>
   queryClient.invalidateQueries({ queryKey: ['refs', build] })
 
-/** Adds each ref in turn; the failures come back as messages, the rest are on the board. */
 export async function addRefs(build: string, refs: RefAdd[]): Promise<string[]> {
   const failed: string[] = []
   for (const r of refs)
@@ -88,7 +82,6 @@ export async function addRefs(build: string, refs: RefAdd[]): Promise<string[]> 
   return failed
 }
 
-/** Image files among `files`, disambiguating duplicate names (including multiple pasted screenshots). */
 export const refImages = async (files: Iterable<File>, now = Date.now()): Promise<RefAdd[]> => {
   const imgs = [...files].filter((f) => f.type.startsWith('image/'))
   const seen = new Map<string, number>()
@@ -109,7 +102,6 @@ export const refImages = async (files: Iterable<File>, now = Date.now()): Promis
   )
 }
 
-/** What a drop or paste adds: its images, else a web link (from uri-list or plain text), else nothing. */
 export async function dropped(
   files: Iterable<File>,
   text: string,
@@ -146,7 +138,6 @@ export function classifyDrag(dt: {
   return null
 }
 
-/** Clean hostname and readable path for a link card. */
 export function formatLinkDisplay(url: string): { host: string; path: string } {
   try {
     const u = new URL(url)
@@ -158,7 +149,6 @@ export function formatLinkDisplay(url: string): { host: string; path: string } {
   }
 }
 
-/** Compact date label, e.g. "Nov 5" (or "Nov 5, 2025" for earlier years). */
 export function formatShortDate(iso: string, now = new Date()): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)
   if (!m) return iso.slice(0, 10)
@@ -172,7 +162,6 @@ export function formatShortDate(iso: string, now = new Date()): string {
   })
 }
 
-/** Whether a ref matches a free-text filter query. */
 export function matchesRefQuery(r: Ref, query: string): boolean {
   const q = query.trim().toLowerCase()
   if (!q) return true

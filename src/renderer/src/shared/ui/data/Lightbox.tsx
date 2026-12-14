@@ -1,6 +1,3 @@
-// The lightbox: one image large on the scrim with scroll-wheel zoom and pan, natural dimensions,
-// previous and next, an optional inline note, and screen actions. A modal Dialog: Esc closes and
-// focus returns to the tile that opened it.
 import {
   useEffect,
   useRef,
@@ -25,9 +22,7 @@ export interface LightboxItem {
   /** Stable id (used to skip stale unmount note flushes if the item was deleted). */
   id?: string
   src: string
-  /** The file name, the dialog's title. */
   name: string
-  /** Optional metadata, e.g. "Nov 5". Loaded image dimensions are prepended automatically. */
   meta?: string
   note?: string
 }
@@ -46,10 +41,7 @@ export function Lightbox({
   onIndexChange: (index: number) => void
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Buttons for the shown item, e.g. Copy, Attach to chat, Delete… */
   actions?: (item: LightboxItem, index: number) => ReactNode
-  /** Makes the note editable, saved on blur or when the image changes or the dialog closes. Without it
-   *  the note is read-only. */
   onNoteChange?: (note: string, index: number) => void
 }): ReactElement | null {
   const n = items.length

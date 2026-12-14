@@ -2,7 +2,6 @@ import type { ReactElement, ReactNode } from 'react'
 import { cn } from '@/shared/lib/utils'
 import type { Settings } from '@shared/api'
 
-/** What every step gets from Setup: the saved settings merged with the unsaved draft. */
 export interface StepProps {
   form: Settings
   patch: (p: Partial<Settings>) => void
@@ -10,7 +9,7 @@ export interface StepProps {
   save: () => Promise<void>
 }
 
-/** The step's eyebrow, heading and lead; the heading takes focus on every step change. */
+/** #setup-heading receives focus from Setup.tsx on step changes. */
 export function StepHeader({
   eyebrow,
   title,

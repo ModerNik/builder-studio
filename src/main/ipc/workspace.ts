@@ -33,7 +33,6 @@ import { hasSchematicParts, requireSchematicEngine } from '../workspace/schemati
 import type { IpcContext } from '../index'
 import { none, pickPath, type Handle } from './guard'
 
-/** The workspace folder, builds, schematic imports, build jobs, the engine bridge and world saves. */
 export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
   const {
     state,

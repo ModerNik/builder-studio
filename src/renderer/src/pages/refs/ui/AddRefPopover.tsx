@@ -1,4 +1,3 @@
-// Compact add popovers for the reference board: Add link (URL + optional note) and Add note (multi-line).
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { Link2, StickyNote, type LucideIcon } from 'lucide-react'
 import type { RefAdd } from '@shared/api'

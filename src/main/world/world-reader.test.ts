@@ -102,7 +102,6 @@ describe('world-reader & site-meta', () => {
     expect(hi.surfaceY[0]).toBe(66)
     expect(hi.palette).toContain('minecraft:water')
 
-    // Original save files remain byte-for-byte untouched
     expect(await readFile(join(world, 'region', 'r.0.0.mca'))).toEqual(Buffer.from(regionBytes))
     expect(await readFile(join(world, 'level.dat'))).toEqual(Buffer.from(levelBytes))
   })
@@ -142,7 +141,6 @@ describe('world-reader & site-meta', () => {
     const [first] = await waitForTiles(1)
     expect(first).toMatch(/^r\.0\.0\.mca\..+\.wlo$/)
 
-    // Editing the save changes the region stamp: the new tile replaces the old one on disk
     await new Promise((r) => setTimeout(r, 20))
     await writeFile(
       join(world, 'region', 'r.0.0.mca'),
@@ -162,7 +160,6 @@ describe('world-reader & site-meta', () => {
     await mkdir(join(world, 'DIM-1', 'region'), { recursive: true })
     await writeFile(join(world, 'level.dat'), makeLevelDat())
 
-    // Build a Nether chunk with a solid roof at Y=112..118 (sec 7), air at Y=48..111, floor at Y=40 (sec 2)
     const w = new NbtWriter()
     w.compound('', () => {
       w.tInt('DataVersion', 4189)
@@ -183,7 +180,6 @@ describe('world-reader & site-meta', () => {
     expect(hiBuf).not.toBeNull()
     const hi = decodeHiresChunk(new Uint8Array(hiBuf!).buffer)
     expect(hi.surfaceY[0]).toBe(47)
-    // Roof at Y=115 must be cleared (air = 0), floor at Y=47 must remain solid
     const roofLy = 115 - hi.minY
     const floorLy = 47 - hi.minY
     expect(hi.blocks[(roofLy << 8) | 0]).toBe(0)
@@ -229,7 +225,6 @@ describe('world-reader & site-meta', () => {
     await mkdir(join(world, 'dimensions', 'minecraft', 'overworld', 'region'), { recursive: true })
     await mkdir(join(world, 'players', 'data'), { recursive: true })
 
-    // UUID: 5cf79ec3-f9c7-40a9-8d58-f1f1c980d966
     const levelW = new NbtWriter()
     levelW.compound('', () => {
       levelW.compound('Data', () => {

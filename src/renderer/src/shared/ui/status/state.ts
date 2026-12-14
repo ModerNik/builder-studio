@@ -9,7 +9,6 @@ import {
   type LucideIcon
 } from 'lucide-react'
 
-/** Job and agent states (docs/DESIGN.md "Job and agent states"). */
 export type JobState =
   'idle' | 'queued' | 'running' | 'awaiting-approval' | 'done' | 'failed' | 'canceled'
 
@@ -55,7 +54,6 @@ export const STATE: Record<JobState, { label: string; icon: LucideIcon; fg: stri
     }
   }
 
-/** Semantic tones for callouts, badges and notices. */
 export type Tone = 'neutral' | 'accent' | 'info' | 'success' | 'warning' | 'danger'
 
 export const TONE: Record<Tone, { text: string; bg: string; border: string; solid: string }> = {

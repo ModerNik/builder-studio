@@ -1,7 +1,3 @@
-// Settings-style layout: a side list of sections beside the content. Narrower than `collapseBelow` (its own
-// width) it either becomes a menu button naming the current section (`narrow="menu"`, Documentation) or
-// drills in (`narrow="drill"`, Settings on phone): a full-width section list, and each section opens on
-// its own with Back.
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { Check, ChevronDown, ChevronLeft, ChevronRight, type LucideIcon } from 'lucide-react'
@@ -13,7 +9,6 @@ export interface SideNavItem {
   id: string
   label: string
   icon?: LucideIcon
-  /** A problem in the section, e.g. "Needs setup: Preview browser": a dot in the rail, words in the list. */
   notice?: string
 }
 
@@ -41,11 +36,8 @@ export function SideNavLayout({
   value: string
   onChange: (id: string) => void
   collapseBelow?: number
-  /** What the list becomes when narrow: a menu button, or a list that drills into each section. */
   narrow?: 'menu' | 'drill'
-  /** Drill-in, controlled: whether a section is open (Settings keeps it in the URL, so a link opens it). */
   drilled?: boolean
-  /** With `drilled`: Back was pressed. */
   onBack?: () => void
   children: ReactNode
   className?: string
@@ -61,7 +53,6 @@ export function SideNavLayout({
   const opener = useRef<string | null>(null)
   const list = useRef<HTMLUListElement>(null)
   const drill = narrow && narrowMode === 'drill'
-  // moving into a section focuses Back; coming back focuses the row that opened it
   useEffect(() => {
     if (!drill) return
     if (drilled) back.current?.focus()

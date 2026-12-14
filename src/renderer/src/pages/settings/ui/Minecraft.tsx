@@ -1,4 +1,3 @@
-// Settings › Minecraft: the default target, per-version game files and game folders.
 import { useState, type FormEvent, type ReactElement } from 'react'
 import { CircleCheck, CircleDashed, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { Badge } from '@/shared/ui/primitives/badge'

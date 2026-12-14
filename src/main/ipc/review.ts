@@ -14,7 +14,6 @@ import { installedGit } from '../runtime/runtime'
 import type { IpcContext } from '../index'
 import { none, RecentPaths, revealPath, type Handle } from './guard'
 
-/** Review rounds, the design log and export. */
 export function registerReview(ctx: IpcContext, handle: Handle): void {
   const { jobs, reviews, idle } = ctx
   const exportedPaths = new RecentPaths()

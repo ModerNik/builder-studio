@@ -1,7 +1,3 @@
-// The Agent panel (G6.1 A, docked conversation) in the Assistant dock: one header row with the thread switcher, MCP,
-// Brief and New thread, then the active thread's transcript with its asks above the composer.
-// On phones Brief and New thread fold into a More menu in the header.
-// Main runs each thread's query; this renders lib/agent's store with the kit's chat parts.
 import { useEffect, useState, type ReactElement } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Bot, FileText, MoreHorizontal, Plus } from 'lucide-react'
@@ -392,7 +388,6 @@ function rewindPreviewValue(
       : q.data
 }
 
-/** The active thread's transcript, bound to the store. */
 function ActiveTranscript({
   build,
   onBrief,
@@ -570,10 +565,6 @@ function ActiveTranscript({
 
 const reveal = (path: string): void => useShow.setState({ path, sheet: null, t: Date.now() })
 
-/**
- * The kit transcript with the app's defaults: Allow and Deny go to the Agent panel's own thread unless
- * `onPermit` is given (Variants passes a lane's), Show opens the file in its build's workspace.
- */
 export function Transcript({
   items,
   asks,

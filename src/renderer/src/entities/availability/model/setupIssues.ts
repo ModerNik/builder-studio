@@ -1,4 +1,3 @@
-// What still needs setting up, in plain words, and how to fix each: the title-bar chip, its toast and Settings share it.
 import { create } from 'zustand'
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware'
 import type { Availability, Repair, Requirement, RuntimeAction } from '@shared/api'
@@ -25,11 +24,11 @@ export const ISSUES: Record<
   Issue,
   {
     name: string
-    why: string // one line, what it unlocks
-    effect: string // the toast title: what the user notices without it
+    why: string
+    effect: string
     action: string
     section: Section
-    install?: RuntimeAction // runs straight from the notice
+    install?: RuntimeAction
   }
 > = {
   workspace: {
@@ -93,7 +92,6 @@ export const ISSUES: Record<
   }
 }
 
-/** The requirements still missing, in a stable order. */
 export function missingIssues(availability: Availability | undefined): Issue[] {
   if (!availability) return []
   return (Object.keys(ISSUES) as Issue[]).filter((id) => !availability.requirements[id]?.ok)
@@ -124,7 +122,6 @@ const safeStorage: StateStorage = {
   }
 }
 
-/** Issues whose toast the user dismissed. They stay in the chip; one fixed and broken again toasts again. */
 export const useDismissed = create<{ ids: Issue[] }>()(
   persist(() => ({ ids: [] as Issue[] }), {
     name: 'setup-notices',
@@ -135,14 +132,9 @@ export const useDismissed = create<{ ids: Issue[] }>()(
 /** Dismissals of issues that are fixed now are forgotten, so they toast again if they come back. */
 export const keepDismissed = (dismissed: Issue[], missing: Issue[]): Issue[] =>
   dismissed.filter((id) => missing.includes(id))
-/** The issues a toast should tell about: missing and not dismissed. */
 export const toastIssues = (missing: Issue[], dismissed: Issue[]): Issue[] =>
   missing.filter((id) => !dismissed.includes(id))
 
-/**
- * After a fix opens a Settings section, focus the control that fixes it: the element marked
- * `data-issue="<requirement>"` (several requirements space-separated). Waits a few frames for the section.
- */
 export function focusIssue(issue: Requirement, tries = 20): void {
   const el = document.querySelector<HTMLElement>(`[data-issue~="${issue}"]`)
   if (el) {

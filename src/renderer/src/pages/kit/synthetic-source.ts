@@ -1,4 +1,3 @@
-// Procedural offline 3D Minecraft terrain source for the /kit specimen (no world save needed).
 import {
   BIOME_FOREST,
   BIOME_PLAINS,
@@ -42,7 +41,6 @@ function hasTreeAt(wx: number, wz: number): boolean {
   return !t.water && !t.sand && !t.stone && Math.hypot(wx, wz) > 14
 }
 
-/** Procedural rolling river-valley terrain for /kit interactive 3D world map specimens. */
 export function createSyntheticWorldSource(): WorldDataSource {
   return {
     key: 'kit::synthetic',

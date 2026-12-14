@@ -1,11 +1,10 @@
-// The blocks the user placed lately and the ones they starred, kept on this computer.
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
 const KEEP = 32
 
 export const useBlockPicks = create<{
-  recent: string[] // block ids, newest first
+  recent: string[]
   favorites: string[]
   use: (id: string) => void
   forget: (id: string) => void

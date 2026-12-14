@@ -1,5 +1,4 @@
-// The Agent panel's transcript: normalized live or stored provider events reduced to a flat list
-// of items. Subagent items carry the Agent/Task tool call they belong to in `parent`.
+// Subagent items carry the Agent/Task tool call they belong to in `parent`.
 import type { AgentMsg, McbEvent } from '@shared/api'
 import { parseEvent } from '@shared/events'
 
@@ -18,7 +17,7 @@ export type Item =
       text: string
       parent: string | null
       live?: boolean
-      plan?: boolean // a plan-mode proposal
+      plan?: boolean
       timestamp?: number
     }
   | {
@@ -95,7 +94,6 @@ export function reduce(items: Item[], m: AgentMsg): Item[] {
   return at < 0 ? [...items, item] : items.with(at, item)
 }
 
-/** Applies a live event, stamping `now` when the provider did not include a timestamp. */
 export function reduceLive(items: Item[], m: AgentMsg, now = Date.now()): Item[] {
   if (m.type === 'user' && m.timestamp === undefined) {
     return reduce(items, { ...m, timestamp: now })
@@ -110,7 +108,6 @@ export function reduceLive(items: Item[], m: AgentMsg, now = Date.now()): Item[]
   return reduce(items, m)
 }
 
-/** The newest event of each kind in a job card. */
 export function jobSummary(events: McbEvent[]): {
   [K in 'stage' | 'lint' | 'wrote' | 'sheet' | 'done']: Extract<McbEvent, { event: K }> | undefined
 } {
@@ -136,7 +133,6 @@ const VERBS: [RegExp, string][] = [
   [/__request_review$/, 'Waiting for review']
 ]
 
-/** What a working agent is doing now, for the status line: its newest unfinished tool, else writing or thinking. */
 export function activity(items: Item[], asks: number): string {
   if (asks) return 'Waiting for you'
   const tool = items.findLast((x) => x.kind === 'tool' && x.result === undefined)

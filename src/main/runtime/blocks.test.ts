@@ -5,7 +5,6 @@ import { deflateSync } from 'zlib'
 import { describe, expect, it } from 'vitest'
 import { blocksOf, catalogPath, readCatalog, type Catalog } from './blocks'
 
-// definitions as the engine's catalog holds them (1.21.4)
 const catalog: Catalog = {
   versions: { '1.21.4': { registry: 'r' } },
   registries: { r: [0, 1, 2, 3] },

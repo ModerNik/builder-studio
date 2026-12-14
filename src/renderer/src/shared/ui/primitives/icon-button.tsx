@@ -4,15 +4,12 @@ import { Shortcut } from '@/shared/ui/primitives/kbd'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/primitives/tooltip'
 
 type IconButtonProps = Omit<ButtonProps, 'size' | 'aria-label' | 'title' | 'asChild'> & {
-  /** Required: the accessible name and the tooltip text. */
   label: string
-  /** Shown in the tooltip, e.g. "Ctrl+Z". */
   shortcut?: string
   size?: 'icon' | 'icon-xs' | 'icon-sm' | 'icon-lg'
   tooltipSide?: React.ComponentProps<typeof TooltipContent>['side']
 }
 
-/** An icon-only button. The label is its aria-label and its tooltip; a disabled one shows no tooltip. */
 function IconButton({
   label,
   shortcut,

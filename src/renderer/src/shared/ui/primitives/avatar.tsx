@@ -20,7 +20,6 @@ function Avatar({
   )
 }
 
-/** Give it alt text naming the person or agent. */
 function AvatarImage({
   className,
   ...props
@@ -34,7 +33,6 @@ function AvatarImage({
   )
 }
 
-/** Initials or an icon, shown while the image loads or when it fails. */
 function AvatarFallback({
   className,
   ...props

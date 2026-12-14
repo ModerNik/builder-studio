@@ -7,7 +7,6 @@ import { usePrefetchBuilds } from '@/entities/build/model/builds'
 // most launches never show setup: its chunk loads only when it does
 const Setup = lazy(() => import('@/pages/setup/ui/Setup').then((m) => ({ default: m.Setup })))
 
-/** Setup until it is complete, then the app. */
 export function SetupGate({ children }: { children: ReactNode }): ReactElement {
   const settings = useSettings()
   usePrefetchBuilds(settings.data?.setup.completed === false)

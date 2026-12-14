@@ -73,7 +73,7 @@ export function resolveLocations(s: Settings, defaults: LocationDefaults): Setti
   }
 }
 
-/** One environment for jobs, bridge and agent-launched commands. Never inherit a checkout's PYTHONPATH. */
+/** Never inherit a checkout's PYTHONPATH. */
 export function runtimeEnv(s: Settings): NodeJS.ProcessEnv {
   return {
     ...process.env,

@@ -1,6 +1,3 @@
-// Interactive BlueMap-style 3D World Map viewport: dual-LOD streaming, smooth 3D/Iso/2D camera,
-// isolated AxisGizmo & stream status overlays (0 parent re-renders while moving), Scout Terrain
-// area selection, and Place Build live 3D schematic placement.
 import {
   useEffect,
   useRef,
@@ -151,33 +148,26 @@ function sameGroundStats(a: GroundStats | null, b: GroundStats | null): boolean 
 
 interface Props {
   source: WorldDataSource | null
-  /** Optional mcpack:// URL for textured 3D voxel chunks and build preview. */
   pack?: string | null
   cameraMode: CameraMode
   onCameraModeChange?: (mode: CameraMode) => void
   lighting: LightingMode
   mode: PlacementMode
-  /** Scout Terrain area box [x1, z1, x2, z2]. */
   areaBox: Box2D | null
   onAreaBoxChange?: (box: Box2D) => void
-  /** Place Build exact origin [x, y, z]. */
   origin: Vec3
   onOriginChange?: (origin: Vec3) => void
   rotation: RotationDeg
   onRotate?: (delta: 90 | -90) => void
   margin: number
-  /** Optional build:// URL of the build's .litematic to preview on the 3D terrain. */
   buildSrc?: string | null
   /** Optional local build layer ceiling (0..height-1); null shows every layer. */
   clipY?: number | null
   onBuildSize?: (size: Vec3 | null) => void
   /** Change `seq` to fly/snap the camera to a world point. */
   flyTo?: FlyTarget | null
-  /** Reports ground stats over the active footprint as terrain tiles stream in. */
   onGroundStats?: (stats: GroundStats | null) => void
-  /** Exposes a live terrain height lookup function to the parent screen (for Snap to ground). */
   onHeightLookup?: (fn: (x: number, z: number) => number | null) => void
-  /** Floating overlays (e.g., top map bar) rendered inside the stage. */
   children?: ReactNode
   className?: string
 }
@@ -259,7 +249,6 @@ export function WorldMapViewport({
     }
   })
 
-  // Drag state: corner resize, Shift-drag new area box, or click-to-place detection
   const dragRef = useRef<
     | { kind: 'click'; startX: number; startY: number; travel: number }
     | { kind: 'draw'; anchorX: number; anchorZ: number }
@@ -282,7 +271,6 @@ export function WorldMapViewport({
     return next
   }
 
-  // Mount Three.js scene, streamer, and placement overlay once
   useEffect(() => {
     const el = mountRef.current
     if (!el) return
@@ -361,12 +349,10 @@ export function WorldMapViewport({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- lifecycle bound to mount node
   }, [])
 
-  // Sync world data source
   useEffect(() => {
     streamerRef.current?.setSource(source)
   }, [source])
 
-  // Load Minecraft texture pack resources once per pack URL
   useEffect(() => {
     let active = true
     let acquiredPack: string | null = null
@@ -398,32 +384,28 @@ export function WorldMapViewport({
     }
   }, [pack])
 
-  // Sync atmosphere & theme colors
   useEffect(() => {
     const dim = source?.dimension ?? 'overworld'
     sceneRef.current?.setAtmosphere(dim, lighting, dark)
     overlayRef.current?.applyAxisColors()
   }, [source?.dimension, lighting, dark])
 
-  // Sync camera mode
   useEffect(() => {
     sceneRef.current?.setCameraMode(cameraMode)
     overlayRef.current?.syncCamera()
   }, [cameraMode])
 
-  // Sync flyTo / snapTo camera commands
   useEffect(() => {
     if (!flyTo || !sceneRef.current) return
     if (flyTo.snap) sceneRef.current.snapTo(flyTo.x, flyTo.y, flyTo.z, flyTo.distance)
     else sceneRef.current.flyTo(flyTo.x, flyTo.y, flyTo.z, flyTo.distance)
   }, [flyTo])
 
-  // Sync build .litematic preview
   useEffect(() => {
     void overlayRef.current?.setBuildSrc(mode === 'build' ? buildSrc : null)
   }, [mode, buildSrc])
 
-  // Sync placement overlay geometry & ground stats (debounce expensive ground sampling during box drags)
+  // Debounce expensive ground sampling during box drags
   useEffect(() => {
     const statsBox = mode === 'build' ? buildBoxFromOrigin(origin, buildSize, rotation) : areaBox
     const draggingBox = dragRef.current?.kind === 'draw' || dragRef.current?.kind === 'corner'
@@ -487,7 +469,6 @@ export function WorldMapViewport({
     const overlay = overlayRef.current
     if (!scene || !overlay) return
 
-    // 1. In Area mode, check corner handle resize drag first
     if (mode === 'area' && areaBox) {
       const corner = overlay.pickCornerHandle(e.clientX, e.clientY)
       if (corner >= 0) {
@@ -506,7 +487,6 @@ export function WorldMapViewport({
       }
     }
 
-    // 2. Shift + Left-drag in Area mode draws a new footprint box directly on the 3D terrain
     if (mode === 'area' && e.shiftKey) {
       const hit = scene.pickTerrain(e.clientX, e.clientY, true)
       if (hit) {
@@ -518,7 +498,6 @@ export function WorldMapViewport({
       }
     }
 
-    // 3. Otherwise allow OrbitControls, tracking pointer travel for click-to-place
     dragRef.current = { kind: 'click', startX: e.clientX, startY: e.clientY, travel: 0 }
   }
 
@@ -552,7 +531,6 @@ export function WorldMapViewport({
       return
     }
 
-    // Skip hover picking while orbiting/panning with mouse buttons held
     if (e.buttons !== 0 || overlayRef.current?.isDragging) return
 
     // Coalesce hover coordinate updates to one heightfield lookup per animation frame (zero React re-renders)
@@ -582,7 +560,6 @@ export function WorldMapViewport({
       const pending = pendingDragBoxRef.current
       pendingDragBoxRef.current = null
       if (pending) propsRef.current.onAreaBoxChange?.(pending)
-      // Flush final ground stats once drag completes
       const box = pending ?? propsRef.current.areaBox
       if (box) recomputeStats(box)
       return
@@ -688,7 +665,6 @@ export function WorldMapViewport({
 
       {children}
 
-      {/* Top-end Axis Gizmo (isolated leaf component) */}
       <WorldAxisGizmo
         emitter={orientationEmitter}
         onViewChange={handleGizmoView}
@@ -696,7 +672,6 @@ export function WorldMapViewport({
         onAnnounce={announce}
       />
 
-      {/* Bottom-start live coordinate readout */}
       <ViewerOverlay className="pointer-events-none absolute bottom-(--viewer-inset) left-(--viewer-inset) z-floating flex items-center gap-2.5 px-2.5 py-1 font-mono text-xs tabular-nums">
         <span ref={cursorTextRef} className="text-fg-secondary">
           —

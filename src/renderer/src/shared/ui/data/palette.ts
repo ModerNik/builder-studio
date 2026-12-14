@@ -1,4 +1,3 @@
-/** A step between two neighboring tiles of a ramp: the lightness change and whether it reads badly. */
 export interface ShadeStep {
   delta: number
   problem: 'close' | 'jump' | null

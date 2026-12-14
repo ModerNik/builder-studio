@@ -2,7 +2,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-/** Release blockers: a missing or unfinished legal file, or an engine that isn't the pinned published artifact. */
 export function legalErrors(root: string): string[] {
   const files = [
     'LICENSE',

@@ -1,5 +1,3 @@
-// References (visual-first board): clean 4:3 image cards with hidden empty notes, structured link
-// and note cards, type filtering & search, live Chat attachment sync, and a zoomable Lightbox.
 import {
   useEffect,
   useRef,
@@ -95,7 +93,6 @@ function Board({ name }: { name: string }): ReactElement {
     addRefLatest.current = add
   })
 
-  // Paste images or a lone link anywhere outside text inputs and modals; listener bound once.
   useEffect(() => {
     const onPaste = (e: ClipboardEvent): void => {
       const target = e.target as HTMLElement | null
@@ -156,7 +153,6 @@ function Board({ name }: { name: string }): ReactElement {
   const allLinks = all.filter((r) => r.kind === 'link')
   const allNotes = all.filter((r) => r.kind === 'note')
 
-  // Automatically fall back to All if the active filtered kind becomes empty (e.g. after deleting its last item)
   const effectiveFilter: FilterKind =
     (filter === 'image' && allImages.length === 0 && adding.length === 0) ||
     (filter === 'link' && allLinks.length === 0) ||

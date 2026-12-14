@@ -1,4 +1,3 @@
-// Plan revision tracking and text-selection comment formatting for both Claude (ExitPlanMode) and Codex (item/plan).
 import type { PermissionAsk } from '@shared/api'
 import type { Item } from './transcript'
 
@@ -23,7 +22,6 @@ const MUTATING_TOOLS = new Set([
   'file changes'
 ])
 
-/** Formats text-selection comments and an optional general revision note into a clear prompt for the agent. */
 export function formatPlanRevision(comments: readonly PlanComment[], note: string): string {
   const valid = comments.filter((c) => c.text.trim().length > 0)
   const trimmedNote = note.trim()
@@ -38,10 +36,6 @@ export function formatPlanRevision(comments: readonly PlanComment[], note: strin
   return lines.join('\n')
 }
 
-/**
- * Computes revision numbers and previous plan text for every plan in a transcript, resetting the counter
- * after mutating implementation work begins. Also identifies which Codex plan item (if any) is still active.
- */
 export function planRevisions(
   items: readonly Item[],
   activePlanAsk?: PermissionAsk

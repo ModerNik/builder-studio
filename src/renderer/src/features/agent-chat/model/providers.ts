@@ -6,6 +6,5 @@ export const PROVIDER_TEXT: Record<Provider, { name: string; meta: string }> = {
   ollama: { name: 'Ollama', meta: 'Runs on your PC · uses a server you already run' }
 }
 
-/** A failed check that a sign-in would fix. */
 export const signInNeeded = (p: ProviderDiagnostic): boolean =>
   !p.ok && /sign|log ?in|auth/i.test(p.detail)

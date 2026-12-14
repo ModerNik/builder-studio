@@ -12,13 +12,12 @@ const world =
 
 describe('paintAt', () => {
   const SPRUCE = 'minecraft:spruce_stairs[facing=north]'
-  // a toy swap: the new block's id with the old block's states
   const spruce: Block = {
     state: SPRUCE,
     swap: (from) =>
       `minecraft:spruce_stairs${from.includes('[') ? from.slice(from.indexOf('[')) : '[facing=north]'}`
   }
-  const solid = (c: Cell): string | null => (c[1] <= 0 ? STONE : null) // stone up to y = 0
+  const solid = (c: Cell): string | null => (c[1] <= 0 ? STONE : null)
   const opts = { shape: 'cube', size: 3, surface: true, keep: false } as const
 
   it('paints only blocks with air beside them when Surface only is on', () => {

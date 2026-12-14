@@ -1,4 +1,4 @@
-// JobService: one Python subprocess per build job (builds clash in one interpreter), events parsed from stdout.
+// One Python subprocess per build job because builds clash in a shared interpreter.
 import { spawn, type ChildProcess } from 'child_process'
 import {
   MAX_JOB_LOG,

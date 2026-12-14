@@ -1,4 +1,3 @@
-// Block color loader and lightweight texture-atlas UV table builder for Web Worker chunk meshing.
 import { Identifier } from 'deepslate'
 import {
   CUTOUT,
@@ -20,7 +19,6 @@ export {
 
 let cachedColors: Promise<Record<string, Rgb>> | null = null
 
-/** Load engine-measured top block colors once and merge with fallback colors. */
 export function loadWorldColors(): Promise<Record<string, Rgb>> {
   if (!cachedColors) {
     cachedColors = (async () => {
@@ -58,7 +56,6 @@ export function loadWorldColors(): Promise<Record<string, Rgb>> {
   return cachedColors
 }
 
-// Explicit texture overrides for multi-face natural blocks so 3D world chunks look authentic like BlueMap
 const FACE_SPRITES: Record<
   string,
   { top: string; side: string; bottom: string; tintTop?: Rgb; tintSide?: Rgb }
@@ -187,7 +184,6 @@ export function buildBlockAtlasMap(
       }
     }
 
-    // Logs & stems: <name>_top + <name>
     if (name.endsWith('_log') || name.endsWith('_stem') || name.endsWith('_pillar')) {
       const side = lookup(name)
       const top = lookup(`${name}_top`) ?? side
@@ -197,7 +193,6 @@ export function buildBlockAtlasMap(
       }
     }
 
-    // Leaves: cutout + foliage tint
     if (name.endsWith('_leaves')) {
       const sp = lookup(name)
       if (sp) {
@@ -214,7 +209,6 @@ export function buildBlockAtlasMap(
       }
     }
 
-    // Generic lookup: try exact name, then common suffixes (_top, _side, _planks for stairs/slabs/fences)
     const direct = lookup(name)
     if (direct) {
       const isGrassPlant =
@@ -241,7 +235,6 @@ export function buildBlockAtlasMap(
       continue
     }
 
-    // Map stairs/slabs/walls/fences back to base material texture
     const base = name
       .replace(/_(stairs|slab|wall|fence|fence_gate|pressure_plate|button|trapdoor|door)$/, '')
       .replace(/^waxed_/, '')

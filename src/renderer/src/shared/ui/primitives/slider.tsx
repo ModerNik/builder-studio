@@ -3,18 +3,11 @@ import { Slider as SliderPrimitive } from 'radix-ui'
 import { cn } from '@/shared/lib/utils'
 
 type SliderProps = React.ComponentProps<typeof SliderPrimitive.Root> & {
-  /** Shows the current value after the track, formatted by formatValue. */
   showValue?: boolean
-  /** Formats the shown value and the thumb's aria-valuetext, e.g. (v) => `${v} blocks`. */
   formatValue?: (value: number) => string
-  /** Optional discrete step count for horizontal stepped sliders: renders aligned dots along the track. */
   stops?: number
 }
 
-/**
- * Arrow keys move one step, Page Up/Down and Shift+Arrow ten, Home/End to the ends.
- * Give it an aria-label (or wrap it in a Field) so the thumb has a name.
- */
 function Slider({
   className,
   defaultValue,

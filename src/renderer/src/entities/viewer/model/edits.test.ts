@@ -21,11 +21,9 @@ test('a layer sets its cells and puts back the file blocks it no longer holds', 
   )
   expect(at([0, 0, 0])).toBe(AIR)
   expect(at([1, 0, 0])).toBe(OAK)
-  // undo the removal: the stone comes back, the plank stays
   apply(new Map([['1,0,0', OAK]]), originals)
   expect(at([0, 0, 0])).toBe(STONE)
   expect(at([1, 0, 0])).toBe(OAK)
-  // nothing left to change
   expect(layerCells(new Map([['1,0,0', OAK]]), originals, at)).toEqual([])
   apply(new Map(), originals)
   expect(at([1, 0, 0])).toBe(AIR)

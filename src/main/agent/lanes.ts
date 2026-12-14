@@ -1,11 +1,9 @@
-// What a parallel variant lane may touch (main/variants.ts). Kept apart from agent.ts so both can import it.
 import { basename, isAbsolute, relative, resolve, sep } from 'path'
 
 const WRITERS = ['Write', 'Edit', 'MultiEdit', 'NotebookEdit']
 const GIT_WRITE =
   /\bgit\s+(commit|checkout|switch|reset|restore|stash|add|rm|mv|merge|rebase|cherry-pick|push|pull|clean|apply)\b/
 
-/** Why lane `lane` may not make this call, or null when it may. */
 export function laneGuard(
   lane: string,
   build: string,

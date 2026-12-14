@@ -1,9 +1,7 @@
-// Diagnostics: the checks run again on demand, and the plain-text report to copy when asking for help.
 import { useMutation, useQuery } from '@tanstack/react-query'
 import type { Availability, Feature, Requirement } from '@shared/api'
 import { queryClient, studio } from '@/shared/api/studio'
 
-/** Plain text to paste when asking for help. */
 async function report(a: Availability): Promise<string> {
   const { version } = await studio.updater.get()
   return [

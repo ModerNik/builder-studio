@@ -27,7 +27,6 @@ export const blank = (files: string[] = []): Draft => ({
   paste: {}
 })
 
-/** One draft per build, kept while the app runs; an agent request replaces it. */
 export const useReview = create<{
   drafts: Record<string, Draft>
   set(build: string, d: Partial<Draft>): void

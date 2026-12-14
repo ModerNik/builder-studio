@@ -1,5 +1,3 @@
-// Workspace canvas (G6.1 A): the 3D stage with its parts toolbar and vertical clip control, and the states
-// that stand in for it.
 import { type ReactElement, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Box, FolderX, Play } from 'lucide-react'
@@ -30,7 +28,6 @@ const settingsLink = (section: Section, label = 'Open Settings'): ReactNode => (
   </Button>
 )
 
-/** What stands in for the canvas while the build is loading, missing, failed or has no versions. */
 export function CanvasState({
   name,
   error,
@@ -114,7 +111,6 @@ export function Stage3D({
   onViewChange: (view: ViewName) => void
   clipY: number | null
   onClip: (y: number | null) => void
-  /** Layers in the build, once loaded; 0 while loading. */
   height: number
   focus: { cell: Cell; t: number } | null
   onStats: (stats: ViewerStats) => void

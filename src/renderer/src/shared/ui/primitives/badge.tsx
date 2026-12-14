@@ -3,7 +3,6 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { Slot } from 'radix-ui'
 import { cn } from '@/shared/lib/utils'
 
-// Small static labels and counts. Status tones are for true status only, always with a word or icon.
 const badgeVariants = cva(
   'focus-ring inline-flex h-5 w-fit max-w-full shrink-0 items-center justify-center gap-1 overflow-hidden rounded-sm border border-transparent px-1.5 text-2xs whitespace-nowrap tabular-nums transition-[color,background-color] duration-fast ease-standard [&>svg]:pointer-events-none [&>svg]:size-3',
   {

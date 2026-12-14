@@ -1,4 +1,3 @@
-// Settings › General: appearance, the workspace folder and Import builds, and the app (updates, setup).
 import { useState, type ReactElement } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'

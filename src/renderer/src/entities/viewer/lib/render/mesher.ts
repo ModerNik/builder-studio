@@ -1,5 +1,3 @@
-// Schematic -> chunked BufferGeometry, one geometry per 16^3 chunk and material bucket. Faces against opaque
-// neighbors are dropped; each block state's mesh is built once per neighbor pattern and copied into place.
 import * as THREE from 'three'
 import { mat4 } from 'gl-matrix'
 import {
@@ -249,7 +247,6 @@ export class Mesher {
     return flatten(mesh, res)
   }
 
-  /** The fallback: a cube in the block's measured color. */
   private cube(info: Info, cull: Cull): Template {
     const c = this.colors?.[info.state.getName().toString()] ?? [0.6, 0.6, 0.6]
     const faces: Record<string, number[]> = {
@@ -299,7 +296,6 @@ export class Mesher {
     return bufs.flatMap((b, k) => (b.n ? [new THREE.Mesh(geometry(b), materials[k])] : []))
   }
 
-  /** One chunk's meshes, by chunk id (see chunksAround). */
   private chunk(id: number, materials: THREE.Material[]): THREE.Mesh[] {
     const { size, min, data } = this.s
     const [sx, sy, sz] = size
@@ -339,7 +335,6 @@ export class Mesher {
     })
   }
 
-  /** Swap a chunk's meshes in `group` for `meshes`. */
   private place(group: THREE.Group | null, id: number, meshes: THREE.Mesh[]): void {
     for (const m of this.chunks.get(id) ?? []) {
       m.removeFromParent()

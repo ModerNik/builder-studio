@@ -1,4 +1,3 @@
-// The build list as a query that follows the workspace watcher, and what the agent asked to show.
 import { useEffect } from 'react'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { create } from 'zustand'
@@ -30,7 +29,6 @@ export const useBuild = (
   return { ...q, data: q.data?.find((b) => b.name === name) }
 }
 
-/** Display name for a build id from a loaded list, falling back to the folder id. */
 export const buildDisplayName = (
   builds: readonly Pick<BuildSummary, 'name' | 'displayName'>[] | undefined,
   id: string
@@ -43,7 +41,6 @@ const EMPTY_SHOW: ShowRequest = { path: null, sheet: null, t: 0 }
 /** A one-shot request to open a version (MCP show) or preview sheet (show_sheet) in the workspace. */
 export const useShow = create<ShowRequest>(() => EMPTY_SHOW)
 
-/** Returns what a pending show request asks `build` to open, or null if empty or for another build. */
 export function matchShow(
   shown: ShowRequest,
   build: string

@@ -1,4 +1,3 @@
-// The Editor's tools, in the rail's order and groups.
 import {
   Brush,
   Eraser,
@@ -24,7 +23,6 @@ export interface Tool {
   variants?: boolean
   /** It places the chosen block, so picking one in the Edit tab keeps it on. */
   block?: boolean
-  /** What it does, for the Edit tab. */
   hint: string
 }
 

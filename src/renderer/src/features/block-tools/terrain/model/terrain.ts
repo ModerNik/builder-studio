@@ -1,6 +1,3 @@
-// Terrain (DESIGN › Tool options): a heightmap brush. Each column in a round footprint has a top block; Raise
-// and Lower move it up or down by the strength (less toward the edge), Smooth moves it toward its neighbors'
-// mean and Flatten toward the height where the stroke started. Raised cells copy the column's top block.
 import type { Cell } from '@/entities/viewer/model/inspection'
 import type { Change, Read } from '@/entities/block-edit/model/edit'
 import { cellKey } from '@/entities/block-edit/model/geometry'
@@ -20,7 +17,6 @@ export function terrainAt(o: TerrainOptions, at: Cell, read: Read, from: Cell = 
   const span = Math.ceil(r)
   const lo = at[1] - REACH
   const tops = new Map<string, number | null>()
-  // the column's highest block within reach of the pointer, or null where there is none
   const topOf = (x: number, z: number): number | null => {
     const k = cellKey([x, z])
     if (!tops.has(k)) {
@@ -54,7 +50,6 @@ export function terrainAt(o: TerrainOptions, at: Cell, read: Read, from: Cell = 
   return out
 }
 
-/** The mean top of a column and its eight neighbors that have one. */
 function meanTop(
   x: number,
   z: number,

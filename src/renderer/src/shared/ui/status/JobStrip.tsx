@@ -9,10 +9,6 @@ import type { JobState } from './state'
 import { StatusDot } from './StatusDot'
 import { stageProgress, type Stage } from './stages'
 
-/**
- * The activity bar under the view: the latest job's state line, the version's size, its paste
- * position (click copies it), Stop while running, and the toggle for the full job log.
- */
 export function JobStrip({
   title,
   state,
@@ -27,15 +23,12 @@ export function JobStrip({
   onStop,
   className
 }: {
-  /** The job's name, "Draft generation"; omit when no job has run ("Ready"). */
   title?: string
   state: JobState
   stages?: Stage[]
   current?: string | null
   seconds?: number
-  /** Width × height × depth in blocks. */
   dims?: [number, number, number]
-  /** World position of the min corner. */
   paste?: [number, number, number]
   extra?: ReactNode
   open?: boolean

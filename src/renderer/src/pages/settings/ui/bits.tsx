@@ -1,4 +1,3 @@
-// Settings fields that save as you type, and the error notice under a row that failed.
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { Button } from '@/shared/ui/primitives/button'
 import { Input } from '@/shared/ui/primitives/input'
@@ -19,11 +18,7 @@ export const ErrorNotice = ({ error }: { error: unknown }): ReactElement | null 
     </div>
   ) : null
 
-/**
- * A setting typed into a field; put it in a kit Field for its label, hint and error. Empty saves empty, so
- * the app keeps using what it detects (the placeholder). Typing saves after a pause; `onBlurOnly` waits until
- * the field is left, for settings that reload the window or move folders, so half-typed paths are never used.
- */
+/** Empty saves empty so the app falls back to the detected location. Use `onBlurOnly` for settings that reload the window or move folders so half-typed paths are never committed. */
 export function SettingInput({
   setting,
   value,
@@ -36,7 +31,6 @@ export function SettingInput({
   setting: PathKey
   value: string
   placeholder?: string
-  /** Names Browse… for screen readers: "Browse for <label>". */
   label?: string
   browse?: 'file' | 'folder'
   onBlurOnly?: boolean

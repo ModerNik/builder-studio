@@ -1,4 +1,3 @@
-// What first-run setup does: the step draft, saving and moving between steps, build tool preparation, file pickers.
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { errorMessage } from '@/shared/ui/feedback/errors'
@@ -23,7 +22,6 @@ export const checkTextures = async (save: () => Promise<void>): Promise<void> =>
   queryClient.setQueryData(['availability'], await studio.availability.get(true))
 }
 
-/** Availability, rechecked each time the Ready step opens. */
 export function useFreshAvailability(): UseQueryResult<Availability> {
   const availability = useAvailability()
   useEffect(() => void queryClient.invalidateQueries({ queryKey: ['availability'] }), [])
@@ -71,7 +69,6 @@ export function useSetup() {
   }, [step, prepare])
   const index = SETUP_STEPS.indexOf(step)
   const top = Math.max(reached, index)
-  // the suggested folder fills an empty workspace until the user edits the field
   const prefill =
     step === 'workspace' && !saved.workspace && draft.workspace === undefined
       ? suggestion.data
@@ -113,7 +110,6 @@ export function useSetup() {
     next.delete(s)
     return next
   }
-  // continue saves the draft; skip drops this step's part of it; move keeps it for later
   const go = (to: Step, how: 'continue' | 'skip' | 'move', completed = false): void => {
     if (blocked) return
     act(async () => {

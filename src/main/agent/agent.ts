@@ -1,11 +1,7 @@
-// AgentService: the embedded agent. One Agent SDK query at a time, in streaming-input mode (user turns go through
-// an inbox), with cwd = the workspace; app workflow resources are injected separately. It runs the user's own
-// unmodified `claude` binary on the user's own Anthropic API key (Settings → AI, main/api-key.ts), passed as
-// ANTHROPIC_API_KEY, which Claude Code prefers over any subscription login. A session whose account reports a
-// subscription source is ended before its first turn is sent, and again on init (SUBSCRIPTION below). Users who want their Claude
-// subscription connect their own Claude Code or Claude Desktop through the companion MCP server instead.
-// The child keeps the user's CLAUDE_CONFIG_DIR: an app-owned one would hide their settings, skills and existing
-// sessions, and the key's precedence plus the init guard already keep the subscription out.
+// Runs the user's unmodified `claude` binary with ANTHROPIC_API_KEY, which Claude Code prefers over any
+// subscription login; subscription sessions are rejected before the first turn and on init (subscription users
+// connect via the companion MCP server instead). Keeps the user's CLAUDE_CONFIG_DIR so their settings, skills,
+// and sessions remain visible—key precedence and the init guard already keep subscriptions out.
 import { existsSync, readdirSync, readFileSync } from 'fs'
 import { randomUUID } from 'crypto'
 import { homedir } from 'os'
@@ -43,7 +39,7 @@ import { claudePrerequisites } from './provider-config'
 import { filesText, imageType, splitAttachments } from '../workspace/refs'
 import { toolPath } from '../workspace/paths'
 
-// the companion server is for the terminal agent only; AskUserQuestion renders as QuestionCard
+// the companion server is for the terminal agent only
 const DISALLOWED = ['mcp__builder-studio']
 // the studio tools that only show things or wait for the user; log_round writes DESIGN.md, so it asks
 const AUTO = ['show_in_viewer', 'show_sheet', 'status', 'request_review'].map(
@@ -68,7 +64,6 @@ const SUBSCRIBED = 'Claude tried to use a subscription login, so the session was
 export const NO_KEY =
   'Claude needs your own Anthropic API key. Add it in Settings → AI, or connect Claude Code or Claude Desktop to Builder Studio over MCP to use your subscription.'
 
-/** The user turns of one query: push() adds one, end() lets the query finish. */
 function inbox(): {
   push(m: SDKUserMessage): void
   end(): void
@@ -107,8 +102,7 @@ function frontmatter(md: string, key: string): string {
     .replace(/^(['"])(.*)\1$/, '$2')
 }
 
-/** ~/.claude/skills and <workspace>/.claude/skills, the workspace's first on a name clash.
- * shortcut: plugin skills and built-in commands appear once the session starts, scan the plugin cache if missed. */
+/** shortcut: plugin skills and built-in commands appear once the session starts, scan the plugin cache if missed. */
 export function diskSkills(workspace: string, home = homedir()): AgentCommand[] {
   const seen = new Map<string, AgentCommand>()
   for (const root of [join(workspace, '.claude', 'skills'), join(home, '.claude', 'skills')]) {
@@ -141,7 +135,6 @@ export interface AgentDeps {
 
 type Sdk = typeof import('@anthropic-ai/claude-agent-sdk')
 let sdkLoad: Promise<Sdk> | undefined
-// the Agent SDK loads on the first chat or session list, not at app start
 const sdk = (): Promise<Sdk> => (sdkLoad ??= import('@anthropic-ai/claude-agent-sdk'))
 export class AgentService {
   state: AgentState = offState('claude')
@@ -211,7 +204,6 @@ export class AgentService {
     return uuid
   }
 
-  /** The turn's text, with attached images inline and other attached files named for the agent to Read. */
   private content(a: AgentSend): SDKUserMessage['message']['content'] {
     const root = this.d.settings().workspace
     const { images, files } = splitAttachments(a.attachments ?? [])
@@ -627,7 +619,6 @@ export class AgentService {
     return (await sdk()).deleteSession(id, { dir: this.d.settings().workspace })
   }
 
-  /** The live session's skills and slash commands; before it starts, the skills on disk. */
   async commands(): Promise<AgentCommand[]> {
     const list = await this.q?.supportedCommands()
     return (
@@ -650,7 +641,6 @@ export class AgentService {
     }))
   }
 
-  /** Turns a server on or off; turning a failed one on reconnects it. */
   async mcpToggle(name: string, enabled: boolean): Promise<void> {
     if (!this.q) throw new Error('Send a message first: MCP servers start with the session.')
     const now = (await this.q.mcpServerStatus()).find((m) => m.name === name)

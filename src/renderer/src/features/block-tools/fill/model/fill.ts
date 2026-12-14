@@ -1,5 +1,3 @@
-// Fill (DESIGN › Tool options): what one click changes. Connected and Air spread from the clicked cell through
-// its six sides; Replace takes every block of the clicked kind. All stay inside the limit box.
 import type { Cell } from '@/entities/viewer/model/inspection'
 import {
   SIDES,

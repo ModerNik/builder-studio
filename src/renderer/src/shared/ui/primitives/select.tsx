@@ -48,7 +48,6 @@ function SelectTrigger({
 }: React.ComponentProps<typeof SelectPrimitive.Trigger> & {
   size?: 'sm' | 'default'
   variant?: SelectTriggerVariant
-  /** Optional leading icon or badge rendered before the selected value. */
   leading?: React.ReactNode
 }): React.ReactElement {
   const props = useFieldControl(rest)
@@ -132,9 +131,7 @@ function SelectItem({
   icon,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Item> & {
-  /** A second line under the label (not shown in the trigger). */
   description?: React.ReactNode
-  /** Optional leading icon aligned beside the label (not shown in the trigger). */
   icon?: React.ReactNode
 }): React.ReactElement {
   return (

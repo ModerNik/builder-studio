@@ -4,7 +4,6 @@ import type { DockAction, Tier } from '@/shared/lib/layout'
 export interface WorkbenchContextValue {
   tier: Tier
   openPanels?: string[]
-  /** Open, close or switch dock panels (the toggles, Ctrl I / J / `). */
   dock: (action: DockAction) => void
 }
 

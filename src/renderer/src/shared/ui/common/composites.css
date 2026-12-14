@@ -1,8 +1,5 @@
-/* Styles the app composites need beyond utilities: the stage sweep and the Markdown prose variants.
-   Tokens only; imported by the components that use them. */
 @reference '../../../app/styles/main.css';
 
-/* the current stage of a JobStageIndicator: a slow sweep; static half fill under reduced motion */
 .stage-sweep {
   background-image: linear-gradient(
     90deg,
@@ -30,9 +27,7 @@
   }
 }
 
-/* Markdown prose: docs (DESIGN.md, docs pages), chat (assistant replies, plans), log (design log rounds).
-   The older .markdown rules in main.css stay for screens not yet on the kit.
-   In the components layer, so utilities on the same element still win. */
+/* In the components layer so utilities on the same element still win. */
 @layer components {
   .prose {
     user-select: text;

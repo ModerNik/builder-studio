@@ -1,15 +1,13 @@
-// Block icons: each block state drawn once, isometric, from the game's textures with the game's face shading,
-// into a cached image URL. A few draw per frame, so a picker grid fills in without a stall.
 import { useEffect, useSyncExternalStore } from 'react'
 import { THREE, type Resources } from '@/entities/viewer/lib/render'
 import { acquirePack, releasePack } from '@/entities/viewer/lib/pack'
 import { BUCKETS, Mesher } from '@/entities/viewer/lib/render/mesher'
 import { CUTOUT, OPAQUE } from '@/entities/viewer/lib/render/resources'
 
-const SIZE = 64 // pixels; tiles show them at 36 to 48
+const SIZE = 64
 const STRIDE = 11 // the mesher's vertex layout: position, normal, uv, color
 const BUDGET = 8 // milliseconds of drawing per frame
-const IDLE_MS = 10_000 // the drawing context is freed this long after the last icon
+const IDLE_MS = 10_000
 // the game shades faces by direction: top, bottom, north and south, east and west
 const shade = (ny: number, nz: number): number =>
   ny > 0.5 ? 1 : ny < -0.5 ? 0.5 : Math.abs(nz) > 0.5 ? 0.8 : 0.6
@@ -31,7 +29,6 @@ camera.position.set(Math.SQRT1_2 * Math.cos(Math.PI / 6), 0.5, Math.SQRT1_2 * Ma
 camera.position.multiplyScalar(4)
 camera.lookAt(0, 0, 0)
 
-/** Draw one icon as a PNG data URL; '' for a block that draws nothing. */
 function draw(res: Resources, materials: THREE.Material[], state: string): string {
   clearTimeout(idle)
   gl ??= new THREE.WebGLRenderer({ alpha: true, antialias: true })
@@ -101,7 +98,6 @@ class Painter {
     this.materials = []
     releaseSoon()
   }
-  /** The state's icon: a URL, '' when it draws nothing, undefined until drawn. */
   get(state: string): string | undefined {
     const url = this.urls.get(state)
     if (url === undefined && !this.queue.has(state)) {
@@ -134,7 +130,6 @@ class Painter {
       this.schedule()
     })
   }
-  // once per drawn batch: each update re-renders the pickers
   private notify(): void {
     this.lookup = (state) => this.get(state)
     this.listeners.forEach((cb) => cb())

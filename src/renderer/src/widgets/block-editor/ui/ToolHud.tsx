@@ -1,5 +1,3 @@
-// The tool HUD (DESIGN › Tool HUD): the tool and its settings, or what Select selected, on one line in the
-// viewer's bottom-start corner, so they show with the Editor panel closed. Read-only; the Edit tab changes them.
 import type { ReactElement } from 'react'
 import { Kbd } from '@/shared/ui/primitives/kbd'
 import { ViewerOverlay } from '@/entities/viewer/ui/ViewerOverlay'
@@ -11,7 +9,6 @@ export function ToolHud({
 }: {
   label: string
   summary: string
-  /** Keys that work now, each with what it does: "- = size". */
   keys: { keys: string[]; label: string }[]
 }): ReactElement {
   return (

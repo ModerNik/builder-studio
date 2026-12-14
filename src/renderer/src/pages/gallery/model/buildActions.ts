@@ -1,4 +1,3 @@
-// What the Gallery's dialogs do: create a build (empty or from a schematic), rename one, delete one.
 import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -30,7 +29,6 @@ export function useGalleryLayout(
   return [layout, setLayout]
 }
 
-/** No workspace yet: reopen first-run setup at the workspace step. */
 export const openSetup = (): void =>
   void studio.setup
     .progress({ step: 'workspace', completed: false })
@@ -51,7 +49,6 @@ export function useNewBuild(
   const [selectedVersion, setSelectedVersion] = useState<string | null>(null)
   const minecraftVersion = selectedVersion ?? defaultVersion
   const schematic = useSchematicFile(undefined, minecraftVersion)
-  // a chosen file names the build when the name is still empty
   const file = {
     ...schematic,
     choose: async () => {
@@ -148,7 +145,6 @@ export function useRenameBuild(
   return { to, setTo, error, submit }
 }
 
-/** Delete keeps the knowledge: the size of out/ for the confirm text, and the archive call. */
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- the dialog reads all of it
 export function useDeleteBuild(name: string | null) {
   const size = useQuery({

@@ -8,7 +8,6 @@ import { Cell, Grid, Narrow, Sub, Touch } from '../composites-demo'
 
 export const meta = { group: 'Status', title: 'Job progress' }
 
-/** A draft that walks its stages, so the live region, sweep and timer can be seen moving. */
 function LiveDraft(): ReactElement {
   const [run, setRun] = useState<{ stage: number; state: JobState; seconds: number }>({
     stage: 0,

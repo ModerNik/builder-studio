@@ -1,8 +1,3 @@
-// Variants (G6-4-VA, lanes side by side): one brief or feedback, A/B/C… agent sessions at once, each on
-// its own <part>_<L> files (main/lanes.ts holds them to it). Each lane is a narrow Agent panel built from the
-// kit's chat parts: header with letter, status, cost and Stop, the transcript and a compact composer. Up to
-// four lanes fit at 1440; more scroll sideways and the lane switcher jumps to them. Phone shows one lane.
-// Logic: lib/variants.ts (store), lib/lanes.ts (prompts, files, lane status).
 import { useState, type ReactElement } from 'react'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { Columns3, Paperclip, Send, Square } from 'lucide-react'
@@ -188,7 +183,6 @@ function Setup({
   const { starting, start: startRound } = useStartVariants(build, onStarted)
   const letters = LETTERS.slice(0, count)
   const okPart = /^[\w-]+$/.test(part)
-  // a ref deleted on the board drops out of what is sent
   const attached: Ref[] = refs.filter((r) => picked.includes(r.id))
 
   const start = (): Promise<void> =>

@@ -1,4 +1,3 @@
-// Settings › Advanced: documentation, diagnostics and the manual program and folder overrides.
 import { useState, type ReactElement } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
@@ -31,7 +30,7 @@ const FIELDS: {
     | 'assets'
     | 'resources'
   label: string
-  empty?: string // the placeholder when nothing is detected
+  empty?: string
   hint?: string
 }[] = [
   { key: 'claude', label: 'Claude Code program' },

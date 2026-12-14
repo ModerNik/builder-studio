@@ -1,4 +1,3 @@
-// The Workspace Editor dock (G6.1 A): Edit, Parts, Checks and Materials tabs for the open version.
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight, LocateFixed, MessageSquarePlus, Play, ScanSearch } from 'lucide-react'
@@ -65,7 +64,6 @@ export function Editor({
   edit: BlockEditor
   onShowNewest: () => void
   version: BuildVersion | null
-  /** The build tools are ready. */
   engine: boolean
   linter: LinterSettings
   onLinterEnabled: (enabled: boolean) => void
@@ -231,7 +229,6 @@ function PaneHead({ title, children }: { title: string; children?: ReactNode }):
   )
 }
 
-/** Why the Edit tab cannot edit right now, and the way there. */
 function EditNotice({
   blocked,
   onShowNewest
@@ -264,7 +261,6 @@ function EditNotice({
   )
 }
 
-/** Points at the Settings section that fixes it. */
 export function SetupHint({ text, section }: { text: string; section: Section }): ReactElement {
   return (
     <Alert
@@ -296,7 +292,6 @@ function AnalysisRequest({ size, onRun }: { size: number; onRun: () => void }): 
   )
 }
 
-/** The ops that built this version, biggest first, with the code that opened the selected ones. */
 function PartsList({
   parts,
   selected,

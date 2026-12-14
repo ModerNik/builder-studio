@@ -1,16 +1,13 @@
-// Saving settings as they change, and what the app detects for empty fields.
 import { useMutation, useQuery, type UseMutationResult } from '@tanstack/react-query'
 import { queryClient, studio } from '@/shared/api/studio'
 import { reloadWorkspace } from './settings'
 import { useDetected } from '@/entities/settings/model/detected'
 import type { Settings } from '@shared/api'
 
-/** Settings that only take effect after the window reloads. */
 const RELOAD_KEYS = ['provider', 'codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const
 // saves run one after another, each on top of the last saved settings
 let queue: Promise<unknown> = Promise.resolve()
 
-/** Saves a change on its own: no Save button. */
 export function useSaveSettings(): UseMutationResult<
   { prev: Settings; next: Settings },
   Error,
@@ -52,7 +49,6 @@ export type PathKey = Exclude<
   | 'git'
 >
 
-/** What the app uses when a field is empty: shown as the gray placeholder. Detected first, else the resolved path. */
 export function useLocations(): Partial<Record<PathKey, string>> {
   const paths = useQuery({ queryKey: ['paths'], queryFn: () => studio.settings.checkPaths() })
   const detected = useDetected().data ?? {}
@@ -62,7 +58,6 @@ export function useLocations(): Partial<Record<PathKey, string>> {
   ])
 }
 
-/** Settings whose saved path doesn't exist on disk: the field says so before anything fails. */
 export function useMissingPaths(): Set<string> {
   const paths = useQuery({ queryKey: ['paths'], queryFn: () => studio.settings.checkPaths() })
   return new Set((paths.data ?? []).filter((p) => !p.ok).map((p) => p.name))

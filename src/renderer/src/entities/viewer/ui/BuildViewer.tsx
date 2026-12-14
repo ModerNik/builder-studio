@@ -1,5 +1,3 @@
-// <BuildViewer>: the one boundary around the 3D renderer (./render, our own on three.js). Everything else in the
-// app talks to these props.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import * as THREE from 'three'
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
@@ -33,7 +31,7 @@ export type { ViewSync } from '../model/view-sync'
 export interface Marker {
   cell: Cell
   color: string
-  label?: string // drawn above the cell, always facing the camera (review pins)
+  label?: string
 }
 /** A cell the pointer is over: the face it hit points along `normal`; `adjacent` is the cell beyond that face. */
 export interface ViewerHit {
@@ -58,9 +56,7 @@ const BOX_TONES = {
   erase: '--danger-solid',
   select: '--primary-solid'
 } as const
-/** A drag that draws (DESIGN › Drawing on the view): it starts on the build, moves, then ends or is canceled. */
 export type StrokePhase = 'start' | 'move' | 'end' | 'cancel'
-/** A cell a tool is about to change (DESIGN › Edit ghost): tinted with `color`, or removed. */
 export interface GhostCell {
   cell: Cell
   color?: string
@@ -68,7 +64,6 @@ export interface GhostCell {
 }
 /** The loaded file's own blocks, under the hand edits drawn over it. */
 export interface BlockReader {
-  /** The file's block at a cell; null outside it. */
   at: (cell: Cell) => string | null
   /** The cells the file and the edits drawn over it span. */
   box: () => { min: Cell; max: Cell } | null
@@ -95,25 +90,20 @@ interface Props {
   viewRequest?: number
   gizmoTarget?: HTMLElement | null
   look?: Look
-  clipY?: number | null // show cells with y <= clipY
+  clipY?: number | null
   markers?: Marker[]
   focus?: { cell: Cell; t: number } | null // fly the camera to a cell (t: change it to fly again)
   inspectCell?: { cell: Cell; t: number } | null // inspect and focus a coordinate in the current file
   // state: the build's block at cell, also where an overlay was hit; add: shift was held
   onPick?: (p: ViewerPick) => void
-  /** The cell under the pointer while it moves over the view without a button held; null off the build. */
   onHover?: (p: ViewerHit | null) => void
-  /** Hand edits drawn over the file, cell for cell. */
   edits?: EditLayer
   /** Where the file's (0, 0, 0) sits in build coordinates: the ground axes cross at the build's own origin. */
   origin?: readonly number[]
-  /** Boxes over the build: the hovered cell, where a block would go, what is selected. */
   editBoxes?: EditBox[]
   /** Set it and a left-drag that starts on the build draws instead of orbiting. */
   onStroke?: (phase: StrokePhase, hit: ViewerHit | null, shift: boolean) => void
-  /** The cells a tool is about to change, drawn through the build. */
   ghost?: GhostCell[]
-  /** The Ruler's two cells: axis legs with block counts and the straight distance, drawn through the build. */
   measure?: Measure | null
   /** Transform's handles at cell `at`: arrows move it a block at a time, the Y ring turns `turns` a quarter
    *  turn (clockwise seen from above) at a time. */
@@ -123,13 +113,11 @@ interface Props {
     onMove: (at: Cell) => void
     onTurn: (turns: number) => void
   } | null
-  /** Gets a reader for the loaded file's blocks, and null while there is none. */
   onReader?: (reader: BlockReader | null) => void
   onStats?: (s: ViewerStats) => void
-  onFps?: (fps: number) => void // sampled once a second while the viewer is rendering
+  onFps?: (fps: number) => void
   shared?: boolean // mesh against one app-wide pack and atlas (several viewers on a screen)
-  sync?: ViewSync // viewers holding the same ViewSync follow each other's camera
-  // more files drawn over the build, cell for cell from the min corner (the voxel diff's tinted glass)
+  sync?: ViewSync
   overlays?: ViewerOverlayFile[]
   onOverlayProgress?: (key: string, progress: BridgeProgress | null) => void
   /** Incoming schematic, positioned by its destination minimum corner. */
@@ -154,7 +142,6 @@ interface TransformHandleSpec {
   showZ?: boolean
 }
 
-/** Wire one or more TransformControls to `target` with camera sync, orbit-lock, and clean teardown. */
 function mountTransformControls(
   renderer: Renderer,
   canvas: HTMLCanvasElement,
@@ -208,9 +195,8 @@ const cellBox = (b: Box): THREE.Box3 =>
     new THREE.Vector3(...b.max).addScalar(0.5)
   )
 
-const ORBIT = { pitch: 30, yaw: 45 } // the free view's first framing
+const ORBIT = { pitch: 30, yaw: 45 }
 
-/** Fly a perspective camera to 24 blocks from a cell, along the current view direction. */
 function focusCell(renderer: Renderer, cell: Cell): void {
   const cm = renderer.cameras
   const target = new THREE.Vector3(...cell)
@@ -219,7 +205,6 @@ function focusCell(renderer: Renderer, cell: Cell): void {
   cm.lookAt(target.clone().addScaledVector(dir, 24), target)
 }
 
-/** Light-gray lines `step` blocks apart under the build, through the corner of cell `origin`. */
 function gridUnder(box: Box, origin: Cell, step: number): THREE.LineSegments {
   const [x0, x1] = gridSpan(box.min[0], box.max[0], origin[0], step)
   const [z0, z1] = gridSpan(box.min[2], box.max[2], origin[2], step)
@@ -238,7 +223,6 @@ function gridUnder(box: Box, origin: Cell, step: number): THREE.LineSegments {
   return grid
 }
 
-/** X and Z lines on the floor through the corner of cell `origin`: solid toward plus, faint toward minus. */
 function groundAxes(box: Box, origin: Cell, margin = 8): THREE.Group {
   const group = new THREE.Group()
   const y = box.min[1] - 0.5
@@ -303,7 +287,7 @@ export function BuildViewer({
   const holder = useRef<HTMLDivElement>(null)
   const canvasEl = useRef<HTMLCanvasElement | null>(null)
   const r = useRef<Renderer | null>(null)
-  const t0 = useRef(0) // load start, for the time to first meshed frame
+  const t0 = useRef(0)
   const latest = useRef({
     src,
     view,
@@ -341,9 +325,9 @@ export function BuildViewer({
     src: string | null
   } | null>(null)
   const inspected = useRef<Props['inspectCell']>(null)
-  const [ready, setReady] = useState(false) // renderer and pack loaded
+  const [ready, setReady] = useState(false)
   const [orientation, setOrientation] = useState<Orientation>([0, 0, 0, 1])
-  const [said, setSaid] = useState({ text: null as string | null, at: 0 }) // the gizmo's last choice
+  const [said, setSaid] = useState({ text: null as string | null, at: 0 })
   const projection = useProjection((s) => s.projection)
   const [requestedView, setRequestedView] = useState<{ view: ViewName } | null>(null)
   const appliedView = useRef<typeof requestedView>(null)
@@ -375,7 +359,7 @@ export function BuildViewer({
   }, [placement])
   const [shown, setShown] = useState(0) // bumps when a hidden viewer (Sheet tab) with a pending framing is shown
   const unframed = useRef(false)
-  const [status, setStatus] = useState('') // a load failure
+  const [status, setStatus] = useState('')
   const [progress, setProgress] = useState<{ label: string; frac?: number } | null>(null)
   const box = useRef<Box | null>(null)
   const originals = useRef(new Map<string, string>()) // the file's blocks under the hand edits
@@ -403,7 +387,6 @@ export function BuildViewer({
     canvasEl.current = canvas
     let disposed = false
     let cleanup = (): void => {}
-    // the pack is parsed and the atlas built once for every shared viewer
     const resources = shared ? acquirePack(pack) : loadPack(pack)
     void resources
       .catch((e) => {
@@ -451,13 +434,11 @@ export function BuildViewer({
     return () => {
       disposed = true
       cleanup()
-      // kept warm at zero references: the next build opens without parsing the pack again
       if (shared) releasePack(pack)
       canvas.remove()
     }
   }, [pack, shared])
 
-  // (re)load the file
   useEffect(() => {
     const renderer = r.current
     mainId.current = `build-${++loadSequence.current}`
@@ -488,7 +469,6 @@ export function BuildViewer({
       })
       if (!obj || stale) return
       loadedSource.current = src
-      // the file's own size, for the slider and Activity stats
       box.current = obj.box
       setProgress(null)
       latest.current.onStats?.({
@@ -596,7 +576,6 @@ export function BuildViewer({
     r.current?.invalidate()
   }, [theme, placementLoaded])
 
-  // Transform's handles (DESIGN › Transform handles) on an empty target at the moved selection's cell
   const latestTransform = useRef(transform)
   useLayoutEffect(() => {
     latestTransform.current = transform
@@ -692,14 +671,12 @@ export function BuildViewer({
     r.current?.invalidate()
   }, [theme, handlesMade])
 
-  // the look: lights, background, SSAO
   useEffect(() => {
     const renderer = r.current
     if (!renderer || (!box.current && !placementDrag.current)) return
     applyLook(renderer, { ...DEFAULT_LOOK, look })
   }, [look, loaded, overlaid, placementLoaded])
 
-  // camera preset
   useEffect(() => {
     const renderer = r.current
     const b = frameBounds()
@@ -719,7 +696,6 @@ export function BuildViewer({
     renderer.scene.fog = null
   }, [view, viewRequest, requestedView, loaded, shown, placementLoaded])
 
-  // a projection switch keeps the direction the camera looks from
   const reproject = (next: Projection): void => {
     const renderer = r.current
     const b = frameBounds()
@@ -754,7 +730,6 @@ export function BuildViewer({
     }
   }, [ready, showGizmo])
 
-  // the floor grid's step: lines stay 8px apart on screen as the view zooms (DESIGN › Floor grid)
   const [step, setStep] = useState(1)
   useEffect(() => {
     const cm = r.current?.cameras
@@ -774,7 +749,6 @@ export function BuildViewer({
     return () => cm.removeEventListener('change', update)
   }, [ready])
 
-  // the floor grid and the ground axes
   useEffect(() => {
     const renderer = r.current
     const obj = main()
@@ -789,7 +763,6 @@ export function BuildViewer({
     }
   }, [loaded, theme, ox, oy, oz, step])
 
-  // Y-clip: a clipping plane on every material, so no remesh
   useEffect(() => {
     const renderer = r.current
     if (!renderer || !main() || !loaded) return
@@ -800,7 +773,6 @@ export function BuildViewer({
     renderer.invalidate()
   }, [clipY, loaded, overlaid])
 
-  // overlays: extra schematics in the build's coordinates, so their cells line up with its cells
   const overlayKey = overlays.map((o) => o.src).join('\n')
   useEffect(() => {
     const renderer = r.current
@@ -880,7 +852,6 @@ export function BuildViewer({
     renderer.invalidate()
   }, [visibleKey, overlaid, overlayKey, hideBuild, loaded, clipY, look, theme])
 
-  // markers (lint cells): small colored cubes in the schematic group
   // keyed by content: callers rebuild the array every render, and each rebuild makes new GPU objects
   const markerKey = JSON.stringify(markers)
   useEffect(() => {
@@ -920,12 +891,11 @@ export function BuildViewer({
     }
   }, [markerKey, loaded])
 
-  // fly to a cell: perspective camera 24 blocks out along the current view direction
   useEffect(() => {
     const renderer = r.current
     if (!renderer || !main() || !loaded || !focus) return
     focusCell(renderer, focus.cell)
-    useProjection.setState({ projection: 'perspective' }) // the camera flew in perspective
+    useProjection.setState({ projection: 'perspective' })
   }, [focus, loaded])
 
   useEffect(() => {
@@ -964,8 +934,6 @@ export function BuildViewer({
     focusCell(renderer, picked.cell)
   }, [inspectCell, src, loaded])
 
-  // camera sync: the viewer the user last touched publishes its camera, the others copy it
-  // (schematic coordinates are world coordinates: every file's cells sit at their own coordinates)
   useEffect(() => {
     const renderer = r.current
     if (!sync || !renderer || !ready) return
@@ -1005,8 +973,6 @@ export function BuildViewer({
     }
   }, [sync, ready])
 
-  // pick: a click (not a drag) raycasts the schematic meshes; half a block against the face normal, rounded.
-  // Hover does the same while the pointer moves with no button held, once a frame.
   useEffect(() => {
     const el = holder.current! // clicks bubble up from the canvas the renderer effect creates
     let down: { x: number; y: number } | null = null
@@ -1069,7 +1035,7 @@ export function BuildViewer({
       down = { x: e.clientX, y: e.clientY }
       if (e.button !== 0 || e.altKey || stroke !== null || !latest.current.onStroke) return
       const hit = hitAt(e)
-      if (!hit || !r.current) return // empty space: orbit
+      if (!hit || !r.current) return
       stroke = e.pointerId
       r.current.cameras.controls.enabled = false
       el.setPointerCapture(e.pointerId)
@@ -1089,7 +1055,7 @@ export function BuildViewer({
         return
       }
       if (!latest.current.onHover || frame !== null) return
-      if (e.buttons) return void latest.current.onHover(null) // orbiting
+      if (e.buttons) return void latest.current.onHover(null)
       frame = requestAnimationFrame(() => {
         frame = null
         latest.current.onHover?.(hitAt(e))
@@ -1113,7 +1079,6 @@ export function BuildViewer({
     }
   }, [])
 
-  // hand edits: set the layer's cells over the file; each apply works from the latest layer
   useEffect(() => {
     const obj = main()
     if (!obj || !loaded || !edits) return
@@ -1169,7 +1134,6 @@ export function BuildViewer({
     }
   }, [editBoxes, theme])
 
-  // the cells a tool is about to change: one instanced cube each, drawn through the build
   useEffect(() => {
     const renderer = r.current
     if (!renderer || !ghost?.length) return
@@ -1200,7 +1164,6 @@ export function BuildViewer({
     }
   }, [ghost, theme])
 
-  // the Ruler (DESIGN › Ruler legs): X, Z and Y legs in their axis colors, then a dashed straight line
   const measureKey = measure ? JSON.stringify(measure) : null
   useEffect(() => {
     const renderer = r.current

@@ -1,8 +1,5 @@
-// Made-up preview images for kit specimens, drawn as SVG data URLs so the kit needs no files.
-
 const url = (svg: string): string => `data:image/svg+xml,${encodeURIComponent(svg)}`
 
-/** A sketch of a build: a banded tower on a stone base, against a sky. */
 export function towerSketch(sky: string, bands: [string, string], w = 320, h = 200): string {
   const tw = w * 0.18
   const x = w / 2 - tw / 2
@@ -17,7 +14,6 @@ export function towerSketch(sky: string, bands: [string, string], w = 320, h = 2
   )
 }
 
-/** A pixel sprite: a w×h grid of block colors. */
 export function sprite(colors: string[], seed: number, n = 12): string {
   let cells = ''
   for (let y = 0; y < n; y++)

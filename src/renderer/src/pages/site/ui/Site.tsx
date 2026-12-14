@@ -1,5 +1,3 @@
-// Build location (Variant B — Slim Inspector Rail): interactive BlueMap-style 3D world map with
-// auto-adaptive Scout Terrain (before a draft exists) and Place Build (once a .litematic exists).
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import {
@@ -79,7 +77,6 @@ function Location({ name }: { name: string }): ReactElement {
   const [jumpX, setJumpX] = useState(0)
   const [jumpZ, setJumpZ] = useState(0)
 
-  // Register the Slim Inspector Rail as a native Workbench right dock panel (collapsible, Sheet on phone)
   const railPortal = usePortalPanel({
     id: 'site-inspector',
     side: 'right',
@@ -123,7 +120,6 @@ function Location({ name }: { name: string }): ReactElement {
     loc.setAreaBox(next)
   }
 
-  // ── Slim Inspector Rail (Variant B) ──
   const rail = (
     <div className="@container flex h-full min-h-0 flex-col bg-surface-panel">
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3.5">
@@ -136,7 +132,6 @@ function Location({ name }: { name: string }): ReactElement {
           </div>
         ) : (
           <>
-            {/* Auto-adaptive mode switch: only shown once a .litematic draft exists */}
             {loc.hasDrafts && (
               <SegmentedControl
                 size="sm"
@@ -150,7 +145,6 @@ function Location({ name }: { name: string }): ReactElement {
               </SegmentedControl>
             )}
 
-            {/* Dimension & folder picker */}
             <div className="flex items-center gap-1.5">
               <Select
                 value={loc.dimension}
@@ -182,7 +176,6 @@ function Location({ name }: { name: string }): ReactElement {
 
             <div className="flex flex-col gap-3">
               {loc.mode === 'area' ? (
-                /* ── Scout Terrain controls ── */
                 <>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-medium text-fg-secondary">
@@ -211,7 +204,6 @@ function Location({ name }: { name: string }): ReactElement {
                   )}
                 </>
               ) : (
-                /* ── Place Build controls ── */
                 <>
                   {versions.length > 1 && loc.activeVersionPath && (
                     <Select value={loc.activeVersionPath} onValueChange={loc.setActiveVersionPath}>
@@ -307,7 +299,6 @@ function Location({ name }: { name: string }): ReactElement {
               </Field>
             </div>
 
-            {/* Copyable ORIGIN chip */}
             <div className="flex items-center gap-1 rounded-lg border border-border-subtle bg-surface-sunken ps-2.5">
               <code className="min-w-0 flex-1 truncate font-mono text-xs tabular-nums text-fg">
                 {originLine}
@@ -318,7 +309,6 @@ function Location({ name }: { name: string }): ReactElement {
         )}
       </div>
 
-      {/* Pinned Save Footer */}
       <div className="border-t border-border-subtle p-3.5">
         <Button
           className="w-full"
@@ -397,7 +387,6 @@ function Location({ name }: { name: string }): ReactElement {
           onGroundStats={loc.setGroundStats}
           onHeightLookup={loc.setHeightLookup}
         >
-          {/* Floating Top Map Bar (Variant B) */}
           <ViewerToolbar label="World map controls">
             {loc.worlds.isPending ? (
               <Skeleton className="h-7 w-36" />

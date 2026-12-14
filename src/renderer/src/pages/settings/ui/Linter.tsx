@@ -1,4 +1,3 @@
-// Settings › Linter: master on/off switch and per-rule toggles for build checks.
 import type { ReactElement } from 'react'
 import { Button } from '@/shared/ui/primitives/button'
 import { Switch } from '@/shared/ui/primitives/switch'

@@ -1,5 +1,3 @@
-// Workspace Compare (G6.1 A): up to four versions side by side under one axis gizmo, or the changes between
-// the open version and a baseline.
 import { useState, type ReactElement } from 'react'
 import { Columns2, Diff as ChangesIcon, Layers } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'

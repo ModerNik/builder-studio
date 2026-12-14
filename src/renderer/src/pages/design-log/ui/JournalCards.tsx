@@ -1,5 +1,3 @@
-// Presentational cards for the Structured Build Journal: Status summary, Brief/Decisions sections,
-// collapsible Review round cards with clickable sheets and clean pin rows, and Export cards.
 import type { ReactElement } from 'react'
 import {
   Check,

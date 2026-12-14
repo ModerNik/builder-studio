@@ -1,4 +1,3 @@
-// Zoomable lightbox for agent-pushed render sheets (MCP `sheet` / embedded `show_sheet`).
 import { useState, type ReactElement } from 'react'
 import { Copy, Image } from 'lucide-react'
 import { TransformComponent, TransformWrapper } from 'react-zoom-pan-pinch'

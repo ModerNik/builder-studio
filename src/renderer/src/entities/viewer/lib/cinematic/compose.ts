@@ -1,4 +1,3 @@
-// Canvas 2D post-export helpers: crisp SSAA downscaling, tight auto-crop (alpha or solid sky), contact sheet tiling.
 import type { RenderImageFormat } from '@shared/api'
 
 /** Stepped high-quality downscale for 2x SSAA buffers (avoids shimmering on crisp Minecraft pixel textures). */
@@ -36,7 +35,6 @@ export interface CropRect {
   height: number
 }
 
-/** Pure bounding-box finder over raw RGBA pixels: crops transparent edges or uniform corner-color margins. */
 export function findCropRect(
   rgba: Uint8ClampedArray,
   width: number,
@@ -79,7 +77,6 @@ export function findCropRect(
   return { x, y, width: right - x, height: bottom - y }
 }
 
-/** Trim uniform background or transparent padding from a rendered canvas. */
 export function autoCropCanvas(
   source: HTMLCanvasElement,
   transparent: boolean,
@@ -104,7 +101,6 @@ export interface SheetTile {
   canvas: HTMLCanvasElement
 }
 
-/** Tile multiple angle canvases into one crisp labeled contact sheet (2 cols up to 4 views, else 3). */
 export function composeContactSheet(
   tiles: SheetTile[],
   opts: { width?: number; background?: string | null; labels?: boolean } = {}
@@ -135,7 +131,6 @@ export function composeContactSheet(
     const x = pad + col * (cellW + pad)
     const y = pad + row * (cellH + pad)
 
-    // Subtle tile frame when opaque
     if (opts.background) {
       ctx.fillStyle = 'rgba(255,255,255,0.03)'
       ctx.fillRect(x, y, cellW, cellH)
@@ -175,7 +170,6 @@ export function composeContactSheet(
   return out
 }
 
-/** Encode a canvas to raw Uint8Array bytes in the requested image format. */
 export async function encodeCanvas(
   canvas: HTMLCanvasElement,
   format: RenderImageFormat,

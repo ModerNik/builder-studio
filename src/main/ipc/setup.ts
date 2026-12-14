@@ -20,7 +20,6 @@ import type { IpcContext } from '../index'
 import { none, pickPath, type Handle } from './guard'
 import { perfEnabled, perfSample } from '../app/perf'
 
-/** First-run setup, the managed runtime, settings, updates and Minecraft game files. */
 export function registerSetup(ctx: IpcContext, handle: Handle): void {
   const {
     state,
@@ -133,7 +132,6 @@ export function registerSetup(ctx: IpcContext, handle: Handle): void {
         const git = installedGit(s.git)
         if (!git) throw new Error('Install Git first')
         await bootstrapWorkspace(s.workspace, s.git)
-        // An explicit edit changes the workspace identity, never the global configuration.
         for (const [key, value] of [
           ['user.name', name],
           ['user.email', email]

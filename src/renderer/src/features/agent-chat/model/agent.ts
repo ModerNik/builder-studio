@@ -1,6 +1,4 @@
-// The Agent panel's store: one thread per conversation, several live at once, each with its transcript, open
-// permission asks and agent state, fed by main's agent:* events. A thread belongs to `build`; `session` is the
-// stored session its next send resumes. `primary` is the provider's own state (login, models, provider switch).
+// `session` is the stored session a thread's next send resumes; `primary` is the provider's own state (login, models, provider switch).
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
@@ -57,7 +55,6 @@ export const useAgent = create<AgentStore>(() => ({
   }
 }))
 
-/** What the user picked and keeps across restarts. */
 type Prefs = {
   open: boolean
   model: string | null
@@ -128,7 +125,6 @@ export async function requestAgentPrefs(
 
 export const busy = (s: AgentState): boolean => s.status === 'running' || s.status === 'starting'
 
-/** The remembered mode, where this provider offers it. */
 export const startMode = (primary: AgentState): AgentMode => {
   const { mode } = useAgentPrefs.getState()
   return primary.capabilities.modes.includes(mode) ? mode : 'default'
@@ -166,9 +162,7 @@ const empty = (primary: AgentState): Thread =>
     ? none.thread
     : (none = { primary, thread: blank('', '', primary) }).thread
 
-/** The active thread (an empty stand-in, build '', while there is none). */
 export const activeThread = (s: AgentStore): Thread => s.threads[s.active] ?? empty(s.primary)
-/** Reads the active thread, see activeThread. */
 export const useThread = <T>(selector: (t: Thread) => T): T =>
   useAgent((s) => selector(activeThread(s)))
 
@@ -197,7 +191,6 @@ const fail = (id: string) => (e: unknown) =>
     ]
   }))
 
-/** Makes `id` active (adding `extra` threads first) and drops the active thread if nothing happened in it. */
 export function activate(id: string, extra: Thread[] = []): void {
   useAgent.setState((s) => {
     const threads = { ...s.threads, ...Object.fromEntries(extra.map((t) => [t.id, t])) }
@@ -295,7 +288,6 @@ void studio.agent.pending().then((asks) => {
   for (const { thread, ask } of asks) patch(thread, (t) => ({ asks: [...t.asks, ask] }))
 })
 
-/** A new empty thread on `build`, now active; its first send starts a new session titled `title`. */
 export function newThread(build: string, title: string | null = null): string {
   const id = crypto.randomUUID()
   activate(id, [{ ...blank(id, build, useAgent.getState().primary), title }])
@@ -311,7 +303,6 @@ export function follow(build: string): void {
   else newThread(build)
 }
 
-/** Switches to the thread holding `ref`, or opens it with its history in a new thread on the active build. */
 export async function openSession(ref: SessionRef, onBuild?: string): Promise<void> {
   const s = useAgent.getState()
   const live = Object.values(s.threads).find((t) => t.session === ref.id)
@@ -393,13 +384,11 @@ export async function setMode(mode: AgentMode): Promise<void> {
     await studio.agent.setMode(active, mode).catch(fail(active))
 }
 
-/** Clears the active thread's ghost-text prompt suggestion. */
 export function dismissSuggestion(): void {
   const { active } = useAgent.getState()
   if (active) patch(active, () => ({ suggestion: null }))
 }
 
-/** Implements a Codex plan (with optional user edits), switching back to the remembered working mode. */
 export async function implementPlan(editedPlan?: string): Promise<void> {
   const mode = startMode(useAgent.getState().primary)
   await setMode(mode)
@@ -410,7 +399,6 @@ export async function implementPlan(editedPlan?: string): Promise<void> {
   )
 }
 
-/** Sends revision feedback for a Codex plan while staying in Plan mode. */
 export async function revisePlan(feedback: string): Promise<void> {
   const text = feedback.trim()
   if (!text) return

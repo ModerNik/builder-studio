@@ -1,4 +1,3 @@
-// Settings › AI assistant: which provider drafts with you, its connection, and how many variants run at once.
 import type { ReactElement } from 'react'
 import { CircleCheck, CircleDashed, CircleX, LoaderCircle, TriangleAlert } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
@@ -17,7 +16,6 @@ import { clampCap } from '@/entities/settings/model/cap'
 import { useSaveSettings } from '@/entities/settings/model/save'
 import { useApiKey, useCodexLogin, useProviderChecks } from '../model/ai'
 
-/** A provider's check as a badge: Ready, API key needed, Sign-in needed, Not connected, Not reachable (Ollama), Checking…. */
 export function ProviderBadge({
   provider,
   check,
@@ -126,7 +124,6 @@ export function Ai({ settings }: { settings: Settings }): ReactElement {
   )
 }
 
-/** The chosen card's check: what it found, Check again, and how to sign in when it is signed out. */
 export function ProviderDetail({
   provider,
   check,

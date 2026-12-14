@@ -1,15 +1,3 @@
-// The S3 Workbench shell: title bar, screen tabs with dock toggles, and the screen with its docks.
-// It renders whatever screen it is given; tiers come from its own width (container-based, not the window).
-//
-// Focus order (Tab), and F6 / Shift F6 between these regions:
-//   1. Skip link ("Skip to the 3D view") → the screen
-//   2. Title bar: home, breadcrumb and build switcher, search, setup chip, app links
-//   3. Screen tabs: one Tab stop, arrow keys inside, then More
-//   4. Dock toggles
-//   5. The screen (toolbar, then the 3D view)
-//   6. Right dock columns, left to right
-//   7. Bottom dock
-// Sheets and dialogs trap focus and give it back to their trigger.
 import './shell.css'
 import { useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -70,17 +58,13 @@ export function WorkbenchShell({
   className,
   children
 }: {
-  /** Remembered layouts are kept per id and tier, e.g. `workspace` and `review`. */
   layoutId: string
   titleBar: ReactNode
-  /** No screens and no panels: an app page (Gallery, Settings) with no document-tabs row. */
   screens: Screen[]
   screen: string
   onScreenChange: (id: string) => void
   panels: WorkbenchPanel[]
-  /** Names where the skip link goes, e.g. "Skip to the 3D view". */
   skipLabel?: string
-  /** Register the shell's shortcuts (one shell per window does). */
   shortcuts?: boolean
   /** Kit preview: draws the caption inset at a fixed width, without a window drag region, and no landmarks. */
   preview?: { captionInset: number }
@@ -107,7 +91,6 @@ export function WorkbenchShell({
     return el
   })
 
-  // remembered per layout and tier: open panels, the tab in front, sizes
   const key = `bs.workbench.${layoutId}.${tier}`
   const [store, setStore] = useState<Record<string, Remembered>>({})
   const load = (): Remembered =>
@@ -138,7 +121,6 @@ export function WorkbenchShell({
   const byId = new Map(panels.map((p) => [p.id, p]))
   const pick = (ids: string[]): WorkbenchPanel[] => ids.map((id) => byId.get(id)!)
 
-  // F6 / Shift F6: the next region after the one holding focus
   const cycleRegion = (back: boolean): void => {
     const regions = [
       ...(root.current?.querySelectorAll<HTMLElement>('[data-workbench-region]') ?? [])
@@ -201,7 +183,6 @@ export function WorkbenchShell({
   const bottomPanels = panels.filter((p) => p.side === 'bottom')
   const compactBar = tier === 'tablet' || tier === 'phone'
   const rightKey = layout.columns.map((c) => c.join('+')).join('|')
-  // A shared dock uses the largest minimum of its panels.
   const minimumWidth = (id: string): number => {
     if (id === 'assistant') return 22 * remPx()
     if (id === 'editor') return 21 * remPx()

@@ -1,5 +1,3 @@
-// Transcript text items: the user's message, the assistant's reply, system notes, and the chips
-// attachments and context arrive as.
 import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import {
   FileText,
@@ -51,7 +49,6 @@ function RemoveButton({ label, onClick }: { label: string; onClick: () => void }
   )
 }
 
-/** A file attached to a message: an image thumbnail or the file name; × removes it before sending. */
 export function AttachmentChip({
   file,
   onRemove
@@ -95,7 +92,6 @@ export function AttachmentChip({
   )
 }
 
-/** Context that goes with the next message: selected parts, attached refs. */
 export function ContextChip({
   icon: Icon,
   children,
@@ -105,7 +101,6 @@ export function ContextChip({
 }: {
   icon: LucideIcon
   children: ReactNode
-  /** The full context sent, as the tooltip. */
   title?: string
   onRemove?: () => void
   removeLabel?: string
@@ -278,7 +273,6 @@ function MessageTimestamp({ timestamp }: { timestamp?: number }): ReactElement |
   )
 }
 
-/** The user's message: right-aligned, plain text as typed, with attachments and hover/focus quick actions. */
 export function MessageBubble({
   children,
   attachments,
@@ -380,7 +374,6 @@ export function MessageBubble({
   )
 }
 
-/** The assistant's reply as chat prose; while streaming it is marked busy so readers wait for the end. */
 export function AssistantMessage({
   children,
   streaming = false,
@@ -418,7 +411,6 @@ export function AssistantMessage({
   )
 }
 
-/** A line from the app, not a person: session started, compacted, an error. Centered, mono, quiet. */
 export function SystemNote({
   children,
   tone = 'neutral',

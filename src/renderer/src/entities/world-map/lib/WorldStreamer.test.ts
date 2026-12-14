@@ -126,7 +126,6 @@ describe('WorldStreamer', () => {
     streamer.update(64, 64, 500, '3d')
     await flush()
 
-    // Subsequent update ticks must not re-fetch the failed region
     streamer.update(64, 64, 500, '3d')
     streamer.update(64, 64, 500, '3d')
     await flush()
@@ -258,7 +257,6 @@ describe('WorldStreamer', () => {
 
     streamer.update(256, 256, 500, '3d')
     await flush()
-    // Queued, not mounted yet
     expect(streamer.hasPendingMounts()).toBe(true)
     expect(streamer.lowresGroup.children.length).toBe(0)
 
@@ -270,7 +268,6 @@ describe('WorldStreamer', () => {
     await flush()
     expect(fetchLowres).toHaveBeenCalledTimes(2)
 
-    // Second flush mounts the remaining region
     expect(streamer.flushMounts(4)).toBe(true)
     expect(streamer.lowresGroup.children.length).toBe(2)
     expect(streamer.hasPendingMounts()).toBe(false)

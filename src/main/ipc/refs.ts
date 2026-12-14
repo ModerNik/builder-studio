@@ -7,7 +7,6 @@ import { addRef, listRefs, removeRef, updateRef } from '../workspace/refs'
 import type { IpcContext } from '../index'
 import type { Handle } from './guard'
 
-/** The reference board. */
 export function registerRefs(ctx: IpcContext, handle: Handle): void {
   const { trash } = ctx
   const refsDir = (build: string): string => join(buildDir(resolved().workspace, build), 'refs')

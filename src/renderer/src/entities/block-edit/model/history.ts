@@ -1,5 +1,4 @@
-// Hand edits and their undo history. The layer maps build cells ("x,y,z") to a block state, or null where a
-// block was removed; each edit keeps every cell's layer entry before and after, so undo and redo are exact.
+// Build-cell ("x,y,z") edit layer: string = block state, null = removed block.
 import type { EditsFile } from '@shared/api'
 import type { ToolId } from './edit'
 
@@ -20,7 +19,6 @@ export const EMPTY: History = { layer: new Map(), edits: [], cursor: 0 }
 const put = (layer: Map<string, string | null>, key: string, e: Entry): void =>
   void (e === undefined ? layer.delete(key) : layer.set(key, e))
 
-/** Record and apply an edit; it drops the edits that were undone. Cells already as asked are left out. */
 export function commit(
   h: History,
   label: string,
@@ -41,7 +39,6 @@ export function commit(
   return { layer, edits, cursor: edits.length }
 }
 
-/** Undo or redo up to `cursor` edits applied. */
 export function moveTo(h: History, cursor: number): History {
   const to = Math.max(0, Math.min(cursor, h.edits.length))
   if (to === h.cursor) return h
@@ -55,7 +52,6 @@ export function moveTo(h: History, cursor: number): History {
   return { ...h, layer, cursor: to }
 }
 
-/** The layer as data/edits.json holds it. */
 export function encodeLayer(layer: Layer): EditsFile {
   const states: string[] = []
   const index = new Map<string, number>()

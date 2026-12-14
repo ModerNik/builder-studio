@@ -11,7 +11,6 @@ import { Cell, Grid, Narrow, Sub } from '../composites-demo'
 
 export const meta = { group: 'Data display', title: 'Values and read-outs' }
 
-// measured block colors as the app reads them from block_colors.json (sample values)
 const BLOCKS: [string, string | null, number][] = [
   ['minecraft:stone_bricks', 'rgb(122,121,122)', 4210],
   ['minecraft:spruce_planks', 'rgb(115,85,49)', 1876],

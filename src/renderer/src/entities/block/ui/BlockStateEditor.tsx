@@ -1,5 +1,3 @@
-// A block's header and one control per property: segments for a few values, a select for more, a switch for
-// true or false, a number field for numbers. Under 22rem each name sits above its control.
 import { useId, type ReactElement } from 'react'
 import { Star } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
@@ -92,7 +90,6 @@ export function BlockStateEditor({
   className
 }: {
   block: BlockInfo
-  /** The state's properties; missing ones show the block's defaults. */
   props: Record<string, string>
   onChange: (props: Record<string, string>) => void
   icon?: string

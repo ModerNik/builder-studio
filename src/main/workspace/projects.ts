@@ -1,4 +1,3 @@
-// ProjectService: builds/* read straight from the repo (DESIGN.md, out/), refreshed by a chokidar watch.
 import { watch, type FSWatcher } from 'chokidar'
 import { existsSync, readFileSync } from 'fs'
 import { mkdir, readdir, readFile, rename, stat } from 'fs/promises'
@@ -69,7 +68,6 @@ function originOf(content: string): [number, number, number] | undefined {
   }
 }
 
-/** The `## Status` bullets, the `### Round N: title` headings and the `### Shipped <stem> (date)` headings Export adds. */
 export function parseDesign(md: string): { status: string[]; rounds: Round[]; shipped: string[] } {
   const status: string[] = []
   const rounds: Round[] = []
@@ -220,7 +218,6 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
   }
 }
 
-/** builds/<name> with a build.py or DESIGN.md; folders starting with _ hold more builds one level down. */
 export async function listBuilds(repo: string): Promise<BuildSummary[]> {
   if (!repo) return []
   const root = join(repo, 'builds')
@@ -237,7 +234,7 @@ export async function listBuilds(repo: string): Promise<BuildSummary[]> {
 }
 
 const ARCHIVE = '_archive'
-const BUILD = /^(_[\w.-]+\/)?[\w.-]+$/ // castle, _examples/showcase
+const BUILD = /^(_[\w.-]+\/)?[\w.-]+$/
 
 /** Sends a file or folder to the Recycle Bin (Electron's shell.trashItem; injected so tests can run in node). */
 export type Trash = (path: string) => Promise<void>
@@ -249,8 +246,6 @@ export function buildDir(repo: string, name: string): string {
   return dir
 }
 
-/** builds/<b>/out/<stem>.litematic, its <stem>_3d/ and _ctx/ renders, its <stem>.parts.npz op tags and the
- *  .parts/<stem>/ files cut from them to the Recycle Bin. */
 export async function deleteVersion(repo: string, path: string, trash: Trash): Promise<void> {
   const m = VERSION_PATH.exec(path)
   const file = m && under(repo, path)
@@ -266,7 +261,6 @@ export async function deleteVersion(repo: string, path: string, trash: Trash): P
   for (const p of beside.map((s) => join(dirname(file), s))) if (existsSync(p)) await trash(p)
 }
 
-/** Updates the project's display name in project.json while keeping its folder stable; returns its build id. */
 export async function renameBuild(repo: string, name: string, to: string): Promise<string> {
   const clean = ProjectNameSchema.parse(to)
   buildDir(repo, name)
@@ -278,7 +272,6 @@ export async function renameBuild(repo: string, name: string, to: string): Promi
   return name
 }
 
-/** Keeps the sources: out/ (drafts and renders) to the Recycle Bin, the rest to builds/_archive/<name>. */
 export async function archiveBuild(repo: string, name: string, trash: Trash): Promise<string> {
   const dir = buildDir(repo, name)
   const out = join(dir, 'out')
@@ -290,7 +283,6 @@ export async function archiveBuild(repo: string, name: string, trash: Trash): Pr
   return target
 }
 
-/** Bytes under builds/<name>/out, for the delete dialog. */
 export async function outSize(repo: string, name: string): Promise<number> {
   const walk = async (p: string): Promise<number> => {
     const entries = await readdir(p, { withFileTypes: true }).catch(() => [])

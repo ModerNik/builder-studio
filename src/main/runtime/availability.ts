@@ -21,10 +21,8 @@ const AI_SETTINGS = [
   'ollamaModel'
 ] as const
 
-/** Passes from earlier launches: per requirement, the key it passed under and its detail. */
 export type Passes = Partial<Record<Requirement, { key: string; detail: string }>>
 
-/** Checks are deduplicated and bounded; location changes cannot reuse an old result. */
 export class AvailabilityService {
   private cache = new Map<
     string,

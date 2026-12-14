@@ -144,7 +144,6 @@ describe('build file operations', () => {
     expect(existsSync(join(r.root, 'builds/ring/DESIGN.md'))).toBe(true)
     const ring = (await listBuilds(r.root)).find((b) => b.name === 'ring')!
     expect(ring.displayName).toBe('Ring #2: Gate & Tower!')
-    // case-only rename of the same build succeeds
     expect(await renameBuild(r.root, 'ring', 'ring #2: gate & tower!')).toBe('ring')
   })
 
@@ -156,24 +155,20 @@ describe('build file operations', () => {
       writeFileSync(p, 'png')
       utimesSync(p, mtimeSec, mtimeSec)
     }
-    // Only sheet.png exists initially -> preview stays undefined (never uses tiled sheet.png)
     const initial = (await listBuilds(r.root)).find((b) => b.name === 'ring')!
     expect(initial.preview).toBeUndefined()
     expect(initial.sheet).toBe('builds/ring/out/v1_3d/sheet.png')
 
-    // Arbitrary non-version subfolder with a newer iso render must be ignored
     put('builds/ring/out/window_closeup/iso_se.png', 5000)
     put('builds/ring/out/v1_3d/elev_s.png', 4000)
     expect((await listBuilds(r.root)).find((b) => b.name === 'ring')!.preview).toBeUndefined()
 
-    // Fallback to newest version's isometric render when no exported build exists yet
     utimesSync(join(r.root, 'builds/ring/out/v1.litematic'), 1000, 1000)
     put('builds/ring/out/v1_3d/iso_sw.png', 1000)
     expect((await listBuilds(r.root)).find((b) => b.name === 'ring')!.preview).toBe(
       'builds/ring/out/v1_3d/iso_sw.png'
     )
 
-    // A newer draft beats an older version even if the older one shares the build folder name
     put('builds/ring/out/ring.litematic', 1500)
     put('builds/ring/out/ring_3d/iso_se.png', 1500)
     put('builds/ring/out/v2.litematic', 2500)
@@ -182,7 +177,6 @@ describe('build file operations', () => {
       'builds/ring/out/v2_3d/iso_se.png'
     )
 
-    // Shipped/exported build in DESIGN.md beats drafts (preferring iso_se over iso_nw)
     writeFileSync(
       join(r.root, 'builds/ring/DESIGN.md'),
       '## Status\n### Shipped final_v3 (2026-11-25)\n'
@@ -193,12 +187,10 @@ describe('build file operations', () => {
     expect(finalBuild.preview).toBe('builds/ring/out/final_v3_3d/iso_se.png')
     expect(finalBuild.previewMtime).toBeGreaterThan(0)
 
-    // Custom Render Studio thumbnail (preview.png) takes priority over iso_se.png
     put('builds/ring/out/final_v3_3d/preview.png', 4000)
     const customThumb = (await listBuilds(r.root)).find((b) => b.name === 'ring')!
     expect(customThumb.preview).toBe('builds/ring/out/final_v3_3d/preview.png')
 
-    // A newer custom Render Studio thumbnail on a draft overrides an older shipped thumbnail
     put('builds/ring/out/v2_3d/preview.png', 6000)
     const newerThumb = (await listBuilds(r.root)).find((b) => b.name === 'ring')!
     expect(newerThumb.preview).toBe('builds/ring/out/v2_3d/preview.png')

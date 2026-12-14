@@ -2,7 +2,6 @@
 
 const BRIEF = /^## 1\. Brief\b.*$/m
 
-/** md with its `## 1. Brief (date)` section replaced by `body`, or inserted before §2 (or at the end). */
 export function setBrief(md: string, build: string, body: string, date: string): string {
   const section = `## 1. Brief (${date})\n\n${body.trim()}\n\n`
   const doc = md.trim() ? md.replace(/\s*$/, '\n\n') : `# ${build}\n\n`
@@ -15,7 +14,6 @@ export function setBrief(md: string, build: string, body: string, date: string):
   return two < 0 ? doc + section : doc.slice(0, two) + section + doc.slice(two)
 }
 
-/** The current brief's text, without its heading. */
 export function getBrief(md: string): string {
   const at = md.search(BRIEF)
   if (at < 0) return ''

@@ -1,5 +1,3 @@
-// Small pieces the shell, layout and viewer kits share: the focus ring, an icon button sized from the
-// density tokens with the kit's Tooltip, and key caps.
 import { forwardRef, type ComponentProps, type ReactElement } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
@@ -9,11 +7,6 @@ import { chromeButton } from './styles'
 
 export type TabBadgeTone = 'neutral' | 'attention' | 'running' | 'danger'
 
-/**
- * A count or a dot on a tab or panel toggle, with its meaning spelled out for screen readers.
- * `attention` is for asks waiting on the user ("Needs you"): amber; `running` is a glowing working
- * dot for a live build job; `danger` is for a failed job.
- */
 export function TabBadge({
   badge,
   label,
@@ -60,15 +53,12 @@ export function TabBadge({
 type IconButtonProps = Omit<ComponentProps<'button'>, 'children'> & {
   icon: LucideIcon
   label: string
-  /** Shown in the tooltip after the label, e.g. `Ctrl+I`. */
   keys?: string
-  /** Visible label beside the icon. */
   showLabel?: boolean
   /** Compact `sm` fits 44px chrome bars (32px fine, 40px touch); `default` is `--density-icon-button`. */
   size?: 'default' | 'sm'
 }
 
-/** An icon button with a label for assistive tech and a tooltip that names its shortcut. */
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
   { icon: Icon, label, keys, showLabel, size = 'default', className, ...rest },
   ref
@@ -97,7 +87,6 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
   )
 })
 
-/** Key caps for a shortcut; hidden on touch, where there is no keyboard to press them. */
 export function Kbd({ keys, className }: { keys: string; className?: string }): ReactElement {
   return (
     <span className={cn('inline-flex gap-0.5 pointer-coarse:hidden', className)}>

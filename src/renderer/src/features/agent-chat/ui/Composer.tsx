@@ -32,12 +32,9 @@ import {
 import { AttachmentChip, type Attachment } from './Messages'
 import { ModelEffortPicker } from './ModelEffortPicker'
 
-/** A picker choice; `description` is its second line in the open list (not in the trigger). */
 export type Option = { value: string; label: string; description?: string; icon?: ReactNode }
-/** Something from elsewhere the attach menu offers beside files: a board reference, say. */
 export type AttachPick = { id: string; label: string; image?: string; checked: boolean }
 
-/** A compact ghost select for the composer's permission mode picker; the tooltip names it. */
 function Picker({
   label,
   value,
@@ -97,16 +94,8 @@ function Picker({
   )
 }
 
-// the permission modes and their tones: Auto runs without asking, so it reads as a warning; Plan is the accent
 const MODE_TONE: Record<string, string> = { auto: 'text-warning-text', plan: 'text-primary-text' }
 
-/**
- * The assistant's input. Enter sends, Shift Enter adds a line, Shift Tab cycles the permission mode, and
- * a leading / (or $ for Codex) opens the skill picker. Files come by paste, drop or the clip button.
- * The textarea grows with its text up to a cap. While a turn runs, Send becomes Stop.
- * `compact` is the Variants lane's: one growing line with Send (or Stop) beside it, no attach or pickers;
- * the lane's thread holds the mode and model.
- */
 export function Composer({
   onSend,
   onStop,
@@ -141,9 +130,7 @@ export function Composer({
   onSend: (text: string) => void
   onStop: () => void
   running?: boolean
-  /** Why the assistant cannot take a message now; shows under the input and disables Send. */
   disabledReason?: string
-  /** "/" for Claude Code, "$" and "/" for Codex and Ollama. */
   sigils?: string[]
   commands?: Command[]
   onCommand?: (name: ChatCommand, args: string) => ChatCommandResult
@@ -151,25 +138,19 @@ export function Composer({
   onAttach?: (files: File[]) => void
   onRemoveAttachment?: (path: string) => void
   maxFiles?: number
-  /** Context chips sent with the next message: selected parts, refs. */
   context?: ReactNode
-  /** Turns the clip into a menu: Files, then these items to tick (the screen shows what is ticked as context). */
   picks?: { label: string; items: AttachPick[]; onToggle: (id: string) => void }
-  /** Required by the default variant; compact has no mode picker. */
   modes?: Option[]
   mode?: string
   onModeChange?: (mode: string) => void
   models?: Option[]
   model?: string
   onModelChange?: (model: string) => void
-  /** Omit when the provider has no effort setting (Ollama). */
   efforts?: Option[]
   effort?: string
   onEffortChange?: (effort: string) => void
-  /** Provider-predicted next prompt rendered as ghost text when empty (Tab edits, Enter sends, Escape dismisses). */
   suggestion?: string | null
   onDismissSuggestion?: () => void
-  /** External request to populate the composer text and focus it (e.g. clicking an empty-state starter chip). */
   draftRequest?: { id: number; text: string } | null
   initialText?: string
   variant?: 'default' | 'compact'

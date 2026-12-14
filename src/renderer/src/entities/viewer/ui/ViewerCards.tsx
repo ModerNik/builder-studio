@@ -1,5 +1,3 @@
-// Cards over the 3D view: loading (determinate or not) on a light scrim, and the error card with a
-// details disclosure.
 import type { ReactElement, ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { CircleAlert, Loader2 } from 'lucide-react'
@@ -13,7 +11,6 @@ export function ViewerLoadingCard({
   value,
   progressLabel = 'Loading preview'
 }: {
-  /** What is loading, e.g. "Loading texture pack…". */
   label: string
   /** 0 to 1; leave out while the size of the work is unknown. */
   value?: number
@@ -63,11 +60,8 @@ export function ViewerErrorCard({
   actions,
   className
 }: {
-  /** What failed, in the user's words: "The preview couldn’t be completed". */
   title: string
-  /** The raw error, behind Show details. */
   details?: string
-  /** Recovery, e.g. a Retry button. */
   actions?: ReactNode
   className?: string
 }): ReactElement {

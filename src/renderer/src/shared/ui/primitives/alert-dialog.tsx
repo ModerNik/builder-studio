@@ -35,10 +35,6 @@ function AlertDialogOverlay({
   )
 }
 
-/**
- * A confirmation that must be answered: outside clicks do nothing, Esc cancels, and focus starts on
- * Cancel so Enter never confirms a destructive action by accident.
- */
 function AlertDialogContent({
   className,
   size = 'default',
@@ -123,7 +119,6 @@ function AlertDialogDescription({
   )
 }
 
-/** An icon beside the title, e.g. a danger triangle. */
 function AlertDialogMedia({
   className,
   ...props

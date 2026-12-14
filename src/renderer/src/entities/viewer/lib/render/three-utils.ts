@@ -1,10 +1,8 @@
-// Shared Three.js geometry, lighting, camera-math and disposal utilities.
 // Kept free of app-specific imports so `npm run build:renderer-lib` can bundle lib/render/ standalone.
 import * as THREE from 'three'
 
 const K = Math.PI
 
-/** Dispose GPU geometries (and optionally materials + textures) across an Object3D subtree. */
 export function disposeObject(
   root: THREE.Object3D,
   { materials = true, remove = false }: { materials?: boolean; remove?: boolean } = {}
@@ -71,7 +69,6 @@ export function buildGameLights(
   return lights
 }
 
-/** Convert client pointer coordinates to Three.js NDC [-1, 1]; returns null if element has zero area. */
 export function pointerToNdc(
   el: HTMLElement,
   clientX: number,

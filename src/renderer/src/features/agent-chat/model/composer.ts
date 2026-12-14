@@ -1,5 +1,3 @@
-// The Agent composer's queries and calls: the provider's models and commands, attaching a file, and applying a
-// model pick to a live thread.
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import type { AgentModel, Effort, Provider } from '@shared/api'

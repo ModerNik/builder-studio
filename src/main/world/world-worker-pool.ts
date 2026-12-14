@@ -1,6 +1,3 @@
-// Region-affinity Node worker_threads pool for world:// tile extraction.
-// Routes all requests for the same (world, dim, rx, rz) region to one worker so each .mca file
-// stays cached in RAM once per shard, and drops AbortSignal-canceled requests before dispatch.
 import { cpus } from 'node:os'
 import type { WorldDimension } from '@shared/api'
 import type { WorldWorkerRequest, WorldWorkerResponse } from './world-worker'
@@ -179,7 +176,6 @@ export class WorldWorkerPool {
     w.on('message', (msg: WorldWorkerResponse) => {
       const task = slot.inflight.get(msg.id)
       if (!task) {
-        // Task was aborted while in flight; pump next queued job
         this.pump(shard)
         return
       }

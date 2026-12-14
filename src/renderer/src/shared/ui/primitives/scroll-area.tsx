@@ -2,7 +2,6 @@ import * as React from 'react'
 import { ScrollArea as ScrollAreaPrimitive } from 'radix-ui'
 import { cn } from '@/shared/lib/utils'
 
-/** A scroll container with slim overlay scrollbars. Give it a height; the viewport takes keyboard focus. */
 function ScrollArea({
   className,
   children,

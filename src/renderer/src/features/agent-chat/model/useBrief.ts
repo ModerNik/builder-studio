@@ -1,4 +1,3 @@
-// The Brief dialog's state: DESIGN.md §1 to edit, and saving it, then starting a new thread with it.
 import { useState } from 'react'
 import { toast } from 'sonner'
 import type { Ref } from '@shared/api'

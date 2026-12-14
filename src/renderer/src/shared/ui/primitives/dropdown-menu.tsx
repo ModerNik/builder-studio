@@ -79,7 +79,6 @@ function DropdownMenuItem({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Item> & {
   inset?: boolean
-  /** destructive: danger text, for Delete and Discard. */
   variant?: 'default' | 'destructive'
 }): React.ReactElement {
   return (
@@ -174,7 +173,6 @@ function DropdownMenuSeparator({
   )
 }
 
-/** The shortcut at the end of a row, e.g. "Ctrl+D". Decorative: the app binds keys elsewhere. */
 function DropdownMenuShortcut({
   className,
   ...props

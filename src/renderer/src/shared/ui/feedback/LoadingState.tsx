@@ -18,7 +18,6 @@ function Lines({ n, last = '60%' }: { n: number; last?: string }): ReactElement 
 }
 
 const LAYOUTS = {
-  /** Rows of a list: parts, sessions, settings. */
   list: (rows: number) => (
     <div className="flex flex-col divide-y divide-border-subtle">
       {Array.from({ length: rows }, (_, i) => (
@@ -31,7 +30,6 @@ const LAYOUTS = {
       ))}
     </div>
   ),
-  /** Gallery tiles: a preview area and two lines. */
   cards: (rows: number) => (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">
       {Array.from({ length: rows }, (_, i) => (
@@ -42,7 +40,6 @@ const LAYOUTS = {
       ))}
     </div>
   ),
-  /** A heading, a block of text and a key/value table. */
   detail: (rows: number) => (
     <div className="flex flex-col gap-4">
       <span className={cn(bone, 'h-4 w-1/3')} />
@@ -57,7 +54,6 @@ const LAYOUTS = {
       </div>
     </div>
   ),
-  /** The assistant transcript: a user bubble, a reply and tool rows. */
   transcript: (rows: number) => (
     <div className="flex flex-col gap-3">
       <span className={cn(bone, 'ml-auto h-8 w-1/2 rounded-2xl')} />
@@ -69,10 +65,6 @@ const LAYOUTS = {
   )
 }
 
-/**
- * A skeleton of the content that is coming, named for screen readers; after `longAfter` ms it adds
- * a line saying it is still working and why it can take a while.
- */
 export function LoadingState({
   label,
   layout = 'list',
@@ -81,12 +73,10 @@ export function LoadingState({
   longMessage,
   className
 }: {
-  /** What is loading, as a sentence: "Loading builds". */
   label: string
   layout?: keyof typeof LAYOUTS
   rows?: number
   longAfter?: number
-  /** Shown after a long wait: what is slow and what the user can do. */
   longMessage?: string
   className?: string
 }): ReactElement {

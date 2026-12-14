@@ -13,7 +13,6 @@ export interface Schematic {
 const AIR = /^(?:minecraft:)?(?:air|cave_air|void_air)$/
 export const isAir = (state: string): boolean => AIR.test(state)
 
-/** The state at a schematic-coordinate cell, or null outside the grid. */
 export function blockAt(s: Schematic, x: number, y: number, z: number): string | null {
   const [lx, ly, lz] = [x - s.min[0], y - s.min[1], z - s.min[2]]
   if (lx < 0 || ly < 0 || lz < 0 || lx >= s.size[0] || ly >= s.size[1] || lz >= s.size[2])
@@ -21,7 +20,6 @@ export function blockAt(s: Schematic, x: number, y: number, z: number): string |
   return s.palette[s.data[(ly * s.size[2] + lz) * s.size[0] + lx]]
 }
 
-/** Set a cell (schematic coordinates) to `state`, adding the state to the palette; false outside the grid. */
 export function setBlock(s: Schematic, x: number, y: number, z: number, state: string): boolean {
   const [lx, ly, lz] = [x - s.min[0], y - s.min[1], z - s.min[2]]
   if (lx < 0 || ly < 0 || lz < 0 || lx >= s.size[0] || ly >= s.size[1] || lz >= s.size[2])
@@ -217,7 +215,6 @@ function sponge(t: Compound): Schematic {
   return { min: [0, 0, 0], size, palette, data }
 }
 
-/** Parse a .litematic or Sponge .schem (gzipped or not). */
 export async function readSchematic(buf: ArrayBuffer | Uint8Array): Promise<Schematic> {
   const root = readNbt(await gunzip(buf instanceof Uint8Array ? buf : new Uint8Array(buf)))
   const t = (root.Schematic as Compound | undefined) ?? root

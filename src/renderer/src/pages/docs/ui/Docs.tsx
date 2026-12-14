@@ -1,6 +1,3 @@
-// Documentation: the bundled pages/docs/content/*.md in a page list and a rendered article, with "On this page" from 1280px.
-// Links between pages stay in the viewer; web links open in the browser (main's window open handler).
-// Anchor jumps scroll the article pane only, never the window.
 import { useEffect, useRef, type ReactElement, type ReactNode } from 'react'
 import { useLoaderData, useNavigate, useSearch } from '@tanstack/react-router'
 import type { Components } from 'react-markdown'

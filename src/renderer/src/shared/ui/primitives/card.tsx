@@ -1,7 +1,6 @@
 import * as React from 'react'
 import { cn } from '@/shared/lib/utils'
 
-/** A raised, bordered block. Flat at rest: no shadow. Never nest cards. */
 function Card({ className, ...props }: React.ComponentProps<'div'>): React.ReactElement {
   return (
     <div
@@ -36,7 +35,6 @@ function CardDescription({ className, ...props }: React.ComponentProps<'p'>): Re
   return <p data-slot="card-description" className={cn('text-sm text-fg-muted', className)} {...props} />
 }
 
-/** A control at the header's end, e.g. a menu button. */
 function CardAction({ className, ...props }: React.ComponentProps<'div'>): React.ReactElement {
   return (
     <div

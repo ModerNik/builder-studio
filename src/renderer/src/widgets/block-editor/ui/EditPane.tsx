@@ -1,5 +1,4 @@
-// The Editor's Edit tab (DESIGN › Edit tab): the tool and its options, the block to place with its state, the
-// block picker and History, in one scrolling pane. Select has no section: the tool HUD shows what it selected.
+// Select has no section: the tool HUD shows what it selected.
 import type { ReactElement } from 'react'
 import { BlockPicker } from '@/entities/block/ui/BlockPicker'
 import { BlockStateEditor } from '@/entities/block/ui/BlockStateEditor'

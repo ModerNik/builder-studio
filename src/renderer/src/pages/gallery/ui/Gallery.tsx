@@ -1,4 +1,3 @@
-// Builds: every build in the workspace as a card (or a row), with what needs you on each one.
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Download, FolderOpen, LayoutGrid, List, MoreHorizontal, Plus, Search } from 'lucide-react'
@@ -354,7 +353,6 @@ function NewBuildButton({
   return ok ? button : <Tip label="New builds need the build engine and Git">{button}</Tip>
 }
 
-/** Named when New build is blocked: installs what is missing straight away. */
 function EngineBanner(): ReactElement | null {
   const availability = useAvailability().data
   const fix = useFixIssue()
@@ -415,7 +413,6 @@ function Card({
   const failed = useJobs((s) => s.jobs.find((j) => j.spec.build === b.name)?.state === 'failed')
   const status =
     b.status.map(plain).find((s) => /^current/i.test(s)) ?? (b.status[0] && plain(b.status[0]))
-  // the same items in the ⋯ menu and the context menu
   const items = (
     Item: typeof DropdownMenuItem | typeof ContextMenuItem,
     Label: typeof DropdownMenuLabel | typeof ContextMenuLabel
@@ -627,7 +624,6 @@ function RenameDialog({
   )
 }
 
-/** Delete keeps the knowledge: sources and DESIGN.md go to builds/_archive, only out/ (drafts and renders) is trashed. */
 function DeleteBuild({
   build,
   onClose

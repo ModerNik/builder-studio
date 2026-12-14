@@ -1,6 +1,3 @@
-// CinematicRenderer: dedicated Three.js post-processing renderer for the Render Studio Lightbox.
-// Layers physical sky, sun shadows, emissive HDR bloom, reflective water, shadow-catcher cutouts,
-// N8AO, Tilt-Shift/Focus DoF, ACES color grading, and 2x SSAA high-res export over the shared Mesher.
 import * as THREE from 'three'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
@@ -254,7 +251,6 @@ export class CinematicRenderer {
     this.radius = Math.max(this.box.getSize(new THREE.Vector3()).length() / 2, 1)
     this.cameras.setBounds(this.box)
 
-    // Position the invisible shadow catcher right under the schematic floor
     const span = Math.max(this.radius * 8, 64)
     this.shadowCatcher.scale.set(span, span, 1)
     this.shadowCatcher.position.set(this.center.x, this.box.min.y - 0.002, this.center.z)
@@ -345,7 +341,6 @@ export class CinematicRenderer {
     this.invalidate()
   }
 
-  /** Apply all lighting, sky, water, emissive, AO, bloom, DoF, and color grading settings live. */
   applyLook(look: LookPresetSettings): void {
     this.currentLook = look
     const dir = sunDirection(look.sunAzimuth, look.sunElevation)
@@ -372,7 +367,6 @@ export class CinematicRenderer {
     } else if (look.lightingMode === 'game') {
       this.lights.add(...buildGameLights(this.center))
     } else {
-      // Sun / Moon casting shadows + atmospheric sky/ground hemisphere fill + subtle cool rim
       const lightDir = dir.clone()
       if (lightDir.y < 0.08) lightDir.y = 0.25 // keep shadow-casting moonlight angled from above
       lightDir.normalize()
@@ -400,7 +394,6 @@ export class CinematicRenderer {
       if (child instanceof THREE.DirectionalLight) this.lights.add(child.target)
     }
 
-    // Localized warm/cool point lights around glowing block clusters
     this.emissiveLights.clear()
     if (look.emissiveLights && look.emissiveGlow > 0.05 && this.emissiveLayer?.clusters.length) {
       const dist = Math.max(14, this.radius * 0.65)
@@ -411,7 +404,6 @@ export class CinematicRenderer {
       }
     }
 
-    // Backdrop & Sky
     this.skyDome.mesh.visible = look.backdrop === 'sky'
     this.studioBackdrop.mesh.visible = look.backdrop === 'studio'
     if (look.backdrop === 'sky') {
@@ -426,14 +418,11 @@ export class CinematicRenderer {
       this.scene.background = null
     }
 
-    // Shadow catcher
     this.shadowCatcher.visible = look.groundShadow && look.lightingMode === 'sun'
     this.shadowCatcher.material.opacity = look.groundShadowOpacity
 
-    // Fog (applied dynamically in renderFrame for perspective camera)
     this.updateMaterials(look)
 
-    // Emissive HDR overlay
     if (this.emissiveLayer) {
       const active = look.emissiveGlow > 0.01 && look.lightingMode !== 'flat'
       this.emissiveLayer.group.visible = active
@@ -443,13 +432,11 @@ export class CinematicRenderer {
       })
     }
 
-    // Bloom
     this.bloomPass.enabled = look.bloomStrength > 0.005
     this.bloomPass.strength = look.bloomStrength
     this.bloomPass.radius = look.bloomRadius
     this.bloomPass.threshold = 1.02
 
-    // Color grading + Tilt-Shift / Focus DoF
     const u = this.gradePass.uniforms
     u.uToneMapping.value = look.toneMapping === 'aces' ? 1 : 0
     u.uExposure.value = look.exposure
@@ -553,7 +540,6 @@ export class CinematicRenderer {
     this.composer.render()
   }
 
-  /** Capture the current view at arbitrary resolution with optional 2x SSAA, alpha preservation, and auto-crop. */
   captureCanvas(opts: {
     width: number
     height: number
@@ -621,7 +607,6 @@ export class CinematicRenderer {
     return out
   }
 
-  /** Render multiple named camera presets using the active cinematic look (restores live camera afterward). */
   captureAngles(
     views: StudioCameraPreset[],
     opts: { tileWidth: number; tileHeight: number; ssaa: 1 | 2; autoCrop: boolean; fov: number }

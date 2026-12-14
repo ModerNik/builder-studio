@@ -1,4 +1,3 @@
-// The app updater's state for Settings › General and the Crashed page.
 import { useEffect, useState } from 'react'
 import type { UpdateState } from '@shared/api'
 import { studio } from '@/shared/api/studio'
@@ -22,7 +21,6 @@ export function updateText(state: UpdateState): string {
   }
 }
 
-/** The running version and the updater's live state; null until the first answer. */
 export function useUpdates(): { version: string; state: UpdateState } | null {
   const [info, setInfo] = useState<{ version: string; state: UpdateState } | null>(null)
   useEffect(() => {

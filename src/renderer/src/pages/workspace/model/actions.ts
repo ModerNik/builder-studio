@@ -1,5 +1,3 @@
-// What the Workspace screen does besides showing a build: report its state to the agent tools, delete a
-// version, and change the build's Minecraft target.
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import type { AppState } from '@shared/api'

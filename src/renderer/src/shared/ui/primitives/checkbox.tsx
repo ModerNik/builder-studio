@@ -4,7 +4,6 @@ import { Checkbox as CheckboxPrimitive } from 'radix-ui'
 import { cn } from '@/shared/lib/utils'
 import { useFieldControl } from '@/shared/ui/primitives/field'
 
-/** checked="indeterminate" shows a dash (a partly selected group). The hit area grows past the 16px box. */
 function Checkbox({
   className,
   ...rest

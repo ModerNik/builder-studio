@@ -14,7 +14,6 @@ export const ignoreMissing =
     throw e
   }
 
-/** tmp + rename, so a reader (the agent, the watcher) never sees half a file. */
 export function writeAtomic(
   file: string,
   content: string | Uint8Array,
@@ -75,7 +74,6 @@ export function servedFile(url: string, roots: FileRoots): string | null {
   return null
 }
 
-/** `rel` resolved under `root`, or null when it would escape it (`..`, absolute paths, other drives). */
 export function under(root: string, rel: string): string | null {
   if (!root || rel.split(/[\\/]/).includes('..') || isAbsolute(rel) || /^[a-zA-Z]:/.test(rel))
     return null
@@ -84,7 +82,6 @@ export function under(root: string, rel: string): string | null {
   return r && !r.startsWith('..' + sep) && r !== '..' && !isAbsolute(r) ? full : null
 }
 
-/** Closest existing ancestor of `path` (or the root when none exists). */
 export function nearestExistingAncestor(path: string): string {
   let existing = path
   while (!existsSync(existing) && dirname(existing) !== existing) existing = dirname(existing)

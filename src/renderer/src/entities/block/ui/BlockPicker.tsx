@@ -1,4 +1,3 @@
-// The block picker: search, Variant and Sort menus, one type at a time, then the blocks as tiles in one grid.
 import {
   memo,
   useRef,
@@ -57,14 +56,10 @@ export function BlockPicker({
   className
 }: {
   blocks: BlockInfo[]
-  /** Block ids for the Recent type, newest first. */
   recent: string[]
-  /** Block ids for the Starred type. */
   starred: string[]
-  /** The selected block's id. */
   value: string | null
   onChange: (block: BlockInfo) => void
-  /** Removes a block from Recent. */
   onForget: (id: string) => void
   onClearRecent: () => void
   icon: (state: string) => string | undefined
@@ -84,7 +79,6 @@ export function BlockPicker({
   const tiles = (): NodeListOf<HTMLElement> | undefined =>
     grid.current?.querySelectorAll<HTMLElement>('[data-index]')
 
-  // one tab stop: arrow keys move through the grid by its columns; Delete removes a Recent tile
   const move = (e: KeyboardEvent<HTMLDivElement>): void => {
     const n = shown.length
     if (!n || !grid.current) return

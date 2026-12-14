@@ -1,6 +1,3 @@
-// The Export screen's state and 1-button automatic pipeline:
-// Check setup -> Advisory lint (non-blocking) -> Full build -> Verify export -> Copy to folder ->
-// Automatic DESIGN.md update & Git commit. ui/Ship.tsx renders what this returns.
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { type Job, type JobSpec } from '@shared/api'
@@ -164,7 +161,6 @@ export function useExport(name: string) {
     const targetOverride = customDir ?? undefined
 
     try {
-      // 1. Setup & destination check
       setSetup({
         status: 'running',
         summary: `Checking Minecraft ${minecraftVersion}, build tools, and destination…`
@@ -199,7 +195,6 @@ export function useExport(name: string) {
         summary: `Minecraft ${minecraftVersion} ready · ${EXPORT_FORMAT_INFO[chosenFmt].extension}`
       })
 
-      // 2. Advisory lint (never blocks export)
       let lintCount = 0
       let lintSummary = !linter.enabled
         ? 'skipped (linter off)'
@@ -249,7 +244,6 @@ export function useExport(name: string) {
         return
       }
 
-      // 3. Full build & format packaging (into staging)
       const fmtInfo = EXPORT_FORMAT_INFO[chosenFmt]
       setBuildStep({
         status: 'running',
@@ -300,7 +294,6 @@ export function useExport(name: string) {
         return
       }
 
-      // 4. Verify export (bridge reads staged file back)
       setVerify({ status: 'running', summary: `Verifying ${stagedName}…` })
       setExpandedStep('verify')
       const artifactVersion = b.minecraftVersion ?? minecraftVersion
@@ -344,7 +337,6 @@ export function useExport(name: string) {
         return
       }
 
-      // 5. Copy verified file to destination folder
       setSave({ status: 'running', summary: `Saving to ${exportDir}…` })
       setExpandedStep('save')
       let exportedPath: string
@@ -361,7 +353,6 @@ export function useExport(name: string) {
         return
       }
 
-      // 6. Automatic DESIGN.md update + Git commit
       setRecord({ status: 'running', summary: 'Updating DESIGN.md and committing…' })
       setExpandedStep('record')
       const builtStem = stem(wrote.path)
@@ -426,7 +417,6 @@ export function useExport(name: string) {
         lintSummary,
         recordWarning
       })
-      // Keep lint suggestions expanded if any, otherwise collapse steps for a clean completion view
       setExpandedStep(recordWarning ? 'record' : lintCount > 0 ? 'lint' : null)
     } catch (e) {
       toast.error(errorText(e))

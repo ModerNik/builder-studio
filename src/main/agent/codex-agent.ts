@@ -399,7 +399,6 @@ export class CodexAgent {
     }
   }
 
-  /** thread/start and thread/resume settings; disabled MCP servers are switched off in its config. */
   private threadOptions(
     mode: AgentMode | undefined,
     model: string | null,
@@ -481,7 +480,6 @@ export class CodexAgent {
     this.asks.permit(p)
   }
 
-  /** Why the lane may not run this approval request, or null. An edit whose paths are unknown is refused. */
   private laneDenies(shell: boolean, p: Record<string, unknown>): string | null {
     const l = this.lane
     if (!l) return null
@@ -824,8 +822,7 @@ export class CodexAgent {
     return { turns, at }
   }
 
-  /** A copy of the thread to continue apart from it; tag is the build, or <build>#<lane> for a variant lane.
-   *  When `point` is given, forks through that turn (inclusive) and drops later turns. */
+  /** Forks through `point` (inclusive) when given, dropping later turns. */
   async fork(id: string, tag: string, point?: string): Promise<string> {
     if (!point) return this.forkThread(id, tag)
     const { turns, at } = await this.findTurn(id, point)
@@ -909,7 +906,6 @@ export class CodexAgent {
     delete index[id]
     this.writeIndex(index)
   }
-  /** The workspace's enabled skills, offered after $. */
   async commands(): Promise<AgentCommand[]> {
     return (await this.skills(await this.ready())).map((k) => ({
       name: k.name,

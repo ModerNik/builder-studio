@@ -1,4 +1,3 @@
-// The app-wide listeners: review requests, show / show_sheet, the MCP status report, update and job toasts.
 import { useEffect } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { toast } from 'sonner'
@@ -12,7 +11,6 @@ import { openSheetViewer } from '@/features/render-studio/model/store'
 const buildLabel = (id: string): string =>
   buildDisplayName(queryClient.getQueryData<BuildSummary[]>(['builds']), id)
 
-/** Mounted once by the Shell: `pathname` is the current route, `current` the open build's name. */
 export function useAppSubscriptions(pathname: string, current: string | null): void {
   const navigate = useNavigate()
 
@@ -63,7 +61,6 @@ export function useAppSubscriptions(pathname: string, current: string | null): v
       })
   }, [pathname, current])
 
-  // a new version finished downloading in the background (main/updater.ts)
   useEffect(
     () =>
       studio.updater.onState((s) => {
@@ -77,7 +74,6 @@ export function useAppSubscriptions(pathname: string, current: string | null): v
     []
   )
 
-  // toast job ends
   useEffect(
     () =>
       studio.jobs.onUpdate((u) => {

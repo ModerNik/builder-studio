@@ -1,5 +1,3 @@
-// The keyboard shortcut registry: components register what they handle, one window listener dispatches,
-// and the "Keyboard shortcuts" overlay (?) lists whatever is registered right now.
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 
 export interface Shortcut {
@@ -10,7 +8,6 @@ export interface Shortcut {
   run: (e: KeyboardEvent) => void
   /** Also fire while typing in a field (shortcuts with Ctrl or Alt do unless this is false). */
   inFields?: boolean
-  /** Also fire while a modal dialog has focus. */
   inModals?: boolean
   /** Fires without being listed in the overlay (e.g. Ctrl 1 to 7 listed once as a range). */
   hidden?: boolean
@@ -62,7 +59,6 @@ export function matches(e: KeyLike, keys: string): boolean {
   return same && (symbol || want.shift === e.shiftKey)
 }
 
-/** `Ctrl+Shift+Tab` as shown in hints and the overlay: `Ctrl Shift Tab`. */
 export const formatKeys = (keys: string): string[] => (keys === '+' ? ['+'] : keys.split('+'))
 
 let registry: Registered[] = []
@@ -72,7 +68,7 @@ const emit = (): void => listeners.forEach((l) => l())
 const editable = (el: Element | null): boolean =>
   !!el?.matches('input, textarea, select, [contenteditable=""], [contenteditable="true"]')
 
-/** Runs the newest matching shortcut; returns whether one ran. Exported for tests. */
+/** Exported for tests. */
 export function dispatch(
   e: KeyLike & { target?: EventTarget | null; preventDefault?: () => void }
 ): boolean {
@@ -96,7 +92,6 @@ const onKey = (e: KeyboardEvent): void => {
   if (!e.defaultPrevented && !e.repeat) dispatch(e)
 }
 
-/** Adds a shortcut until the returned function is called. */
 export function registerShortcut(s: Shortcut): () => void {
   const entry: Registered = { ...s, token: {} }
   if (registry.length === 0 && typeof window !== 'undefined')
@@ -140,7 +135,6 @@ const subscribe = (l: () => void): (() => void) => {
   listeners.add(l)
   return () => listeners.delete(l)
 }
-/** Every registered, listed shortcut; the newest registration of a key wins. */
 export function useShortcutList(): Shortcut[] {
   const all = useSyncExternalStore(subscribe, snapshot)
   const seen = new Set<string>()

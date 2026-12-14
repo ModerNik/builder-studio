@@ -1,4 +1,3 @@
-// The active thread's MCP servers: their live status, and switching one on or off.
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { studio } from '@/shared/api/studio'

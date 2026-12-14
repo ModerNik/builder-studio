@@ -1,4 +1,3 @@
-// Composed cards for link and note references on the References board.
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { Check, Globe, MessageSquarePlus, Pencil, Trash2 } from 'lucide-react'
 import type { Ref, RefUpdate } from '@shared/api'

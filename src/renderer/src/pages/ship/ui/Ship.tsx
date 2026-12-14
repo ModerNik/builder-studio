@@ -1,7 +1,3 @@
-// Export (Variant A — Focused Card): a single primary button runs the full export pipeline
-// automatically (setup -> advisory lint -> build -> verify -> save -> DESIGN.md & Git commit).
-// Hollow count, Bill of materials, Dry run, and Rejected variants are omitted; format and
-// destination folder are configurable right inside the card. State and flow: ../model/useExport.ts.
 import type { ReactElement, ReactNode } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
 import {

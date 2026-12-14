@@ -71,11 +71,9 @@ it('maps flexible display names with spaces and symbols to safe slugs and writes
   ).toEqual({
     name: 'Winter Castle #2: Gate & Tower!'
   })
-  // Case-insensitive duplicate display name is rejected
   await expect(createBuild(s, 'winter castle #2: gate & tower!', env)).rejects.toThrow(
     'already exists'
   )
-  // Distinct display name that normalizes to the same slug gets a unique suffix
   const slug2 = await createBuild(s, 'Winter Castle 2 — Gate/Tower', env)
   expect(slug2).toBe('winter_castle_2_gate_tower_2')
   expect(existsSync(join(s.workspace, 'builds', slug2, 'project.json'))).toBe(true)

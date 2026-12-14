@@ -8,7 +8,6 @@ import { insideRepo } from '../agent/permissions'
 import { canonicalPath, ignoreMissing } from './paths'
 import { listBuilds, writeProjectDisplayName } from './projects'
 
-/** A real write probe, without changing any existing workspace file. */
 export async function validateWorkspace(
   workspace: string,
   protectedPaths: string[] = [],
@@ -88,7 +87,6 @@ export async function bootstrapWorkspace(workspace: string, managedGit = ''): Pr
   }
 }
 
-/** The engine owns the scaffold and collision guard; the app maps display names to safe folder slugs. */
 export async function createBuild(
   s: Settings,
   name: string,

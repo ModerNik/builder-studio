@@ -1,7 +1,6 @@
 const fallback = 'Something went wrong. Try again.'
 const httpDump = /(?:^|\s)(?:(?:request|response) )?headers:\s*[{[]/i
 
-/** A short explanation for an inline message or toast. */
 export function errorMessage(e: unknown): string {
   const raw = e instanceof Error ? e.message : typeof e === 'string' ? e : ''
   const message = raw
@@ -16,7 +15,6 @@ export function errorMessage(e: unknown): string {
   return line.length <= 160 ? line : `${line.slice(0, 160).replace(/\s+\S*$/, '')}…`
 }
 
-/** Diagnostic text for a bug report, without HTTP header dumps. */
 export function errorDetails(e: unknown): string {
   let text: string
   try {

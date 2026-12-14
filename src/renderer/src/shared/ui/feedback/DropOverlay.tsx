@@ -1,6 +1,3 @@
-// The drop overlay: a dashed primary ring over a drop target while files or links are dragged over it,
-// naming what will be added and where it goes. Place it inside a `relative` target; it never takes the
-// pointer, so the drop lands on the target underneath.
 import type { ReactElement } from 'react'
 import { Upload } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
@@ -12,9 +9,7 @@ export function DropOverlay({
   className
 }: {
   active: boolean
-  /** "Drop to add 3 images". */
   label: string
-  /** Where they go: "They are copied into refs/ and listed in index.json." */
   detail?: string
   className?: string
 }): ReactElement | null {

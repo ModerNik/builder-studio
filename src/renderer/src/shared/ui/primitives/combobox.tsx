@@ -17,9 +17,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/primitives/
 type ComboboxOption = {
   value: string
   label: string
-  /** A second, muted line in the list. */
   description?: string
-  /** Extra words that match the search, e.g. a block id. */
   keywords?: string[]
   disabled?: boolean
 }
@@ -38,7 +36,6 @@ type ComboboxProps = {
   onSearchChange?: (search: string) => void
   loading?: boolean
   disabled?: boolean
-  /** Lets a second click on the selected option clear it. */
   clearable?: boolean
   className?: string
   id?: string
@@ -47,7 +44,6 @@ type ComboboxProps = {
   'aria-invalid'?: boolean
 }
 
-/** A searchable select: a trigger that opens a filtered list (cmdk in a popover). */
 function Combobox({
   options,
   value,

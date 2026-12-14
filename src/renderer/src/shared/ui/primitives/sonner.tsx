@@ -10,7 +10,6 @@ import {
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
 import { useResolvedTheme } from '@/shared/lib/theme'
 
-// Toasts sit on the overlay surface; the type shows as a colored icon plus its words, never color alone.
 const Toaster = ({ toastOptions, ...props }: ToasterProps): React.ReactElement => {
   const theme = useResolvedTheme()
 

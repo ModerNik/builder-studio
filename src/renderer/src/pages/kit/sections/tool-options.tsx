@@ -18,7 +18,6 @@ function useOptions(start: Partial<Options> = {}): [Options, OptionsChange] {
   return [o, (tool, patch) => setO((all) => ({ ...all, [tool]: { ...all[tool], ...patch } }))]
 }
 
-/** Transform's controls on a made-up selection: Turn, Flip and Cancel work, Apply starts over. */
 function useTransform(size: Cell | null, blocks: number | null, start = STILL): TransformState {
   const [moves, setMoves] = useState<Moves>(start)
   return {
