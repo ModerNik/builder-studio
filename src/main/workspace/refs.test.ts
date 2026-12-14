@@ -39,7 +39,6 @@ it('keeps links, notes and images in refs/index.json, images beside it', async (
   updateRef(dir, img.id, { note: 'north gate' })
   expect(listRefs(dir)[0].note).toBe('north gate')
 
-  // updateRef updates link URL + note and refuses empty note-kind updates or bad URLs
   const updatedLink = updateRef(dir, link.id, {
     url: 'https://minecraft.wiki/w/Castle',
     note: 'tower silhouette'
@@ -49,7 +48,6 @@ it('keeps links, notes and images in refs/index.json, images beside it', async (
   expect(() => updateRef(dir, link.id, { url: 'javascript:alert(1)' })).toThrow(/not a web link/)
   expect(() => updateRef(dir, note.id, { note: '   ' })).toThrow(/cannot be empty/)
 
-  // removing the image file on disk flags it as missing without writing `missing` into index.json
   unlinkSync(join(dir, img.file!))
   expect(listRefs(dir).find((r) => r.id === img.id)?.missing).toBe(true)
   updateRef(dir, img.id, { note: 'still annotated' })
@@ -59,10 +57,9 @@ it('keeps links, notes and images in refs/index.json, images beside it', async (
 
   const trashed: string[] = []
   await removeRef(dir, img.id, async (p) => void trashed.push(p))
-  expect(trashed).toEqual([]) // already gone on disk
+  expect(trashed).toEqual([])
   expect(listRefs(dir)).toHaveLength(2)
 
-  // an index edited to point outside refs/ is refused, not followed
   writeFileSync(
     join(dir, 'index.json'),
     JSON.stringify({ refs: [{ id: 'x', kind: 'image', added: '', note: '', file: '../../a.png' }] })

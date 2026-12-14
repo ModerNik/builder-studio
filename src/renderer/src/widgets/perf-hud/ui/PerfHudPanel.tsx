@@ -4,7 +4,6 @@ import { cn } from '@/shared/lib/utils'
 import { IconButton } from '@/shared/ui/primitives/icon-button'
 import type { PerfGroup } from '../model/perf'
 
-/** The dev performance HUD: grouped label/value rows in a small floating card. Renders from props only. */
 export function PerfHudPanel({
   groups,
   onClose,

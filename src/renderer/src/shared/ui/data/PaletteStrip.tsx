@@ -1,6 +1,3 @@
-// Palette strip: block tiles in a row on viewer backdrop, the result of every Palette tool and the Styles
-// keys. Each tile is a button that copies its block id. With `check`, bars under the tiles show each one's
-// lightness and the step from the tile before; steps that read badly turn amber and say why.
 import type { ReactElement, ReactNode } from 'react'
 import { Check } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
@@ -10,18 +7,16 @@ import { BreakableId } from './ImageCards'
 import { shadeSteps } from './palette'
 
 export interface PaletteBlock {
-  /** Block id without minecraft:, e.g. "deepslate_bricks". */
   id: string
-  /** The block's color (from the measured block colors); missing draws a dashed tile. */
   color?: string | null
   /** OKLab lightness, 0–1. */
   l?: number
 }
 
 const SIZES = {
-  sm: 'w-18', // 72: inline and Styles keys; no L value
-  md: 'w-24', // 96: tool results
-  lg: 'w-30' // 120: pinned palettes
+  sm: 'w-18',
+  md: 'w-24',
+  lg: 'w-30'
 } as const
 type Size = keyof typeof SIZES
 
@@ -36,7 +31,6 @@ export function PaletteTile({
   block: PaletteBlock
   size?: Size
   selected?: boolean
-  /** Also called on click, after the copy. */
   onSelect?: () => void
 }): ReactElement {
   const { copied, copy } = useCopy()
@@ -100,15 +94,11 @@ export function PaletteStrip({
   className
 }: {
   blocks: PaletteBlock[]
-  /** Names the list for screen readers, e.g. "Ramp from deepslate to calcite". */
   label: string
   size?: Size
-  /** Lightness bars and step labels under the tiles (ramps); needs `l` on every block. */
   check?: boolean
-  /** The selected block id. */
   selected?: string
   onSelect?: (id: string) => void
-  /** The check line: range, hue swing and the problems in words. */
   summary?: ReactNode
   className?: string
 }): ReactElement {

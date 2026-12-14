@@ -1,4 +1,3 @@
-// Render Studio Lightbox: full-viewport cinematic render & image export dialog + app-level host.
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { Camera, Copy, Download, Grid2x2, SlidersHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
@@ -224,7 +223,6 @@ export function RenderStudioLightbox({
         size="full"
         className="h-[calc(100dvh-2rem)] max-h-[calc(100dvh-2rem)] gap-0 overflow-hidden p-0 sm:max-w-[calc(100vw-2rem)]"
       >
-        {/* Top bar */}
         <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border-subtle bg-surface-panel px-4 py-2.5 pe-12">
           <div className="flex min-w-0 items-center gap-2">
             <Camera aria-hidden="true" className="size-4 shrink-0 text-primary-text" />
@@ -291,7 +289,6 @@ export function RenderStudioLightbox({
           </Button>
         </header>
 
-        {/* Main body: live stage + studio inspector rail */}
         <div className="flex min-h-0 flex-1 overflow-hidden">
           {!version ? (
             <div className="flex flex-1 items-center justify-center bg-surface-viewer p-6">
@@ -325,7 +322,6 @@ export function RenderStudioLightbox({
           </aside>
         </div>
 
-        {/* Narrow viewport bottom sheet for studio controls */}
         <Sheet open={mobileSheetOpen} onOpenChange={setMobileSheetOpen}>
           <SheetContent side="bottom" className="flex h-[75dvh] flex-col p-0">
             <SheetHeader className="border-b border-border-subtle px-4 py-3">
@@ -339,7 +335,6 @@ export function RenderStudioLightbox({
   )
 }
 
-/** Mounted once in Shell so Workspace, Export, Gallery, and Ctrl+K can all launch the Render Studio Lightbox. */
 export function RenderStudioHost(): ReactElement | null {
   const target = useRenderTarget()
   const { settings, applyPreset, patch, reset } = useRenderStudioControls()

@@ -5,13 +5,11 @@ import eslintPluginReact from 'eslint-plugin-react'
 import eslintPluginReactHooks from 'eslint-plugin-react-hooks'
 import eslintPluginReactRefresh from 'eslint-plugin-react-refresh'
 
-// The Sixteen Rule (docs/DESIGN.md): font sizes come from the type scale, never pixels
 const pixelFontSizes = ['Literal[value', 'TemplateElement[value.raw'].map((node) => ({
   selector: `${node}=/\\btext-\\[[\\d.]+px\\]/]`,
   message: 'Use a type scale class (text-2xs…text-3xl) instead of a pixel font size.'
 }))
 
-// Screens use the ui primitives and tokens (docs/DESIGN.md, "Working with the kit")
 const screenRules = [
   {
     selector: "JSXOpeningElement[name.name='select']",
@@ -31,7 +29,7 @@ const screenRules = [
     message: 'Use a color token instead of a hex literal.'
   }
 ]
-// ui/ renders from props and model hooks (type imports and zustand/react/shallow selectors are fine)
+// zustand/react/shallow selectors are fine
 const uiImports = [
   'error',
   {
@@ -46,7 +44,6 @@ const uiImports = [
   }
 ]
 
-// Feature-Sliced layers (docs/DESIGN.md, "Renderer layout"): a layer imports only from the layers below it.
 // Imports between slices use the @/ alias, so the alias is all this has to watch.
 const LAYERS = ['shared', 'entities', 'features', 'widgets', 'pages', 'app']
 const layerBoundaries = LAYERS.slice(0, -1).map((layer, i) => ({
@@ -119,14 +116,12 @@ export default defineConfig(
     rules: { 'no-restricted-syntax': ['warn', ...pixelFontSizes] }
   },
   {
-    // Kit rules for everything above shared/ (the /kit catalog excepted): use the ui primitives and tokens
-    // instead (a later block replaces the rule's options, so the earlier selectors are repeated)
+    // A later block replaces the rule's options, so the earlier selectors are repeated
     files: ['src/renderer/src/{entities,features,widgets,pages,app}/**/*.tsx'],
     ignores: ['src/renderer/src/pages/kit/**'],
     rules: { 'no-restricted-syntax': ['warn', ...pixelFontSizes, ...screenRules] }
   },
   {
-    // A slice's ui/ renders from props and its model/ hooks; IPC, queries and stores belong in model/
     files: ['src/renderer/src/{entities,features,widgets,pages,app}/**/ui/**/*.tsx'],
     ignores: ['src/renderer/src/pages/kit/**'],
     rules: {

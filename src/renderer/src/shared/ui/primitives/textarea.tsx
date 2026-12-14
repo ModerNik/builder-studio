@@ -5,15 +5,9 @@ import { inputSurface } from '@/shared/ui/primitives/input'
 
 const variants = {
   default: 'field-sizing-content max-h-60 min-h-16 px-2 py-1.5 leading-5',
-  // raw-file editing (Design log): 14px mono, no wrapping, fills its pane and scrolls both ways
   code: 'h-full min-h-60 overflow-auto px-3 py-2 font-mono text-sm leading-5 whitespace-pre [tab-size:2]'
 }
 
-/**
- * Multi-line text. The default grows with its content (field-sizing) up to max-h, then scrolls. `code`
- * edits a raw file: mono, no wrapping, no spell check, filling the height its parent gives it. Tab still
- * moves focus, so the field is never a keyboard trap.
- */
 function Textarea({
   className,
   variant = 'default',

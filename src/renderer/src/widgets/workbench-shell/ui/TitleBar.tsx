@@ -1,5 +1,3 @@
-// Minimal studio title bar (Header C): framed app mark + active build switcher on the left,
-// open drag area in the center, and compact search + setup + global actions on the right.
 import type { ReactElement, ReactNode } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { Boxes, Check, ChevronDown, ChevronRight, Ellipsis, Search } from 'lucide-react'
@@ -13,7 +11,6 @@ import { chromeButton, focusRing, menuContent, menuItem } from '@/shared/ui/comm
 export interface Crumb {
   label: string
   onSelect?: () => void
-  /** A switcher: the crumb opens a menu of siblings (the build switcher). */
   menu?: {
     label: string
     items: { id: string; label: string }[]
@@ -92,14 +89,10 @@ export function TitleBar({
 }: {
   crumbs: Crumb[]
   onHome?: () => void
-  /** Opens the command palette (the app registers Ctrl K). */
   onSearch?: () => void
   searchLabel?: string
-  /** Setup or notice chip; moves into ⋯ on tablet and phone tiers. */
   setup?: ReactNode
-  /** App links (Labs, Documentation, Settings) at the right end. */
   actions?: ReactNode
-  /** Menu items for ⋯ on tablet and phone (setup notices, app links). */
   overflow?: ReactNode
 }): ReactElement {
   const { tier } = useWorkbench()

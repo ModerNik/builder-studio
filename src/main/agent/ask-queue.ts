@@ -7,7 +7,6 @@ import {
   type Provider
 } from '@shared/api'
 
-/** Pending permission/question prompts for one agent service, wired to AbortSignal. */
 export class AskQueue {
   private asks = new Map<string, { ask: PermissionAsk; done: (p: Permit) => void }>()
 

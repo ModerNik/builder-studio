@@ -6,7 +6,6 @@ import { toggleVariants } from '@/shared/ui/primitives/toggle'
 
 const Variant = React.createContext<VariantProps<typeof toggleVariants>>({})
 
-/** A row of toggles; arrow keys move between items. Use type="single" or "multiple". */
 function ToggleGroup({
   className,
   variant,
@@ -56,7 +55,6 @@ type SegmentedControlProps = Omit<
   size?: 'default' | 'sm'
 }
 
-/** One choice out of a few (theme, view mode). Always has a value: clicking the selected segment keeps it. */
 function SegmentedControl({
   className,
   value,

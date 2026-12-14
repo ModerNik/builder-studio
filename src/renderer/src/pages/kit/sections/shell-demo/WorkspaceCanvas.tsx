@@ -1,4 +1,3 @@
-// Demo screen for the kit's shell previews: the viewer overlay kit on a stand-in for the 3D view.
 import { useState, type ReactElement } from 'react'
 import { Sparkles } from 'lucide-react'
 import { anglesOf, orbit, orient } from './data'
@@ -14,7 +13,6 @@ import { AxisGizmo } from '@/entities/viewer/ui/AxisGizmo'
 import { ClipHeightControl, PartsToolbar, type ColorBy } from '@/entities/viewer/ui/ViewerControls'
 import { PinMarker } from '@/entities/viewer/ui/PinMarker'
 
-/** A stone bridge in side elevation, drawn as blocks: a stand-in for the 3D view. */
 export function BridgeSketch({ clip = 99 }: { clip?: number }): ReactElement {
   const blocks: [number, number, string][] = []
   for (let x = 0; x < 16; x++) {

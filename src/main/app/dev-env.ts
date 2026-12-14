@@ -1,4 +1,3 @@
-// Development-only .env loader and settings overrides; never active in packaged builds.
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { parseEnv } from 'util'
@@ -35,10 +34,6 @@ const STRING_SETTINGS: ReadonlyArray<readonly [envKey: string, settingKey: Strin
   ['BS_OLLAMA_MODEL', 'ollamaModel']
 ]
 
-/**
- * Loads local .env* files from `dir` into `env` without overwriting keys already set in the shell
- * or in a higher-priority file.
- */
 export function loadDevEnv(dir: string, env: NodeJS.ProcessEnv = process.env): string[] {
   const loaded: string[] = []
   for (const name of DEV_ENV_FILES) {
@@ -71,10 +66,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/**
- * Applies non-empty `BS_*` development environment variables onto raw settings before Zod parsing.
- * Invalid values are ignored so a typo in `.env` never blocks startup.
- */
+/** Invalid values are ignored so a typo in `.env` never blocks startup. */
 export function applyDevEnvSettings(
   base: Record<string, unknown>,
   env: NodeJS.ProcessEnv = process.env

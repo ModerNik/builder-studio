@@ -1,4 +1,3 @@
-// App settings as a query that follows changes made in the main process.
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import type { Settings } from '@shared/api'
 import { queryClient, studio } from '@/shared/api/studio'

@@ -23,11 +23,7 @@ const LINKS: Components = {
     )
 }
 
-/**
- * Markdown in the kit's prose styles. docs: DESIGN.md and help pages; chat: assistant replies and plans;
- * log: design-log rounds and other dense notes. Memoised, so a streaming transcript only re-parses the
- * message that changed.
- */
+/** Memoised so a streaming transcript only re-parses the message that changed. */
 export const Prose = memo(function Prose({
   children,
   variant = 'chat',

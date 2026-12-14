@@ -1,5 +1,3 @@
-// The Workspace's labels and pure helpers. The bridge data and parts overlays are in lib/analysis.ts;
-// UI lives in app/workspace/*.
 import { toast } from 'sonner'
 import { type LintRule, type LintRuleToggles, type LintWhere, type PartInfo } from '@shared/api'
 import { DEFAULT_LINT_RULES } from '@shared/constants'
@@ -32,15 +30,12 @@ export const versionName = (path: string): string =>
 
 export const partLabel = (name: string): string => (name === '-' ? 'Untagged' : name)
 
-/** The build code that opened a part: `file:line in fn()`. */
 export const partSources = (p: PartInfo): string[] =>
   p.sources.map(([f, l, fn]) => `${f}:${l} in ${fn}()`)
 
-/** A part's center cell, for Locate. */
 export const partCenter = (p: PartInfo): Cell =>
   p.box[0].map((lo, i) => Math.round((lo + p.box[1][i]) / 2)) as Cell
 
-/** The preview sheet of a version: the one it recorded, else the renderer's default next to the file. */
 export const sheetOf = (version: BuildVersion): string =>
   version.sheet ?? `${version.path.replace(/\.litematic$/, '')}_3d/sheet.png`
 
@@ -73,7 +68,6 @@ export const CHECK_LABELS: Record<string, string> = {
 }
 export const checkLabel = (key: string): string => CHECK_LABELS[key] ?? key.replaceAll('_', ' ')
 
-/** Check markers in the 3D view and the dot beside each check: categorical and semantic tokens. */
 export const CHECK_COLORS: Record<string, string> = {
   floating: '--cat-8',
   unattached: '--cat-2',
@@ -101,7 +95,6 @@ export const CHECK_DESCRIPTIONS: Record<LintRule, string> = {
   groove: 'Half-block grooves where a slab or stair meets a full block.'
 }
 
-/** The material list grouped by block id, biggest first, each with its block states. */
 export function groupMaterials(
   states: [string, number][]
 ): [string, { n: number; states: [string, number][] }][] {
@@ -133,7 +126,6 @@ export function locatableChecks(
   )
 }
 
-/** Checks the job counted that the saved file counts differently. */
 export const shiftedChecks = (
   counts: Record<string, number>,
   jobCounts?: Record<string, number>,
@@ -143,7 +135,6 @@ export const shiftedChecks = (
     .filter(([k, n]) => isLintRuleEnabled(k, rules) && n > 0 && counts[k] !== n)
     .map(([k]) => k)
 
-/** Fetches an image URL and copies its bytes to the system clipboard with a toast. */
 export async function copyImageToClipboard(src: string, successMessage: string): Promise<void> {
   try {
     const bytes = await fetchImageBytes(src)

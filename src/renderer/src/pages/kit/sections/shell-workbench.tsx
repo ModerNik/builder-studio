@@ -1,5 +1,3 @@
-// The S3 Workbench shell at the four tiers, in a scaled frame: tiers follow the frame's width, so every
-// layout shows here whatever the window size. Panel content is placeholder with the real labels.
 import { useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import {
@@ -59,7 +57,6 @@ const TOUCH = {
 
 const BUILDS = ['stone_bridge', 'harbor_tower', 'spruce_mill']
 
-/** A frame that renders its child at `w`×`h` and scales it down to the column width. */
 export function DeviceFrame({
   w,
   h,
@@ -216,7 +213,6 @@ export function DemoWorkbench({
   preview
 }: {
   review: boolean
-  /** An app page (Gallery, Settings): no document tabs and no docks. */
   page?: boolean
   preview?: { captionInset: number }
 }): ReactElement {

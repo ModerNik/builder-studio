@@ -3,11 +3,6 @@ import { cn } from '@/shared/lib/utils'
 import { Input } from '@/shared/ui/primitives/input'
 import { normalizeHex } from './color'
 
-/**
- * A color as a swatch button plus a hex Input (Labs › Nearest). The swatch is the native color input,
- * so it opens the system color picker and works from the keyboard. Typed text is kept as typed until it
- * is a hex color (#rgb or #rrggbb); on blur a bad value is marked invalid. `value` is "#rrggbb".
- */
 function ColorField({
   value,
   onChange,
@@ -18,7 +13,6 @@ function ColorField({
 }: Omit<React.ComponentProps<'input'>, 'value' | 'onChange' | 'type'> & {
   value: string
   onChange: (hex: string) => void
-  /** Names both the swatch ("Pick color") and the text field. */
   label?: string
 }): React.ReactElement {
   const [text, setText] = React.useState(value)

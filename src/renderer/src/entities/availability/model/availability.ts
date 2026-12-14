@@ -1,4 +1,3 @@
-// What the app can do right now, and engine bridge calls, which wait for the feature they need.
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import type { Availability, BridgeMethod, BridgeMethods } from '@shared/api'
 import { queryClient, studio } from '@/shared/api/studio'

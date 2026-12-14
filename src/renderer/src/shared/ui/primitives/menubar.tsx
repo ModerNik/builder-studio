@@ -12,7 +12,6 @@ import {
   menuShortcut
 } from '@/shared/ui/primitives/menu-styles'
 
-/** A desktop-style menu bar: arrow keys move between menus. Give it an aria-label. */
 function Menubar({
   className,
   ...props
@@ -97,7 +96,6 @@ function MenubarItem({
   ...props
 }: React.ComponentProps<typeof MenubarPrimitive.Item> & {
   inset?: boolean
-  /** destructive: danger text, for Delete and Discard. */
   variant?: 'default' | 'destructive'
 }): React.ReactElement {
   return (
@@ -183,7 +181,6 @@ function MenubarSeparator({
   )
 }
 
-/** The shortcut at the end of a row, e.g. "Ctrl+D". Decorative: the app binds keys elsewhere. */
 function MenubarShortcut({ className, ...props }: React.ComponentProps<'span'>): React.ReactElement {
   return <span data-slot="menubar-shortcut" className={cn(menuShortcut, className)} {...props} />
 }

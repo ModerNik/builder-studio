@@ -1,4 +1,3 @@
-// What the Variants screen does: the agent models, starting a round, and each lane's send, stop and permit.
 import { useState } from 'react'
 import { toast } from 'sonner'
 import type { AgentMode, Provider, Ref } from '@shared/api'
@@ -22,7 +21,6 @@ type Round = {
   mode: AgentMode
 }
 
-/** Starts a round: closes the old lanes, then one agent session per letter. */
 export function useStartVariants(
   build: string,
   onStarted: () => void

@@ -74,7 +74,7 @@ describe('readOf', () => {
     expect(read([1, 1, 0])).toBe(OAK)
     expect(read([2, 0, 0])).toBeNull()
     expect(read([3, 0, 0])).toBe(STONE)
-    expect(read([3, 1, 0])).toBeNull() // air reads as null
+    expect(read([3, 1, 0])).toBeNull()
   })
 
   it('reads air while no file is loaded', () => {

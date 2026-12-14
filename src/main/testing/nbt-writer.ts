@@ -1,6 +1,5 @@
 import { deflateSync, gzipSync } from 'zlib'
 
-/** Minimal NBT writer for building test fixtures (modern, flattened, legacy chunks & level.dat). */
 export class NbtWriter {
   private chunks: Uint8Array[] = []
   private push(b: Uint8Array): void {

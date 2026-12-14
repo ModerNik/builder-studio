@@ -1,4 +1,3 @@
-// The Gallery's data rules: a build's state, its meta line, and the filter and sort over the list.
 import { create } from 'zustand'
 import type { BuildSummary } from '@shared/api'
 
@@ -36,7 +35,6 @@ export function buildState(
         : 'progress'
 }
 
-/** "3 min ago", "2 h ago", "4 days ago"; `now` and `ms` in milliseconds. */
 export function ago(ms: number, now = Date.now()): string {
   const s = Math.max(0, (now - ms) / 1000)
   if (s < 60) return 'just now'
@@ -46,7 +44,6 @@ export function ago(ms: number, now = Date.now()): string {
   return d === 1 ? 'yesterday' : `${d} days ago`
 }
 
-/** "Review 4 · 3 versions · 12 min ago", or "Review 4 · Exported v3 · 12 min ago". */
 export function buildMeta(b: BuildSummary, now = Date.now()): string {
   const round = b.rounds.at(-1)
   const n = b.versions.length
@@ -96,5 +93,4 @@ export function shownBuilds(
   )
 }
 
-/** Gallery dialogs the command palette can open from any page. */
 export const useGalleryDialog = create<{ open: 'new' | 'import' | null }>(() => ({ open: null }))

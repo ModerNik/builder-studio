@@ -3,7 +3,6 @@ import { Switch as SwitchPrimitive } from 'radix-ui'
 import { cn } from '@/shared/lib/utils'
 import { useFieldControl } from '@/shared/ui/primitives/field'
 
-/** An on/off setting that applies at once. The thumb slides 12px (instant under reduced motion). */
 function Switch({
   className,
   ...rest

@@ -1,7 +1,3 @@
-// Review (G6-RV, concept A · canvas + round rail): the variants side by side on the full canvas height, and
-// the round (question, variants, approved parts, notes, numbered pins, paste positions) in a rail that takes
-// the Editor's dock slot. Saved as builds/<name>/review/round_N.json plus a gist in DESIGN.md
-// (main/review.ts). Feedback never goes through chat.
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import {
@@ -129,7 +125,6 @@ export function Review(): ReactElement {
   }
   const back = (): void => void navigate({ to: '/build/$name', params: { name } })
 
-  // phone: one variant at a time
   const shownFiles = phone && files.length ? [files[Math.min(page, files.length - 1)]] : files
   const pickButton = (path: string): ReactNode => (
     <PickButton
@@ -611,7 +606,6 @@ function ApproveChips({
   )
 }
 
-/** x y z for one file: commits when all three are set, or clears when all three are empty. */
 function PasteRow({
   name,
   from,
@@ -654,7 +648,6 @@ function PasteRow({
   )
 }
 
-/** A sheet PNG at its width; a click pins its natural pixel. */
 function SheetPins({
   src,
   name,

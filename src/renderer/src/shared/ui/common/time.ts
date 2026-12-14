@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 
-/** Seconds as "42s", "3m 05s" or "1h 02m". */
 export function formatElapsed(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds))
   if (s < 60) return `${s}s`
@@ -8,7 +7,6 @@ export function formatElapsed(seconds: number): string {
   return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`
 }
 
-/** Whole seconds since `startedAt` (ms), ticking each second while `live`. */
 export function useElapsed(startedAt: number | undefined, live = true): number {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -19,7 +17,6 @@ export function useElapsed(startedAt: number | undefined, live = true): number {
   return startedAt === undefined ? 0 : Math.max(0, Math.floor((now - startedAt) / 1000))
 }
 
-/** Compact relative timestamp for chat messages ("just now", "5m ago", "2h ago", "3d ago", or short date). */
 export function formatRelativeTime(timestamp: number, now = Date.now()): string {
   const diffSec = Math.max(0, Math.floor((now - timestamp) / 1000))
   if (diffSec < 45) return 'just now'
@@ -38,7 +35,6 @@ export function formatRelativeTime(timestamp: number, now = Date.now()): string 
   }).format(d)
 }
 
-/** Full local date and time for timestamp hover tooltips, e.g. "Nov 27, 2026, 2:45 PM". */
 export function formatFullDateTime(timestamp: number): string {
   return new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
@@ -46,7 +42,6 @@ export function formatFullDateTime(timestamp: number): string {
   }).format(new Date(timestamp))
 }
 
-/** Ticking relative timestamp string (updates every 30s). */
 export function useRelativeTime(timestamp: number | undefined): string | null {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {

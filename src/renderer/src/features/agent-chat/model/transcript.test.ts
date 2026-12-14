@@ -187,7 +187,6 @@ describe('planRevisions', () => {
     expect(res.byId.get('p2')).toEqual({ revision: 2, previousPlan: '1. Walls 18' })
     expect(res.activeCodexPlanId).toBe('p2')
 
-    // Once the user follows up after p2, p2 is no longer active.
     const afterReply = planRevisions([...items, { kind: 'user', id: 'u3', text: 'Implement' }])
     expect(afterReply.activeCodexPlanId).toBeNull()
   })

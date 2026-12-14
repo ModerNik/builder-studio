@@ -181,7 +181,7 @@ describe('runtime activation', () => {
       expect(await readdir(f.home)).toEqual(['old'])
       expect(await readdir(join(f.saved.cache, 'downloads'))).toEqual([])
       expect(f.service.state).toMatchObject({ busy: false, stage: 'failed' })
-      await f.service.install('engine') // retry after failure
+      await f.service.install('engine')
       expect(f.saved.previousRuntime).toBe(f.old)
     }
   )

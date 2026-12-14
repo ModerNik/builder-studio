@@ -1,5 +1,3 @@
-// The rows of a tool's settings in the Edit tab (DESIGN › Tool options): one row per setting, each label above
-// its control in a narrow dock, as in the block state editor.
 import { useId, type ReactElement, type ReactNode } from 'react'
 import { NumberField } from '@/shared/ui/primitives/number-field'
 import { Slider } from '@/shared/ui/primitives/slider'

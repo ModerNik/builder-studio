@@ -316,12 +316,10 @@ describe('Codex app-server provider', () => {
         expect(t.conn.respond).toHaveBeenCalledWith(id, { decision: 'decline' })
       )
     expect(t.messages().filter((m) => m.type === 'note' && m.error)).toHaveLength(3)
-    // a command the guard allows still asks the user outside Auto
     t.notify('item/commandExecution/requestApproval', { command: 'dir' }, 65)
     expect(t.agent.pending()).toHaveLength(1)
     t.agent.permit({ id: 'codex:65', decision: 'allow' })
     await vi.waitFor(() => expect(t.conn.respond).toHaveBeenCalledWith(65, { decision: 'accept' }))
-    // the viewer, the log and Review belong to the Variants screen
     t.notify('item/tool/call', { tool: 'show_in_viewer', arguments: {} }, 66)
     await vi.waitFor(() =>
       expect(t.conn.respond).toHaveBeenCalledWith(66, expect.objectContaining({ success: false }))
@@ -332,7 +330,6 @@ describe('Codex app-server provider', () => {
     const t = setup()
     await t.agent.send(t.send)
     t.complete()
-    // an agent with its own session keeps its server open and keeps lane forks out of panel list
     expect(await t.agent.fork(ID, 'tower#A')).toBe(ID2)
     expect(t.conn.request).toHaveBeenCalledWith('thread/fork', { threadId: ID })
     expect(t.conn.close).not.toHaveBeenCalled()
@@ -355,7 +352,6 @@ describe('Codex app-server provider', () => {
       'thread/resume',
       expect.objectContaining({ config: {} })
     )
-    // an agent with no active session of its own closes the temporary server after forking
     t.agent.close()
     vi.mocked(t.conn.close).mockClear()
     expect(await t.agent.fork(ID, 'tower')).toBe(ID2)
@@ -420,7 +416,6 @@ describe('Codex app-server provider', () => {
     t.notify('item/plan/delta', { itemId: 'plan-1', delta: '1. Walls' })
     expect(t.messages().at(-1)).toMatchObject({ id: 'plan-1', delta: true, plan: true })
     t.complete()
-    // Switching to Auto before sending still sends collaborationMode: default so Codex leaves plan mode.
     await expect(t.agent.setMode('auto')).resolves.toBeUndefined()
     expect(t.agent.state.mode).toBe('auto')
     await t.agent.send({ ...t.send, mode: 'auto' })

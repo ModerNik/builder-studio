@@ -1,4 +1,3 @@
-// Compact binary formats shared between Electron main's world reader and the renderer's Web Workers.
 // Everything is little-endian and designed for zero-copy ArrayBuffer transfer.
 
 export const WLO_MAGIC = 0x314f4c57 // 'WLO1'
@@ -62,7 +61,6 @@ function align4(n: number): number {
   return (n + 3) & ~3
 }
 
-/** Encode a LOD-1 region tile into a single contiguous binary buffer. */
 export function encodeLowresTile(tile: LowresTileData): Uint8Array {
   const palBytes = textEncoder.encode(JSON.stringify(tile.palette))
   const palPadded = align4(palBytes.byteLength)
@@ -118,7 +116,6 @@ export function decodeLowresTile(buf: ArrayBuffer): LowresTileData {
   return { rx, rz, step, grid, palette, surfaceY, oceanFloorY, topBlock, flags }
 }
 
-/** Encode a LOD-0 hires chunk into a single contiguous binary buffer. */
 export function encodeHiresChunk(chunk: HiresChunkData): Uint8Array {
   const palBytes = textEncoder.encode(JSON.stringify(chunk.palette))
   const palPadded = align4(palBytes.byteLength)

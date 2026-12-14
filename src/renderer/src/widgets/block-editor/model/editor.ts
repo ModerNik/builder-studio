@@ -1,5 +1,3 @@
-// The Edit tab and the tool rail: the tool, the block to place, the selection, what clicks and hovers in the
-// 3D view do, undo and redo, and saving the hand edits to builds/<b>/data/edits.json.
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { studio } from '@/shared/api/studio'
@@ -78,7 +76,6 @@ const boxOf = (a: Cell, b: Cell): { min: Cell; max: Cell } => ({
 const volume = (s: Selection): number => s.max.reduce((n, v, i) => n * (v - s.min[i] + 1), 1)
 
 export interface BlockEditor {
-  /** Why editing is off, or null when it is on. */
   blocked: null | 'no-version' | 'older' | 'loading' | 'no-tools' | 'unreadable'
   tool: ToolId
   setTool: (tool: ToolId) => void
@@ -94,7 +91,6 @@ export interface BlockEditor {
   save: SaveState
   icon: (state: string) => string | undefined
   color: (id: string) => string | null
-  /** Block ids placed lately, newest first. */
   recent: string[]
   favorites: string[]
   toggleFavorite: (id: string) => void
@@ -106,9 +102,7 @@ export interface BlockEditor {
   options: ToolOptions
   setOptions: <T extends keyof ToolOptions>(tool: T, patch: Partial<ToolOptions[T]>) => void
   transform: TransformState
-  /** The viewer's tool HUD (DESIGN › Tool HUD), or null when it has nothing to say. */
   hud: { label: string; summary: string; keys: { keys: string[]; label: string }[] } | null
-  /** BuildViewer props. */
   view: {
     edits?: Map<string, string | null>
     onPick: (p: ViewerPick) => void
@@ -147,11 +141,9 @@ export function useBlockEditor({
   /** Where the shown file's (0, 0, 0) sits in build coordinates. */
   origin?: readonly number[]
   hasVersion: boolean
-  /** The shown version is the newest: hand edits draw over it and can be made. */
   newest: boolean
   minecraftVersion: string
   pack: string | null | undefined
-  /** A click the Select tool passes on (inspecting a block, picking parts). */
   onSelect?: (p: ViewerPick) => void
   /** Colored by parts: Select clicks only pick parts and leave no block or box selected. */
   selectParts?: boolean
@@ -193,7 +185,6 @@ export function useBlockEditor({
     setEnds(null)
   }
   if (selectParts && selection) setSelection(null)
-  // Transform's moves, turns and flips, waiting for Apply; a new selection starts them afresh
   const [moves, setMoves] = useState<Moves>(STILL)
   const [movesFor, setMovesFor] = useState(selection)
   if (movesFor !== selection) {
@@ -268,7 +259,6 @@ export function useBlockEditor({
     const info = byId.get(id)
     return info ? { info, props } : null
   }
-  // Select's HUD line: where the selection is, and the one block as it is now (hand edits included)
   const selected = ((): string => {
     if (!selection) return 'Click a block; Shift-click another for a box'
     const { min, max } = selection
@@ -302,7 +292,6 @@ export function useBlockEditor({
     )
   }
 
-  // the block to place, and how it replaces another (Paint, Fill)
   const block: Block | null = place && {
     state: fullState(place.info, place.props),
     // the old block's states win where the new block has them (fullState drops the rest)
@@ -372,7 +361,6 @@ export function useBlockEditor({
   }
   const onHover = (p: ViewerHit | null): void => setHover((h) => (sameHit(h, p) ? h : p))
 
-  // Transform (DESIGN › Tool options): the selected box moved, turned and flipped, one History entry on Apply
   const transforming = editable && tool === 'transform'
   const tbox = transforming && selection && volume(selection) <= MAX_CELLS ? selection : null
   const copy = options.transform.mode === 'copy'
@@ -402,7 +390,6 @@ export function useBlockEditor({
     onApply: applyTransform
   }
 
-  // drawing (DESIGN › Drawing on the view): a drag is one History entry, made on release
   const placeState = block?.state ?? null
   const strokeLabel = (t: ToolId, o: ToolOptions): string => {
     if (t === 'brush' && o.brush.mode === 'erase') return 'Brush erase'
@@ -479,7 +466,6 @@ export function useBlockEditor({
   const stroking = pending !== null
 
   const hovering = editable && HOVERED.has(tool)
-  // what the tool would change: the stroke being drawn, or one application where the pointer is
   const preview: ReadonlyMap<string, string | null> | null = pending
     ? pending
     : tchanges

@@ -1,6 +1,3 @@
-// Workflow-grouped soft-pill screen tabs (Tabs 3): one Tab stop with arrow keys inside, hairline
-// dividers between workflow groups, primary-subtle active pill, compact icon-only mode for tablet/phone,
-// and More overflow (the current screen always stays visible).
 import { useRef, type KeyboardEvent, type ReactElement } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { Check, ChevronDown, Ellipsis, type LucideIcon } from 'lucide-react'
@@ -14,12 +11,9 @@ export interface Screen {
   id: string
   label: string
   icon?: LucideIcon
-  /** Optional workflow group (e.g. 'core' | 'support' | 'export'); a hairline divider separates adjacent groups. */
   group?: string
   badge?: number | 'dot'
-  /** What the badge means, e.g. "3 open pins". */
   badgeLabel?: string
-  /** `attention` when the badge counts something waiting on the user (asks, a review request): amber. */
   badgeTone?: TabBadgeTone
 }
 
@@ -132,7 +126,6 @@ export function ScreenTabs({
   screens: Screen[]
   value: string
   onChange: (id: string) => void
-  /** `tabs`: icon + label soft pills; `icons`: compact icon-only pills (tablet/phone); `menu`: single dropdown. */
   mode?: 'tabs' | 'icons' | 'menu'
   label?: string
   className?: string
@@ -195,7 +188,6 @@ export function ScreenTabs({
   const hiddenBadge = hidden.some((s) => s.badge !== undefined)
   const hiddenAttention = hidden.some((s) => s.badge !== undefined && s.badgeTone === 'attention')
 
-  // roving focus across the visible tabs and More
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
     const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-roving]')]
     const at = items.indexOf(document.activeElement as HTMLElement)

@@ -1,4 +1,3 @@
-// The one contract between main, preload and renderer. Main checks every input with these zod schemas.
 import { z } from 'zod'
 import { EXPORT_FORMATS, isMinecraftVersion } from './minecraft'
 import { buildFolderIssue, projectNameIssue } from './project-name'
@@ -23,16 +22,13 @@ import {
   type Provider
 } from './constants'
 
-/** Wraps a plain `issue(value)` rule (from ./project-name) as a zod check. */
 const rule =
   (issue: (s: string) => string) =>
   (s: string, ctx: z.RefinementCtx): void => {
     const message = issue(s)
     if (message) ctx.addIssue({ code: 'custom', message })
   }
-/** User-facing project display name, trimmed. */
 export const ProjectNameSchema = z.string().trim().superRefine(rule(projectNameIssue))
-/** On-disk folder name under builds/ passed to the Python engine (tools.new_build). */
 export const BuildFolderNameSchema = z.string().superRefine(rule(buildFolderIssue))
 export const ProjectMetaSchema = z.object({ name: ProjectNameSchema })
 // plain constants and types live in ./constants so the renderer can use them without loading zod
@@ -116,16 +112,16 @@ export const MinecraftVersionSchema = z
 
 export const SettingsSchema = z.object({
   version: z.literal(2).default(2),
-  workspace: z.string().default(''), // user builds, references and review records
+  workspace: z.string().default(''),
   setup: SetupProgressSchema.default({ step: 'welcome', completed: false }),
-  saves: z.string().default(''), // optional world saves directory
-  resources: z.string().default(''), // installed workflow, catalogs and renderer resources
-  runtime: z.string().default(''), // activated runtime directory
-  runtimeHome: z.string().default(''), // managed version directories; empty = userData/runtime
-  previousRuntime: z.string().default(''), // retained working runtime for rollback
+  saves: z.string().default(''),
+  resources: z.string().default(''),
+  runtime: z.string().default(''),
+  runtimeHome: z.string().default(''), // empty = userData/runtime
+  previousRuntime: z.string().default(''),
   browser: z.string().default(''), // managed Playwright browser directory
   git: z.string().default(''), // managed Git executable; installed Git takes precedence
-  cache: z.string().default(''), // packs, temporary renders and staging
+  cache: z.string().default(''),
   assets: z.string().default(''), // empty = <workspace>/assets
   importSource: z.string().default(''), // legacy repo suggestion; never activated automatically
   python: z.string().default(''), // empty = <runtime>/python.exe; explicit development interpreter supported
@@ -147,11 +143,11 @@ export const SettingsSchema = z.object({
   pack: z.string().default(''), // jar-built texture pack; empty = <cache>/DEFAULT_PACK (main/locations.ts)
   // the embedded agent's "Always" rules per build: `Tool` or `Tool(prefix)` (main/permissions.ts)
   agentAllow: z.record(z.string(), z.array(z.string())).default({}),
-  variantCap: z.number().int().min(2).max(6).default(3), // parallel variant sessions at once
+  variantCap: z.number().int().min(2).max(6).default(3),
   appearance: z
     .object({
-      theme: z.enum(['dark', 'light', 'system']).default('dark'), // system follows the OS
-      scale: z.number().min(UI_SCALES[0]).max(UI_SCALES.at(-1)!).default(1) // whole-UI zoom, Ctrl - / + / 0
+      theme: z.enum(['dark', 'light', 'system']).default('dark'),
+      scale: z.number().min(UI_SCALES[0]).max(UI_SCALES.at(-1)!).default(1)
     })
     .default({ theme: 'dark', scale: 1 }),
   linter: LinterSettingsSchema.default(DEFAULT_LINTER_SETTINGS)
@@ -253,9 +249,9 @@ export const JobSpecSchema = z
       .regex(/^[\w,]*$/)
       .optional(),
     look: z.enum(['game', 'sun', 'flat']).optional(),
-    format: z.enum(EXPORT_FORMATS).optional(), // full: export schematic format override
+    format: z.enum(EXPORT_FORMATS).optional(), // full only
     ship: z.boolean().optional(), // full: finalize into a staging folder, not the game's (ship:finalize copies it)
-    noRender: z.boolean().optional() // generate a draft or full export without a preview
+    noRender: z.boolean().optional()
   })
   .refine((s) => !s.noRender || s.part !== 'check', 'Only draft and full builds support no preview')
 export type JobSpec = z.infer<typeof JobSpecSchema>
@@ -285,7 +281,7 @@ export const ReviewRoundSchema = z.object({
     )
     .min(1),
   pick: z.string().nullable(), // a files[].name, or null: none of them
-  approved: z.array(z.string()), // parts approved this round
+  approved: z.array(z.string()),
   notes: z.string(),
   pins: z.array(
     z.union([
@@ -310,13 +306,12 @@ export const ReviewRoundSchema = z.object({
 export type ReviewRound = z.infer<typeof ReviewRoundSchema>
 export type ReviewPin = ReviewRound['pins'][number]
 
-/** A review the agent asked for (MCP request_review) or the user opened: what the Review screen shows. */
 export interface ReviewRequest {
   id: string | null // the MCP request waiting for the answer, null when the user opened it
   build: string
   question: string
   variants: string[] // repo-relative .litematic paths
-  parts: string[] // part names offered as "approve" chips
+  parts: string[]
 }
 
 export interface SavedRound {
@@ -554,10 +549,9 @@ export interface BlockProp {
   type: 'enum' | 'bool' | 'int'
   values: string[]
 }
-/** A block of a Minecraft version, from the engine's catalog (main/runtime/blocks.ts). */
 export interface BlockInfo {
   id: string // minecraft:oak_stairs
-  label: string // Oak Stairs
+  label: string
   props: BlockProp[]
   defaults: Record<string, string>
 }
@@ -573,7 +567,7 @@ export const RefSchema = z.object({
     .regex(/^[\w-]+\.\w+$/)
     .optional(), // image, beside index.json
   title: z.string().optional(), // image: its original file name
-  url: z.string().optional(), // link
+  url: z.string().optional(),
   missing: z.boolean().optional() // runtime-only: true when an image file is absent from refs/
 })
 export type Ref = z.infer<typeof RefSchema>
@@ -606,7 +600,7 @@ export type AgentModel = {
   defaultEffort?: Effort
 }
 
-/** One user turn for the embedded agent. A different build or session than the live one restarts the query. */
+/** A different build or session than the live one restarts the query. */
 export const AgentSendSchema = z.object({
   provider: ProviderSchema.default('claude'),
   build: z.string().min(1),
@@ -614,8 +608,8 @@ export const AgentSendSchema = z.object({
   resume: SessionRefSchema.nullable(),
   model: z.string().nullable(), // null = the CLI's default
   effort: z.enum(EFFORTS).nullable(),
-  title: z.string().optional(), // a new session's title
-  mode: z.enum(MODES).optional(), // the permission mode; 'plan': the agent plans and asks before it edits
+  title: z.string().optional(),
+  mode: z.enum(MODES).optional(),
   attachments: z.array(z.string().min(1)).max(10).optional() // workspace-relative, from agent.attach
 })
 export type AgentSend = z.infer<typeof AgentSendSchema>
@@ -695,7 +689,7 @@ export interface PermissionAsk {
   input: Record<string, unknown>
   questions?: AgentQuestion[]
   title: string | null // the CLI's own sentence, when it gives one
-  reason: string | null // why the CLI asks
+  reason: string | null
   guard: string | null // why it can never be allowed "Always"
   rule: string | null // what "Always" would store
   agent: string | null // the subagent asking, if any
@@ -715,7 +709,6 @@ export const PermitSchema = z.object({
 export type Permit = z.infer<typeof PermitSchema>
 
 export const LaneIdSchema = z.enum(['A', 'B', 'C', 'D', 'E', 'F'])
-/** Parallel variants (main/variants.ts): one prompt per lane, each lane a session of its own. */
 export const VariantStartSchema = z.object({
   build: z.string().min(1),
   lanes: z
@@ -728,7 +721,6 @@ export const VariantStartSchema = z.object({
   mode: z.enum(MODES).optional()
 })
 export type VariantStart = z.infer<typeof VariantStartSchema>
-/** A lane's agent event, as variant:msg / variant:state / variant:ask carry it. */
 export interface LaneEvent<T> {
   lane: string
   data: T
@@ -766,7 +758,6 @@ export type AgentMsg =
   | { type: 'note' | 'turn-end'; id: string; text: string; error?: boolean }
   | { type: 'suggestion'; id: string; text: string | null }
 
-/** What each empty settings path field resolves to on this machine; null when nothing is found. */
 export const WORLD_DIMENSIONS = ['overworld', 'nether', 'end'] as const
 export const WorldDimensionSchema = z.enum(WORLD_DIMENSIONS)
 export type WorldDimension = z.infer<typeof WorldDimensionSchema>
@@ -831,7 +822,6 @@ export interface PathCheck {
   ok: boolean
 }
 
-/** The auto-updater (main/updater.ts): installs check GitHub releases on launch and download in the background. */
 export type UpdateState =
   | { s: 'off'; why: string } // development build
   | { s: 'idle' } // up to date
@@ -888,7 +878,6 @@ export interface WindowState {
   maximized: boolean
 }
 
-/** window.studio: everything the renderer may ask of main. */
 export interface StudioApi {
   window: {
     /** True on Windows and Linux where the renderer draws caption buttons in the title bar; false on macOS. */
@@ -942,7 +931,7 @@ export interface StudioApi {
     list(): Promise<BuildSummary[]>
     onChanged(cb: () => void): () => void
     deleteVersion(path: string): Promise<void> // the .litematic and its _3d/ renders, to the Recycle Bin
-    rename(name: string, to: string): Promise<string> // the new build name
+    rename(name: string, to: string): Promise<string>
     archive(name: string): Promise<string> // out/ to the Recycle Bin, the sources to builds/_archive/
     outSize(name: string): Promise<number>
   }
@@ -979,7 +968,7 @@ export interface StudioApi {
     finalize(job: number, targetDir?: string): Promise<string> // copies the ship job's staged final into targetDir or the schematics folder
     results(build: string, title: string, rows: [string, string][]): Promise<void> // a table in the DESIGN.md log
     commit(build: string, message: string): Promise<ShipCommitResult> // git, builds/<name> only; succeeds cleanly if nothing changed
-    reveal(path: string): Promise<void> // reveals an exported file in the OS file manager
+    reveal(path: string): Promise<void>
   }
   render: {
     copyImage(data: Uint8Array): Promise<void>
@@ -997,10 +986,10 @@ export interface StudioApi {
       kind: 'thumbnail' | 'sheet',
       data: Uint8Array
     ): Promise<string>
-    reveal(path: string): Promise<void> // reveals a saved render file or batch folder in the OS file manager
+    reveal(path: string): Promise<void>
   }
   app: {
-    report(s: AppState): void // what the user has open, for the MCP status() tool
+    report(s: AppState): void
     onShow(cb: (v: { path: string; build: string }) => void): () => void // MCP show(path)
     onSheet(cb: (v: { path: string; build: string }) => void): () => void // the agent's show_sheet(path)
   }
@@ -1049,9 +1038,9 @@ export interface StudioApi {
   }
   variants: {
     start(v: VariantStart): Promise<void>
-    send(lane: string, text: string): Promise<void> // a follow-up to one lane
+    send(lane: string, text: string): Promise<void>
     interrupt(lane: string): Promise<void>
-    close(): Promise<void> // ends every lane's live query
+    close(): Promise<void>
     state(): Promise<Record<string, AgentState>>
     pending(): Promise<{ lane: string; ask: PermissionAsk }[]>
     permit(lane: string, p: Permit): Promise<void>
@@ -1070,12 +1059,12 @@ export interface StudioApi {
     list(minecraftVersion: string): Promise<BlockInfo[] | null>
   }
   edits: {
-    read(build: string): Promise<EditsFile | null> // null: no hand edits
+    read(build: string): Promise<EditsFile | null>
     save(build: string, edits: EditsFile): Promise<void> // no cells removes the file
   }
   site: {
     worlds(): Promise<{ name: string; path: string }[]> // saves folders with a level.dat
-    pick(): Promise<string | null> // a folder dialog
+    pick(): Promise<string | null>
     inspect(world: string): Promise<WorldInfo>
     readMeta(build: string): Promise<SitePlacement | null>
     saveMeta(
@@ -1121,7 +1110,6 @@ export interface PerfSample {
   mainHeapUsed: number
 }
 
-/** Invoke channels: `${group}:${name}`. */
 export type Channel =
   | 'window:state'
   | 'window:minimize'

@@ -5,16 +5,11 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Builder Studio design tokens: Neutral Surface & Primary (docs/DESIGN.md is the reference).
-   Light values on :root, dark on .dark (the default: index.html ships class="dark").
-   Contrast pairs are pinned by tokens.test.ts. */
+/* Contrast pairs are pinned by tokens.test.ts. */
 
-/* Theme-independent scales: type, radius, motion, layers, breakpoints, layout sizes (also Tailwind's theme) */
 @theme static {
-  /* Families: Hanken Grotesk for UI, JetBrains Mono for code, paths, ids and coordinates */
   --font-sans: 'Hanken Grotesk Variable', 'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
-  /* Type scale in rem (follows OS/browser zoom): base 16px is the default UI text, 14px secondary, 12-13px meta only; headings scale with the window */
   --text-2xs: 0.75rem;
   --text-2xs--line-height: 1rem;
   --text-2xs--font-weight: 500;
@@ -51,7 +46,6 @@
   --text-3xl--line-height: 1.2;
   --text-3xl--font-weight: 600;
   --text-3xl--letter-spacing: -0.025em;
-  /* Radius (Balanced Workbench): concentric scale where R_inner = max(xs, R_outer - padding) */
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
@@ -60,7 +54,6 @@
   --radius-2xl: 16px;
   --radius-3xl: 22px;
   --radius-4xl: 24px;
-  /* Easing (M1 Calm): standard and enter share one ease-out; exit accelerates away */
   --ease-standard: cubic-bezier(0.2, 0.7, 0.2, 1);
   --ease-enter: cubic-bezier(0.2, 0.7, 0.2, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
@@ -73,7 +66,6 @@
   --breakpoint-xl: 1280px;
   --breakpoint-2xl: 1536px;
   --breakpoint-3xl: 1920px;
-  /* Layout widths: max-w-dialog, max-w-settings, ... and the Workbench docks' default widths */
   --container-prose: 68ch;
   --container-dialog: 30rem;
   --container-dialog-lg: 45rem;
@@ -85,7 +77,6 @@
 }
 
 :root {
-  /* Spacing: 4px base (Tailwind's p-1 = 4px); raw steps for plain CSS */
   --space-0_5: 0.125rem;
   --space-1: 0.25rem;
   --space-1_5: 0.375rem;
@@ -102,19 +93,16 @@
   --space-24: 6rem;
   /* Radius kept for the kit and older rules (= radius-lg, standard controls) */
   --radius: var(--radius-lg);
-  /* Border widths: hairline everywhere, strong for selected outlines, focus ring width and offset */
   --border-hairline: 1px;
   --border-strong-width: 1.5px;
   --focus-width: 2px;
   --focus-offset: 2px;
-  /* Motion (M1 Calm): durations, travel distance; press is color-only except primary buttons */
   --dur-instant: 0ms;
   --dur-fast: 120ms;
   --dur-base: 180ms;
   --dur-slow: 240ms;
   --travel: 4px;
   --press-scale-primary: 0.97;
-  /* Layers: z-sticky, z-dock, ... (Tailwind z-* classes) */
   --z-base: 0;
   --z-sticky: 10;
   --z-dock: 20;
@@ -131,7 +119,6 @@
   --root-size-min: 1rem;
   --root-size-max: var(--root-size-min);
   --root-size-fluid: calc(0.625rem + 0.4167vw);
-  /* Workbench shell (S3): title bar, document tabs, dock sizes and limits */
   --shell-titlebar: 44px;
   --shell-tabbar: 2.875rem;
   --dock-rail: 2.5rem;
@@ -141,7 +128,6 @@
   --dock-activity: 13.75rem;
   --dock-min: 15rem;
   --dock-max: 35rem;
-  /* Density (rem, shown at a 16px root): fine pointers 36px controls and rows, 16px text; coarse pointers 44px+ */
   --density-control: 2.25rem;
   --density-control-sm: 1.875rem;
   --density-control-xs: 1.625rem;
@@ -173,7 +159,6 @@
   --density-text: 1rem;
 }
 
-/* Reduced motion: no travel or scale, color and opacity only, 120ms at most */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --dur-fast: 0ms;
@@ -185,9 +170,6 @@
   }
 }
 
-/* Kit interaction helpers. focus-ring: the 2px primary ring at 2px offset, keyboard focus only.
-   rounded-concentric: derives inner corner radius from parent --r-outer minus --r-pad, clamped to --radius-micro.
-   can-hover / can-press: hover and press styles that skip disabled, aria-disabled and Radix data-disabled controls. */
 @utility focus-ring {
   &:focus-visible {
     outline: var(--focus-width) solid var(--focus-ring);
@@ -206,9 +188,6 @@
 }
 @custom-variant can-press (&:active:not(:disabled, [aria-disabled='true'], [data-disabled]));
 
-/* Kit motion (M1 Calm), driven by Radix data-state. Floating layers fade in, travel 4px away from their anchor
-   and grow from 0.98; dialogs fade and grow; sheets travel from their edge; exits run at three quarters of the
-   enter time. Under reduced motion the tokens zero travel and scale, leaving a short fade. */
 :root {
   --pop-scale: 0.98;
 }
@@ -306,7 +285,6 @@
 
 :root {
   color-scheme: light;
-  /* Surfaces: sunken < bg < panel < raised < overlay; hover/active are state fills; viewer is the neutral 3D backdrop */
   --surface-sunken: oklch(0.975 0.001 265);
   --surface-bg: oklch(0.962 0.001 265);
   --surface-panel: oklch(1 0 265);
@@ -317,17 +295,14 @@
   --surface-viewer: oklch(0.925 0 0);
   --surface-scrim: oklch(0.2 0.01 265 / 38%);
   --surface-inverse: oklch(0.209 0.006 265);
-  /* Text tiers */
   --fg: oklch(0.209 0.006 265);
   --fg-secondary: oklch(0.453 0.01 265);
   --fg-muted: oklch(0.51 0.01 265);
   --fg-disabled: oklch(0.68 0.007 265);
   --fg-inverse: oklch(0.962 0.001 265);
-  /* Borders */
   --border-subtle: oklch(0.925 0.003 265);
   --border-default: oklch(0.893 0.004 265);
   --border-strong: oklch(0.6 0.01 265);
-  /* Primary: solid fills, subtle tints, text on surfaces; focus ring and text selection */
   --primary-solid: oklch(0.506 0.087 175);
   --primary-solid-hover: oklch(0.456 0.085 175);
   --primary-solid-active: oklch(0.416 0.077 175);
@@ -337,7 +312,6 @@
   --primary-text: oklch(0.47 0.087 175);
   --focus-ring: var(--primary-solid);
   --selection-bg: oklch(0.86 0.06 175);
-  /* Semantic sets: solid, on-solid, subtle tint + border, text */
   --success-solid: oklch(0.52 0.13 148);
   --success-solid-hover: oklch(0.47 0.13 148);
   --success-on-solid: oklch(1 0 148);
@@ -368,7 +342,6 @@
   --neutral-subtle-bg: var(--surface-hover);
   --neutral-subtle-border: var(--border-default);
   --neutral-text: var(--fg-secondary);
-  /* Job and agent states: fg on its bg chip */
   --state-idle-fg: var(--fg-muted);
   --state-idle-bg: var(--surface-hover);
   --state-queued-fg: var(--fg-secondary);
@@ -383,7 +356,6 @@
   --state-failed-bg: var(--danger-subtle-bg);
   --state-canceled-fg: var(--fg-muted);
   --state-canceled-bg: var(--neutral-subtle-bg);
-  /* Diff: text, row tint, 3D/gutter mark */
   --diff-added-fg: oklch(0.48 0.124 128);
   --diff-added-bg: oklch(0.955 0.04 128);
   --diff-added-mark: oklch(0.58 0.15 128);
@@ -393,16 +365,13 @@
   --diff-changed-fg: oklch(0.48 0.098 95);
   --diff-changed-bg: oklch(0.955 0.04 95);
   --diff-changed-mark: oklch(0.58 0.118 95);
-  /* Lint severities */
   --lint-error: var(--danger-text);
   --lint-warning: var(--warning-text);
   --lint-info: var(--info-text);
   --lint-hint: var(--fg-secondary);
-  /* Axis gizmo X/Y/Z */
   --axis-x: oklch(0.52 0.17 27);
   --axis-y: oklch(0.495 0.154 145);
   --axis-z: oklch(0.51 0.16 255);
-  /* Review pins */
   --pin-open-fill: var(--primary-solid);
   --pin-open-text: var(--primary-on-solid);
   --pin-open-ring: var(--surface-bg);
@@ -412,7 +381,6 @@
   --pin-resolved-fill: var(--neutral-solid);
   --pin-resolved-text: var(--neutral-on-solid);
   --pin-resolved-ring: var(--surface-bg);
-  /* Categorical (charts, check overlays): 8 hues, fixed order */
   --cat-1: oklch(0.575 0.163 255.5);
   --cat-2: oklch(0.671 0.175 40.6);
   --cat-3: oklch(0.669 0.141 162.1);
@@ -421,7 +389,6 @@
   --cat-6: oklch(0.529 0.18 142.5);
   --cat-7: oklch(0.527 0.197 283.4);
   --cat-8: oklch(0.623 0.191 24.9);
-  /* Elevation: shadow + 1px border-default ring + subtle top bevel on floating layers */
   --surface-bevel-top: inset 0 1px 0 oklch(1 0 0 / 80%);
   --elevation-sm: 0 1px 2px oklch(0.2 0.01 265 / 8%);
   --elevation-md: 0 4px 12px -2px oklch(0.2 0.01 265 / 12%), var(--surface-bevel-top);
@@ -430,7 +397,6 @@
 }
 .dark {
   color-scheme: dark;
-  /* Surfaces: sunken < bg < panel < raised < overlay; hover/active are state fills; viewer is the neutral 3D backdrop */
   --surface-sunken: oklch(0.16 0.005 265);
   --surface-bg: oklch(0.188 0.006 265);
   --surface-panel: oklch(0.218 0.006 265);
@@ -441,17 +407,14 @@
   --surface-viewer: oklch(0.228 0 0);
   --surface-scrim: oklch(0.08 0 0 / 62%);
   --surface-inverse: oklch(0.947 0.002 265);
-  /* Text tiers */
   --fg: oklch(0.947 0.002 265);
   --fg-secondary: oklch(0.735 0.01 265);
   --fg-muted: oklch(0.665 0.01 265);
   --fg-disabled: oklch(0.5 0.007 265);
   --fg-inverse: oklch(0.188 0.006 265);
-  /* Borders */
   --border-subtle: oklch(0.262 0.007 265);
   --border-default: oklch(0.31 0.007 265);
   --border-strong: oklch(0.57 0.01 265);
-  /* Primary: solid fills, subtle tints, text on surfaces; focus ring and text selection */
   --primary-solid: oklch(0.743 0.114 175);
   --primary-solid-hover: oklch(0.788 0.114 175);
   --primary-solid-active: oklch(0.703 0.114 175);
@@ -460,7 +423,6 @@
   --primary-on-solid: oklch(0.22 0.035 175);
   --primary-text: oklch(0.8 0.114 175);
   --selection-bg: oklch(0.4 0.07 175);
-  /* Semantic sets: solid, on-solid, subtle tint + border, text */
   --success-solid: oklch(0.72 0.14 148);
   --success-solid-hover: oklch(0.76 0.14 148);
   --success-on-solid: oklch(0.2 0.03 148);
@@ -488,7 +450,6 @@
   --neutral-solid: oklch(0.4 0.007 265);
   --neutral-solid-hover: oklch(0.44 0.007 265);
   --neutral-on-solid: var(--fg);
-  /* Diff: text, row tint, 3D/gutter mark */
   --diff-added-fg: oklch(0.8 0.16 128);
   --diff-added-bg: oklch(0.285 0.05 128);
   --diff-added-mark: oklch(0.78 0.18 128);
@@ -498,11 +459,9 @@
   --diff-changed-fg: oklch(0.8 0.14 95);
   --diff-changed-bg: oklch(0.285 0.05 95);
   --diff-changed-mark: oklch(0.78 0.16 95);
-  /* Axis gizmo X/Y/Z */
   --axis-x: oklch(0.72 0.17 27);
   --axis-y: oklch(0.72 0.17 145);
   --axis-z: oklch(0.72 0.148 255);
-  /* Categorical (charts, check overlays): 8 hues, fixed order */
   --cat-1: oklch(0.622 0.161 255.1);
   --cat-2: oklch(0.622 0.173 40.1);
   --cat-3: oklch(0.621 0.128 163.1);
@@ -510,7 +469,6 @@
   --cat-5: oklch(0.622 0.171 0.8);
   --cat-7: oklch(0.67 0.145 286.8);
   --cat-8: oklch(0.669 0.159 22.3);
-  /* Elevation: shadow + 1px border-default ring + subtle top bevel on floating layers */
   --surface-bevel-top: inset 0 1px 0 oklch(1 0 0 / 6%);
   --elevation-sm: 0 1px 2px oklch(0 0 0 / 40%);
   --elevation-md: 0 4px 12px -2px oklch(0 0 0 / 45%), var(--surface-bevel-top);
@@ -518,7 +476,6 @@
   --elevation-xl: 0 24px 56px -12px oklch(0 0 0 / 65%), var(--surface-bevel-top);
 }
 :root {
-  /* Neutral ramp (absolute; semantic surface and foreground roles above pick from it) */
   --neutral-0: oklch(1 0 265);
   --neutral-50: oklch(0.982 0.001 265);
   --neutral-100: oklch(0.962 0.001 265);
@@ -539,13 +496,11 @@
 }
 
 :root {
-  /* every panel floating over a 3D view or a layer plan: one glass surface */
   --overlay: color-mix(in oklab, var(--surface-overlay) 92%, transparent);
   --overlay-border: var(--border-default);
   --shadow-overlay: var(--elevation-md);
 }
 
-/* Theme-dependent tokens exposed to Tailwind: bg-surface-raised, text-fg-muted, bg-success-subtle, text-diff-added, shadow-md, duration-base, z-modal */
 @theme inline {
   --color-surface-sunken: var(--surface-sunken);
   --color-surface: var(--surface-bg);
@@ -716,13 +671,11 @@
   ::selection {
     background: var(--selection-bg);
   }
-  /* The whole UI grows with the window: every rem size (text, controls, panels) follows the root */
   html {
     font-size: clamp(var(--root-size-min), var(--root-size-fluid), var(--root-size-max));
   }
 }
 
-/* slim scrollbars: the thumb only, tinted from the text color */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -752,8 +705,6 @@
   }
 }
 
-/* the axis gizmo: its bubbles are buttons. Negative ends are tinted until hover or focus fills them and shows
-   their letter; the round backdrop shows while the pointer is over the gizmo. */
 .axis-gizmo {
   cursor: grab;
 }
@@ -804,7 +755,6 @@
   margin-block-end: 2px;
 }
 
-/* the Agent panel's working status: a glowing dot and a shimmering label */
 .working-dot {
   @apply size-2 shrink-0 rounded-full bg-primary-solid;
   animation: working-glow 1.4s ease-in-out infinite;

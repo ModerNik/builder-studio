@@ -24,7 +24,6 @@ export async function prepareFolders(s: Settings, userData: string): Promise<voi
     await validateWorkspace(folder, [], true)
 }
 
-/** Retry checks each tool again; already completed installations are kept. */
 export async function prepareTools(
   check: (tool: 'engine' | 'git' | 'browser') => Promise<void>,
   install: (tool: 'engine' | 'git' | 'browser') => Promise<void>,

@@ -1,4 +1,3 @@
-// Custom GLSL shaders for Render Studio: physical sky dome, studio backdrop, water sheen, and cinematic post-grade.
 import * as THREE from 'three'
 
 export interface SkyPalette {
@@ -21,7 +20,6 @@ const smoothstep = (edge0: number, edge1: number, x: number): number => {
 const mixColor = (a: number, b: number, t: number): THREE.Color =>
   new THREE.Color(a).lerp(new THREE.Color(b), clamp01(t))
 
-/** Physically-inspired sky & light palette smoothly interpolated across sun elevation (-15°..85°). */
 export function skyPalette(elevationDeg: number): SkyPalette {
   const day = smoothstep(5, 34, elevationDeg)
   const golden = smoothstep(-6, 10, elevationDeg) * (1 - smoothstep(14, 34, elevationDeg))
@@ -285,7 +283,6 @@ export function createStudioBackdrop(): StudioBackdrop {
   }
 }
 
-/** Generate a tiny seamless procedural ripple normal map so water catches crisp sunlight glint. */
 export function createWaterNormalTexture(): THREE.DataTexture {
   const size = 64
   const data = new Uint8Array(size * size * 4)
@@ -321,7 +318,6 @@ export function createWaterNormalTexture(): THREE.DataTexture {
   return tex
 }
 
-/** Unified cinematic post-processing shader: Tilt-Shift / Focus DoF, ACES Filmic tone mapping, grade, vignette. */
 export const CinematicGradeShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },

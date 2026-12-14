@@ -3,7 +3,6 @@ import { RadioGroup as RadioGroupPrimitive } from 'radix-ui'
 import { cn } from '@/shared/lib/utils'
 import { useFieldControl } from '@/shared/ui/primitives/field'
 
-/** Arrow keys move the choice. Label it with a Fieldset legend or aria-label. */
 function RadioGroup({
   className,
   ...props
@@ -39,11 +38,7 @@ function RadioGroupItem({
   )
 }
 
-/**
- * A whole-card choice (Setup and Settings provider choice): the card is the radio, with a name, a meta
- * line and an optional badge at the end. `children` is the chosen card's detail (a check result, Check
- * again); it shows only while the card is checked and sits outside the radio, so it can hold buttons.
- */
+/** `children` shows only while checked and sits outside the radio item so it can hold buttons. */
 function RadioCard({
   value,
   title,

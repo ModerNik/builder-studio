@@ -4,7 +4,7 @@ import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/primitives/button'
 import { pageWindow } from '@/shared/ui/primitives/math'
 
-/** Page buttons with previous and next. Pages are 1-based. */
+/** Pages are 1-based. */
 function Pagination({
   page,
   pageCount,

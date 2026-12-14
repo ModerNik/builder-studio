@@ -5,7 +5,6 @@ import { unifiedMergeView } from '@codemirror/merge'
 import { cn } from '@/shared/lib/utils'
 import { useResolvedTheme } from '@/shared/lib/theme'
 
-// the merge view's classes painted with the diff tokens; the editor itself sits on the sunken surface
 const skin = (dark: boolean): ReturnType<typeof EditorView.theme> =>
   EditorView.theme(
     {
@@ -52,10 +51,6 @@ const skin = (dark: boolean): ReturnType<typeof EditorView.theme> =>
     { dark }
   )
 
-/**
- * Old → new of one file as a read-only CodeMirror unified diff, in the diff tokens.
- * Removed lines are interleaved above the added ones, with a gutter mark so the kind never relies on tint alone.
- */
 export function DiffView({
   before,
   after,
@@ -67,10 +62,8 @@ export function DiffView({
 }: {
   before: string
   after: string
-  /** Accessible name: the file it changes. */
   label: string
   numbers?: boolean
-  /** Fold long unchanged stretches. */
   collapse?: boolean
   maxHeight?: string
   className?: string

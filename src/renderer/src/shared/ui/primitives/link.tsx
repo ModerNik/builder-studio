@@ -17,10 +17,6 @@ const linkVariants = cva(
   }
 )
 
-/**
- * Inline text link. `external` adds an arrow icon and an "opens outside the app" hint for screen readers.
- * Wrap a router link with asChild.
- */
 function Link({
   className,
   variant,

@@ -149,7 +149,6 @@ export type Handle = <S extends z.ZodTypeAny>(
   fn: (arg: z.infer<S>) => unknown
 ) => void
 
-/** ipcMain.handle with the input checked by zod and the sender checked to be our window. */
 export function createHandle(ctx: IpcContext): Handle {
   const { state, servicesIdle, workspaceReady, runtime, availability } = ctx
   return function handle(channel, schema, fn) {

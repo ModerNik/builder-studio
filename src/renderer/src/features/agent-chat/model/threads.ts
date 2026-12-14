@@ -1,4 +1,3 @@
-// The thread switcher's stored sessions: the build's session list, and renaming, forking and removing a session.
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import type { AgentSession, Provider } from '@shared/api'
 import { studio } from '@/shared/api/studio'

@@ -3,10 +3,6 @@ import { cn } from '@/shared/lib/utils'
 import { STATE, type JobState } from './state'
 import { StatusDot } from './StatusDot'
 
-/**
- * What is live right now (engine, assistant, a job) as a pill for a toolbar or a dock header.
- * It is a polite live region, so a change of label is announced; with onClick it becomes a button.
- */
 export function LiveStatusPill({
   state,
   label,
@@ -16,7 +12,6 @@ export function LiveStatusPill({
 }: {
   state: JobState
   label: string
-  /** Mono, tabular extra: an elapsed time, a count. */
   detail?: ReactNode
   onClick?: () => void
   className?: string

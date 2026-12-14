@@ -1,5 +1,3 @@
-// Settings › Build tools: install, repair or roll back the engine, preview browser and Git, Git in the
-// workspace, and the name build history is signed with.
 import { useState, type ReactElement } from 'react'
 import { CircleCheck, CircleDashed, TriangleAlert } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'

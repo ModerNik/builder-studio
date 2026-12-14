@@ -1,4 +1,3 @@
-// Combined Model list + stepped Reasoning Effort slider in a Popover.
 // Uses a Popover (instead of DropdownMenu) so dragging and Left/Right arrow keys on the Slider
 // never collide with Radix Menu focus handling, and changing the model keeps the popover open
 // when reasoning effort can also be tuned.
@@ -26,7 +25,6 @@ export function ModelEffortPicker({
   models?: PickerOption[]
   model?: string
   onModelChange?: (value: string) => void
-  /** Omit or pass empty array when the provider has no reasoning effort setting (Ollama). */
   efforts?: PickerOption[]
   effort?: string
   onEffortChange?: (value: string) => void

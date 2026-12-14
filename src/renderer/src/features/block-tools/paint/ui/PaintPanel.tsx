@@ -1,4 +1,3 @@
-// Paint's settings in the Edit tab (DESIGN › Tool options).
 import type { ReactElement } from 'react'
 import { Choice, Hint, Row, Rows, Size, Toggle } from '@/entities/block-edit/ui/OptionRows'
 import type { PaintOptions } from '../model/paint'

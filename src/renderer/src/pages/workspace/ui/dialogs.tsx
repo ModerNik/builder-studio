@@ -1,4 +1,3 @@
-// Workspace dialogs (G6.1 A): Draft settings, the delete-version confirm and the stop-job confirm.
 import { type ReactElement } from 'react'
 import { Play } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
@@ -57,7 +56,6 @@ export function DraftSettings({
   onChange: (value: RunOptions) => void
   onRun: () => void
   canRun: boolean
-  /** Where focus goes back to (the More button). */
   onClosed: () => void
 }): ReactElement {
   const angles = value.views?.split(',').filter(Boolean) ?? []
@@ -180,7 +178,6 @@ export function DeleteVersion({
   onConfirm,
   onClosed
 }: {
-  /** The version to delete; null keeps the dialog closed. */
   path: string | null
   onCancel: () => void
   onConfirm: (path: string) => void
@@ -202,14 +199,12 @@ export function DeleteVersion({
   )
 }
 
-/** Esc while a job runs: stopping throws the job's work away, so it asks first. */
 export function StopJob({
   what,
   open,
   onOpenChange,
   onStop
 }: {
-  /** The job's label, e.g. "Draft generation". */
   what: string
   open: boolean
   onOpenChange: (open: boolean) => void

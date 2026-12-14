@@ -19,7 +19,6 @@ function SheetClose(props: React.ComponentProps<typeof DialogPrimitive.Close>): 
 }
 
 const sides = {
-  // logical edges, so a start sheet opens from the right in RTL
   start: 'inset-y-0 start-0 h-full w-[min(var(--dock-assistant),calc(100%-3rem))] border-e',
   end: 'inset-y-0 end-0 h-full w-[min(var(--dock-assistant),calc(100%-3rem))] border-s',
   top: 'inset-x-0 top-0 max-h-[85dvh] border-b',
@@ -28,7 +27,6 @@ const sides = {
 // motion-sheet travels from data-side; physical sides follow the reading direction
 const travelSide = { start: 'left', end: 'right', top: 'top', bottom: 'bottom' } as const
 
-/** A modal panel from any edge: narrow-window docks, filters, details. Focus is trapped; Esc closes. */
 function SheetContent({
   className,
   children,

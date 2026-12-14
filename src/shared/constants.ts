@@ -1,4 +1,4 @@
-// Plain constants and pure types shared by main and renderer. No zod here: the renderer imports this at boot.
+// No zod here: the renderer imports this at boot.
 
 export const PROJECT_NAME_MAX_LENGTH = 100
 
@@ -18,7 +18,7 @@ export interface AgentCapabilities {
   cost: boolean
   effort: boolean
   mcpToggle: boolean // MCP servers switch on and off in a live session
-  modes: readonly AgentMode[] // the permission modes the composer offers
+  modes: readonly AgentMode[]
 }
 const CLAUDE = {
   variants: true,
@@ -45,7 +45,6 @@ export const CAPABILITIES: Record<Provider, AgentCapabilities> = {
   ollama: { ...CODEX, effort: false }
 }
 export const SETUP_STEPS = ['welcome', 'workspace', 'runtime', 'minecraft', 'ai', 'verify'] as const
-/** UI scale steps for Ctrl - and Ctrl +, as in browsers. */
 export const UI_SCALES = [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const
 
 export const LINT_RULES = [

@@ -1,5 +1,4 @@
-// Review rounds: builds/<name>/review/round_N.json plus a short gist in the DESIGN.md log. The `## Status` block
-// belongs to the agent: every DESIGN.md write here checks it came through unchanged.
+// The `## Status` block in DESIGN.md belongs to the agent: every write here verifies it stays unchanged.
 import { existsSync } from 'fs'
 import { mkdir, readdir, readFile } from 'fs/promises'
 import { join, posix } from 'path'
@@ -12,13 +11,11 @@ import {
 import { writeAtomic } from './paths'
 import { buildDir, parseDesign } from './projects'
 
-/** The `## Status` heading and its body, up to the next `## ` heading ('' when there is none). */
 export function statusBlock(md: string): string {
   const m = /^##\s+Status\b[^\n]*\n(?:(?!##\s)[^\n]*\n?)*/im.exec(md)
   return m ? m[0] : ''
 }
 
-/** md with `gist` added at the end of the log section (the `## … log` heading), or in a new one at the end. */
 export function appendGist(md: string, gist: string): string {
   const lines = md.split(/\r?\n/)
   const nl = md.includes('\r\n') ? '\r\n' : '\n'
@@ -38,7 +35,6 @@ export function appendGist(md: string, gist: string): string {
 
 const short = (s: string): string => s.replace(/^minecraft:/, '')
 
-/** The few lines a DESIGN.md reader needs; the round file has the rest. */
 export function gist(r: ReviewRound): string {
   const names = r.files.map((f) => f.name)
   const head = `### Round ${r.round}: ${r.question.trim().replace(/\s+/g, ' ') || 'review'} (${r.date})`
@@ -59,7 +55,6 @@ export function gist(r: ReviewRound): string {
   return lines.join('\n')
 }
 
-/** Every valid review/round_N.json of a build, oldest first (bad files are skipped). */
 export async function listRounds(repo: string, build: string): Promise<ReviewRound[]> {
   const dir = join(buildDir(repo, build), 'review')
   const names = (await readdir(dir).catch(() => [] as string[])).filter((f) =>
@@ -77,7 +72,6 @@ export async function listRounds(repo: string, build: string): Promise<ReviewRou
   return rounds.filter((r): r is ReviewRound => !!r).sort((a, b) => a.round - b.round)
 }
 
-/** One past both the round files and the DESIGN.md `### Round N` headings. */
 export async function nextRound(repo: string, build: string): Promise<number> {
   const dir = buildDir(repo, build)
   const md = await readFile(join(dir, 'DESIGN.md'), 'utf8').catch(() => '')
@@ -89,7 +83,6 @@ export async function nextRound(repo: string, build: string): Promise<number> {
   return Math.max(0, ...ns) + 1
 }
 
-/** Writes the round file (numbered here, not by the caller) and the DESIGN.md gist. */
 export async function saveRound(repo: string, input: ReviewRound): Promise<SavedRound> {
   const dir = buildDir(repo, input.build)
   const prefix = posix.join('builds', input.build) + '/'
@@ -112,7 +105,6 @@ export async function saveRound(repo: string, input: ReviewRound): Promise<Saved
   return { round: r, path: posix.join('builds', r.build, 'review', `round_${r.round}.json`) }
 }
 
-/** Reviews the agent is waiting on (MCP request_review): answered by review:save, or null on review:cancel. */
 export class ReviewQueue {
   private waiting = new Map<string, { req: ReviewRequest; done: (r: SavedRound | null) => void }>()
   private n = 0
@@ -151,8 +143,6 @@ export class ReviewQueue {
   }
 }
 
-/** The user's Edit of DESIGN.md: refused if the agent changed the file since `base` was read, or if the
- *  edit touches the Status block. */
 export async function writeDesign(
   repo: string,
   build: string,

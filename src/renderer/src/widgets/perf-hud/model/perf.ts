@@ -1,5 +1,3 @@
-// Dev-only live performance numbers: frame rate, long tasks, heap, React commits, per-process CPU and RAM
-// from main, and WebGL counters of every live viewer and the world map. Loaded only in `npm run dev`.
 import { useEffect, useState } from 'react'
 import type { WebGLRenderer } from 'three'
 import { studio } from '@/shared/api/studio'
@@ -34,7 +32,6 @@ function glRow(name: string, gl: WebGLRenderer, fps?: number): PerfRow {
   }
 }
 
-/** Samples once a second while `open`; the frame and long-task observers run only while open. */
 export function usePerfHud(open: boolean): PerfGroup[] {
   const [groups, setGroups] = useState<PerfGroup[]>([])
   useEffect(() => {

@@ -1,4 +1,3 @@
-// The Design log's reads, writes, file reveal, and sheet clipboard copy.
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { queryClient, studio } from '@/shared/api/studio'

@@ -1,7 +1,3 @@
-// Design log (Structured Build Journal + Status-safe Markdown editor): parses DESIGN.md and saved
-// review/round_N.json files into a readable journal (Status summary, Brief & Decisions, newest-first
-// collapsible Review & Export cards with zoomable sheets, slim PageOutline) while keeping Status
-// untouched automatically during raw Markdown editing.
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { toast } from 'sonner'

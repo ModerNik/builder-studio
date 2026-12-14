@@ -1,5 +1,5 @@
-// Ship: the last steps of a build that touch things outside out/. A ship job's `full` finalizes into a staging
-// folder (MCB_SCHEMATICS), so nothing reaches the destination until verify passes and finalize copies it.
+// A ship job's `full` finalizes into a staging folder (MCB_SCHEMATICS) so nothing reaches the destination
+// until verify passes and finalizeStaged copies it.
 import { execFile } from 'child_process'
 import { constants, copyFileSync, existsSync, mkdirSync } from 'fs'
 import { access, readFile, stat } from 'fs/promises'
@@ -10,11 +10,9 @@ import { buildDir } from './projects'
 import { under, writeAtomic } from './paths'
 import { appendGist } from './review'
 
-/** A fresh staging folder for one ship job's finalize. */
 export const stagingDir = (cache: string, build: string): string =>
   join(cache, 'ship', `${build.replace(/[^\w.-]/g, '_')}-${Date.now()}`)
 
-/** Validates that the export destination is an absolute, existing, writable folder. */
 export async function validateExportDir(dir: string): Promise<string> {
   const trimmed = dir.trim()
   if (!trimmed) throw new Error('Choose an export folder')
@@ -28,7 +26,6 @@ export async function validateExportDir(dir: string): Promise<string> {
   return trimmed
 }
 
-/** Copies the staged final to the same sub path under `target`; refuses a file outside the staging folder. */
 export function finalizeStaged(staged: string, staging: string, target: string): string {
   const sub = relative(staging, staged)
   const dest = under(target, sub)
@@ -39,7 +36,6 @@ export function finalizeStaged(staged: string, staging: string, target: string):
   return dest
 }
 
-/** The results table, added at the end of the DESIGN.md log like a review gist (Status untouched). */
 export async function appendResults(
   repo: string,
   build: string,
@@ -61,7 +57,6 @@ export async function appendResults(
 
 const git = promisify(execFile)
 
-/** Stages and commits builds/<name> only, nothing else in the repo; succeeds cleanly if nothing changed. */
 export async function commitBuild(
   repo: string,
   build: string,

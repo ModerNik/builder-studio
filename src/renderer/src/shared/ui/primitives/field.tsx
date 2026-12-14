@@ -13,7 +13,6 @@ type ControlProps = {
   'aria-required'?: React.AriaAttributes['aria-required']
 }
 
-/** Wires a control to the Field around it (id, hint and error, invalid, required); its own props win. */
 function useFieldControl<P extends ControlProps>(props: P): P {
   const field = React.useContext(FieldContext)
   if (!field) return props
@@ -30,17 +29,13 @@ function useFieldControl<P extends ControlProps>(props: P): P {
 type FieldProps = Omit<React.ComponentProps<'div'>, 'children'> & {
   label: React.ReactNode
   hint?: React.ReactNode
-  /** Shown under the control with an icon; marks the control aria-invalid. */
   error?: React.ReactNode
   required?: boolean
-  /** horizontal puts the label after the control: checkboxes and switches. */
   orientation?: 'vertical' | 'horizontal'
-  /** The control's id; generated when omitted. */
   id?: string
   children: React.ReactNode
 }
 
-/** A label, one control, a hint and an error message, wired with aria-describedby and aria-invalid. */
 function Field({
   label,
   hint,
@@ -140,7 +135,6 @@ function FieldLabel({
   )
 }
 
-/** A group of related controls under a legend: radio groups, a set of checkboxes. */
 function Fieldset({
   legend,
   description,
@@ -164,7 +158,6 @@ function Fieldset({
   )
 }
 
-/** A titled block of a form or settings page. */
 function FormSection({
   title,
   description,

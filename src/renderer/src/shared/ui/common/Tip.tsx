@@ -1,4 +1,3 @@
-// Tooltip and labeled icon button for the composites, on the kit's Tooltip.
 import type { ComponentProps, ReactElement, ReactNode } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/primitives/tooltip'
 import type { LucideIcon } from 'lucide-react'
@@ -22,7 +21,6 @@ export function Tip({
   )
 }
 
-/** An icon-only button: the label is its accessible name and its tooltip. */
 export function IconAction({
   label,
   icon: Icon,
@@ -33,7 +31,6 @@ export function IconAction({
 }: Omit<ComponentProps<'button'>, 'children'> & {
   label: string
   icon: LucideIcon
-  /** Tooltip text when it should say more than the label. */
   tip?: ReactNode
   size?: 'sm' | 'xs'
 }): ReactElement {

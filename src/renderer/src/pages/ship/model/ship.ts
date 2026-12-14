@@ -1,11 +1,9 @@
-// The Export screen's pure logic: lint formatting, DESIGN.md result rows, and job waiting.
 import { type Job, type LintRuleToggles } from '@shared/api'
 import { DEFAULT_LINT_RULES } from '@shared/constants'
 import { EXPORT_FORMAT_INFO, type ExportFormat } from '@shared/minecraft'
 import { useJobs } from '@/entities/job/model/jobs'
 import { isLintRuleEnabled, LINT_LABELS } from '@/shared/lib/format'
 
-/** "falls (gravity) 3, overhang 2", "clean", or "not run". */
 export function lintText(
   counts: Record<string, number> | undefined,
   rules: Partial<LintRuleToggles> = DEFAULT_LINT_RULES
@@ -19,7 +17,6 @@ export function lintText(
   )
 }
 
-/** True when exporting as vanilla Structure Block (.nbt) and the build exceeds 48×48×48. */
 export function exceedsVanillaStructureLimit(
   format: ExportFormat,
   shape: readonly number[] | undefined
@@ -27,7 +24,6 @@ export function exceedsVanillaStructureLimit(
   return format === 'nbt' && !!shape && shape.some((axis) => axis > 48)
 }
 
-/** Rows appended to builds/<name>/DESIGN.md after an automatic export. */
 export function exportResultsRows(input: {
   file: string
   format: ExportFormat
@@ -49,7 +45,6 @@ export function exportResultsRows(input: {
   ]
 }
 
-/** Resolves with the job once it ends. */
 export function waitForJob(id: number): Promise<Job> {
   return new Promise((resolve) => {
     const ended = (): Job | undefined =>
@@ -66,7 +61,6 @@ export function waitForJob(id: number): Promise<Job> {
   })
 }
 
-/** "14:20:36 after 5s" for a finished job. */
 export function endedText(j: Job): string {
   const at = new Date(j.ended ?? Date.now()).toLocaleTimeString('en-GB')
   return `${at} after ${Math.round(((j.ended ?? Date.now()) - j.started) / 1000)}s`

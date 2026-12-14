@@ -1,5 +1,3 @@
-// Our schematic renderer on three.js: schematics as chunked meshes, a perspective and an isometric (ortho) camera
-// on orbit controls, on-demand frames, optional SSAO (n8ao), screenshots.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
@@ -34,7 +32,7 @@ export class SchematicObject {
   mesher: Mesher | null = null // set once meshed: builds the clip cap
   private caps: THREE.Mesh[] = []
   private onlyMask = false
-  private extent: { min: Vec3; max: Vec3 } // the file's cells and every block set since
+  private extent: { min: Vec3; max: Vec3 }
 
   get maskOnly(): boolean {
     return this.onlyMask
@@ -117,7 +115,6 @@ export class SchematicObject {
   set visible(v: boolean) {
     this.group.visible = v
   }
-  /** Fade the whole object (1: as built). */
   set opacity(o: number) {
     this.materials.forEach((m, k) => {
       m.opacity = o
@@ -153,7 +150,6 @@ export class SchematicObject {
   }
 }
 
-/** Compute dynamic near/far clip planes so depth precision and far visibility hold for any build size. */
 export function computeClipPlanes(
   projection: Projection,
   distToCenter: number,
@@ -178,7 +174,6 @@ export function computeClipPlanes(
   return { near, far }
 }
 
-/** Both cameras on one set of orbit controls; 'change' fires on every camera move. */
 export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
   readonly perspective = new THREE.PerspectiveCamera(60, 1, 0.05, 5000)
   readonly ortho = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 5000)
@@ -205,7 +200,6 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
   get target(): THREE.Vector3 {
     return this.controls.target
   }
-  /** Track the scene's bounding box so near/far clip planes adapt cleanly as the camera orbits or zooms. */
   setBounds(box: THREE.Box3): void {
     if (box.isEmpty()) {
       this.bounds = null
@@ -245,7 +239,6 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
     this.ortho.right = this.ortho.top * a
     this.ortho.updateProjectionMatrix()
   }
-  /** Switch cameras; the new one starts where the old one stood. */
   setProjection(p: Projection): void {
     const next = p === 'isometric' ? this.ortho : this.perspective
     if (next === this.active) return
@@ -311,7 +304,6 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
     this.controls.update()
     this.changed()
   }
-  /** Put the active camera at `pos` looking at `target`. */
   lookAt(pos: THREE.Vector3, target: THREE.Vector3, opts?: { keepClip?: boolean }): void {
     if (opts?.keepClip !== undefined) this.autoClip = !opts.keepClip
     this.active.position.copy(pos)
@@ -347,7 +339,7 @@ export class Renderer {
   readonly gl: THREE.WebGLRenderer
   readonly scene = new THREE.Scene()
   readonly cameras: CameraManager
-  readonly lights = new THREE.Group() // the look's lights
+  readonly lights = new THREE.Group()
   resources: Resources | null
   colors: BlockColorMap | null
   fps = 0
@@ -409,7 +401,6 @@ export class Renderer {
     this.invalidate()
   }
 
-  /** Match the drawing buffer to the canvas's CSS size. */
   resize(): void {
     const w = this.canvas.clientWidth || this.canvas.width
     const h = this.canvas.clientHeight || this.canvas.height
@@ -421,7 +412,6 @@ export class Renderer {
     this.invalidate()
   }
 
-  /** Per-projection SSAO, or null for none. */
   setSSAO(presets: Record<Projection, SSAOPreset> | null): void {
     this.ssao = presets
     if (presets) this.ensureComposer()
@@ -493,7 +483,6 @@ export class Renderer {
     this.fps = this.frames.length
   }
 
-  /** Read a file and mesh it into the scene under `id` (replacing any object of that id). */
   async loadSchematic(
     id: string,
     buf: ArrayBuffer | Uint8Array,

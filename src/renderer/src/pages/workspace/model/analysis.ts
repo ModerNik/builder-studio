@@ -1,5 +1,3 @@
-// The open version's parts, checks and material list from the bridge, and what the 3D view draws for the
-// parts selection (Workspace).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { create } from 'zustand'
@@ -30,10 +28,7 @@ type Bridged<M extends keyof BridgeMethods> = {
 export const useFps = create(() => ({ fps: 0 }))
 export const setFps = (fps: number): void => useFps.setState({ fps })
 
-/**
- * Parts, checks and materials of one version, and what the 3D view draws for the parts selection.
- * The selection is by part name, so it carries over to the next version.
- */
+/** Selected parts are tracked by name so the selection carries over across versions. */
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- VersionAnalysis below is this inferred shape
 export function useVersionAnalysis({
   version,
@@ -289,7 +284,6 @@ export function useVersionAnalysis({
     pick,
     setPick,
     onPick,
-    /** The part that built the picked block. */
     pickedPart: partList && pick?.state ? partAt.data?.at : null,
     where,
     markers

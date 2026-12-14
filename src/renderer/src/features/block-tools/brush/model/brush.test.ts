@@ -6,7 +6,6 @@ import { brushAt } from './brush'
 
 const STONE = 'minecraft:stone'
 const OAK = 'minecraft:oak_planks'
-/** A world with a stone floor at y = 0. */
 const floor: Read = (c: Cell) => (c[1] === 0 ? STONE : null)
 const world =
   (blocks: Record<string, string>): Read =>

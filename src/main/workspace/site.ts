@@ -1,4 +1,3 @@
-// Site picker: the world saves to choose from. Only folder listings here; the bridge reads copies of region files.
 import { existsSync } from 'fs'
 import { readdir } from 'fs/promises'
 import { dirname, join } from 'path'
@@ -14,7 +13,6 @@ export function savesDirs(schematics: string, appData: string): string[] {
   return [...new Set(dirs.filter((d) => d && existsSync(d)))]
 }
 
-/** Folders with a level.dat, by name. */
 export async function listWorlds(dirs: string[]): Promise<World[]> {
   const out: World[] = []
   for (const d of dirs)

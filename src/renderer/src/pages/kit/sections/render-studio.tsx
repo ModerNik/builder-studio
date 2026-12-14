@@ -1,4 +1,3 @@
-// /kit section for Render Studio Lightbox components (PresetGrid, StudioRail, SheetViewerLightbox).
 import { useState, type ReactElement } from 'react'
 import { Button } from '@/shared/ui/primitives/button'
 import {

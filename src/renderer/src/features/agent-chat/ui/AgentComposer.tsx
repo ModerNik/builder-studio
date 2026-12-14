@@ -1,6 +1,3 @@
-// The Agent panel's composer: the kit Composer bound to the active thread. Files come by paste, drop or the clip
-// (saved under the build's attachments/); board refs and the Parts tab's selected parts go along as context; the
-// permission mode, model and effort, and the skill picker after / ($ for Codex).
 import { useEffect, useState, type ReactElement } from 'react'
 import { Boxes, Compass, FilePen, Images, Shield, Zap } from 'lucide-react'
 import { toast } from 'sonner'
@@ -244,10 +241,6 @@ export function AgentComposer({
   )
 }
 
-/**
- * References from the build's board to send with the next message (the composer and the Brief dialog):
- * a button with how many are picked, opening a checklist. Hidden while the board is empty.
- */
 export function RefsPicker({
   build,
   picked,

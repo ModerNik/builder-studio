@@ -1,4 +1,3 @@
-// App settings and resolved locations; the workspace contains user data only.
 import { app } from 'electron'
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'

@@ -1,4 +1,3 @@
-// Shape (DESIGN › Tool options): where a shape stands for a hovered face, and what one stamp changes.
 import type { Cell } from '@/entities/viewer/model/inspection'
 import type { ViewerHit } from '@/entities/viewer/ui/BuildViewer'
 import type { Block, Change, Read } from '@/entities/block-edit/model/edit'
@@ -24,7 +23,6 @@ export const cornerOf = (size: Cell, h: ViewerHit): Cell =>
         : v - Math.floor((size[i] - 1) / 2)
   ) as Cell
 
-/** Shape: one stamp from its min corner, or for Line one point of the line `width` across, into air only. */
 export function shapeAt(o: ShapeOptions, at: Cell, read: Read, block: Block | null): Change[] {
   if (!block) return []
   const cells =

@@ -48,14 +48,12 @@ import { perfMark } from './app/perf'
 
 registerSchemes()
 
-// Load local .env* files in development only (never in packaged builds or unit tests).
 if (!app.isPackaged && !process.env['VITEST']) loadDevEnv(app.getAppPath())
 
 // BS_USER_DATA=out/test-profile runs on a throwaway profile (settings, runtime, cache) instead of the real one;
 // set before anything below reads userData
 if (process.env['BS_USER_DATA']) app.setPath('userData', resolve(process.env['BS_USER_DATA']))
 
-/** What changes while the app runs; the IPC handlers in ./ipc read and write it through the context. */
 const state = {
   win: null as BrowserWindow | null,
   appState: null as AppState | null,
@@ -111,7 +109,6 @@ const reviews = new ReviewQueue(
   },
   (id) => broadcast('review:closed', id)
 )
-/** What the agent tools act on: the companion MCP server and the embedded agent share these. */
 const toolDeps: McpDeps = {
   show: async (path, build) => {
     workspaceReady()
@@ -170,7 +167,6 @@ const toolDeps: McpDeps = {
     writeAtomic(file, appendGist(md, markdown))
   }
 }
-// the user's Anthropic API key: encrypted, apart from settings.json, never sent to the renderer
 const apiKey = new ApiKeyStore(join(app.getPath('userData'), 'anthropic-key.bin'), safeStorage)
 const agentDeps = {
   settings: () => resolved(),
@@ -246,7 +242,7 @@ const schematicImports = new SchematicImports({
 const workspaceOperation = async <T>(fn: () => Promise<T>, closeAgents = true): Promise<T> => {
   servicesIdle(closeAgents ? undefined : 'importing a schematic')
   if (runtime.state.busy) throw new Error('Wait for runtime installation to finish')
-  if (closeAgents) agent.closeAll() // idle threads end; their sessions stay resumable
+  if (closeAgents) agent.closeAll()
   state.workspaceBusy = true
   try {
     await projects.dispose()
@@ -448,7 +444,6 @@ const idle = (build: string): void => {
     throw new Error(`a job is running on ${build}`)
 }
 
-/** Everything the IPC handlers in ./ipc share: the live state, the services and the helpers that tie them. */
 const ctx = {
   state,
   broadcast,
@@ -575,7 +570,6 @@ function createWindow(): void {
     if (/^https?:/.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
-  // no remote content in this window, ever
   state.win.webContents.on('will-navigate', (e, url) => {
     if (!url.startsWith(process.env['ELECTRON_RENDERER_URL'] ?? 'file:')) e.preventDefault()
   })
@@ -591,7 +585,7 @@ app.whenReady().then(() => {
   handleProtocols()
   registerIpc()
   applyTheme()
-  nativeTheme.on('updated', paintChrome) // 'system' follows the OS while the app runs
+  nativeTheme.on('updated', paintChrome)
   createWindow()
   // the watcher's first scan of builds/ waits for the window to paint; the renderer asks for the list itself
   state.win?.on('ready-to-show', () => void projects.watch(resolved().workspace))

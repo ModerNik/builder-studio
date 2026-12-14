@@ -6,7 +6,6 @@ export function isNearBottom(
   return el.scrollHeight - el.scrollTop - el.clientHeight <= threshold
 }
 
-/** A streaming log follows new lines until the user scrolls up; then it counts what they have not seen. */
 export type Follow = { stuck: boolean; pausedAt: number | null }
 
 export type FollowEvent = { type: 'scroll'; nearBottom: boolean; total: number } | { type: 'jump' }
@@ -17,20 +16,17 @@ export function follow(state: Follow, event: FollowEvent): Follow {
   return state.stuck ? { stuck: false, pausedAt: event.total } : state
 }
 
-/** Lines that arrived since the user scrolled up. */
 export const unseen = (state: Follow, total: number): number =>
   state.stuck || state.pausedAt === null ? 0 : Math.max(0, total - state.pausedAt)
 
 export type LineTone = 'error' | 'warning' | null
 
-/** Tints a log line by what it says; the text stays the same, so tone is never color alone. */
 export function lineTone(line: string): LineTone {
   if (/\b(error|traceback|exception|failed|fatal)\b/i.test(line)) return 'error'
   if (/\b(warn|warning|deprecated)\b/i.test(line)) return 'warning'
   return null
 }
 
-/** Indices of the lines containing `query`, ignoring case; none for an empty query. */
 export function findLines(lines: readonly string[], query: string): number[] {
   const q = query.trim().toLowerCase()
   if (!q) return []
@@ -39,7 +35,6 @@ export function findLines(lines: readonly string[], query: string): number[] {
   return hits
 }
 
-/** A line cut around each case-insensitive match of `query`, for highlighting. */
 export function splitMatches(line: string, query: string): { text: string; hit: boolean }[] {
   const q = query.trim().toLowerCase()
   if (!q) return [{ text: line, hit: false }]

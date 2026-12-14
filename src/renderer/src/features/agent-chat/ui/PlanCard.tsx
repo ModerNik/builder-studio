@@ -1,4 +1,3 @@
-// Plan proposal card with revision history diff, inline text-selection comments, direct edits, and revision feedback.
 import { useId, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import {
   Check,
@@ -20,15 +19,10 @@ import { formatPlanRevision, type PlanComment } from '../model/plans'
 
 export interface PlanCardProps {
   plan: string
-  /** 1-based revision number in the current planning sequence; shows "Rev N" badge when > 1. */
   revision?: number
-  /** Previous plan text to compare against when toggling Diff. */
   previousPlan?: string
-  /** Renders a unified diff view between previous and current plan text. */
   renderDiff?: (before: string, after: string) => ReactNode
-  /** Omit for read-only historical plans. Receives editedPlan only when the user edited the plan text. */
   onApprove?: (editedPlan?: string) => void
-  /** Omit for read-only historical plans. Sends comments and/or revision note back to the agent. */
   onRevise?: (feedback: string) => void
   /** Omit for Codex, whose plans are text: only Approve and Revise apply. */
   onKeepPlanning?: () => void

@@ -1,5 +1,3 @@
-// BlueMap-inspired Three.js scene, fog-free atmosphere, lighting, smooth 3D/Iso/2D cameras,
-// demand-driven rAF scheduling, continuous paced streaming, and fast heightfield terrain picking.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { WorldDimension } from '@shared/api'
@@ -41,7 +39,6 @@ function skyFor(dim: WorldDimension, lighting: LightingMode, dark: boolean): Sky
     : { zenith: 0x5c96db, horizon: 0xb7d7f7, ground: 0x99b3cc }
 }
 
-/** Smooth vertical sky-gradient dome that always tracks the camera (expanded radius for large builds). */
 function createSkyDome(): {
   mesh: THREE.Mesh
   uniforms: {
@@ -127,7 +124,6 @@ export class WorldScene {
   private orientationPending = false
   private lastQuat: Orientation = [Number.NaN, Number.NaN, Number.NaN, Number.NaN]
 
-  // Smooth fly-to animation target
   private anim: {
     startPos: THREE.Vector3
     endPos: THREE.Vector3
@@ -286,7 +282,6 @@ export class WorldScene {
         })
       )
     } else {
-      // Warm directional sunlight + cool sky/ground fill
       const sunColor = this.dim === 'nether' ? 0xffb380 : this.dim === 'end' ? 0xd8c8ff : 0xfff5e4
       const skyColor = this.dim === 'nether' ? 0x994433 : this.dim === 'end' ? 0x6b5a99 : 0xcfe4ff
       const groundColor =
@@ -316,7 +311,6 @@ export class WorldScene {
     this.invalidate()
   }
 
-  /** Switch between 3D Perspective, Isometric, and Top-Down 2D camera modes smoothly. */
   setCameraMode(mode: CameraMode): void {
     if (this.cameraMode === mode) return
     const target = this.controls.target.clone()
@@ -363,7 +357,6 @@ export class WorldScene {
     this.invalidate()
   }
 
-  /** Smoothly fly the camera to look at (x, y, z). */
   flyTo(x: number, y: number, z: number, distance?: number): void {
     const endTarget = new THREE.Vector3(x, y, z)
     const dir = this.activeCamera.position.clone().sub(this.controls.target)
@@ -386,7 +379,6 @@ export class WorldScene {
     this.invalidate()
   }
 
-  /** Jump immediately without animation (on first world load). */
   snapTo(x: number, y: number, z: number, distance = 150): void {
     this.anim = null
     const target = new THREE.Vector3(x, y, z)
@@ -406,7 +398,6 @@ export class WorldScene {
     this.invalidate()
   }
 
-  /** Orbit camera around current target by (yaw, pitch) radians (for AxisGizmo drag). */
   orbitBy(yaw: number, pitch: number): void {
     if (this.cameraMode === 'top') return
     const offset = this.activeCamera.position.clone().sub(this.controls.target)
@@ -420,7 +411,6 @@ export class WorldScene {
     this.invalidate()
   }
 
-  /** Turn camera to look from direction `dir` (for AxisGizmo bubble clicks). */
   lookFrom(dir: [number, number, number]): void {
     if (dir[1] > 0.9) {
       this.setCameraMode('top')
@@ -454,7 +444,6 @@ export class WorldScene {
     this.raycaster.setFromCamera(this.ndcScratch, this.activeCamera)
     const ray = this.raycaster.ray
 
-    // 1. On click/drag, pre-filter hires chunks by bounding sphere before triangle testing (typically 1-4 chunks)
     if (exactHires && this.streamer.hiresGroup.children.length > 0) {
       const candidates: THREE.Object3D[] = []
       for (const chunkGroup of this.streamer.hiresGroup.children) {
@@ -477,7 +466,6 @@ export class WorldScene {
       }
     }
 
-    // 2. Analytical heightfield ray-march across loaded hires + lowres heightmaps (< 0.05 ms)
     const hit = raymarchHeightfield(
       [ray.origin.x, ray.origin.y, ray.origin.z],
       [ray.direction.x, ray.direction.y, ray.direction.z],
@@ -486,7 +474,6 @@ export class WorldScene {
     )
     if (hit) return hit
 
-    // 3. Fallback horizontal ground plane at current target Y
     const plane = new THREE.Plane(UP, -this.controls.target.y)
     const pt = new THREE.Vector3()
     if (ray.intersectPlane(plane, pt)) {

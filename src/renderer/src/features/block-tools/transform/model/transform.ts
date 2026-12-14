@@ -1,5 +1,4 @@
-// Transform (DESIGN › Tool options): the selected box moved, turned and flipped, worked out as the cells it
-// changes. Flips come first, then the quarter turns about the box's center, then the offset. Air in the box is
+// Flips come first, then the quarter turns about the box's center, then the offset. Air in the box is
 // left out, so the blocks land among what is already there.
 import type { Cell } from '@/entities/viewer/model/inspection'
 import { flipState, turnState, type FlipAxis } from '@/entities/block/model/turn'
@@ -25,22 +24,18 @@ export const sizeOf = (b: Box): Cell => b.max.map((v, i) => v - b.min[i] + 1) as
 /** The cell the handles sit on before the box moves: its center, rounded down. */
 export const pivotOf = (b: Box): Cell => b.min.map((v, i) => Math.floor((v + b.max[i]) / 2)) as Cell
 
-/** The Edit tab's Transform controls (DESIGN › Tool options). */
 export interface TransformState {
-  /** The selection's size, or null without one. */
   size: Cell | null
   /** The blocks in it, air left out; null when it is too big to transform. */
   blocks: number | null
   moves: Moves
   /** Turn by quarter turns: 1 is clockwise seen from above. */
   onTurn: (by: number) => void
-  /** Mirror across the view's X, Y or Z. */
   onFlip: (axis: FlipAxis) => void
   onCancel: () => void
   onApply: () => void
 }
 
-/** The tool HUD's line: the mode and box, then how far it moved and turned. */
 export function transformSummary(
   mode: TransformOptions['mode'],
   size: Cell | null,
@@ -64,7 +59,6 @@ export function flipped(m: Moves, axis: FlipAxis): Moves {
   return { ...m, flip: m.flip.map((f, i) => (i === a ? !f : f)) as Moves['flip'] }
 }
 
-/** Where the box lands: its size turned about its center, then moved by the offset. */
 export function landing(box: Box, m: Moves): Box {
   const size = sizeOf(box)
   const to: Cell = quarter(m.turns) % 2 ? [size[2], size[1], size[0]] : size
@@ -72,12 +66,11 @@ export function landing(box: Box, m: Moves): Box {
   return { min, max: min.map((v, i) => v + to[i] - 1) as Cell }
 }
 
-/** The box's blocks where they land, their states turned and flipped with them. */
 export function transformed(box: Box, m: Moves, read: Read): Change[] {
   const size = sizeOf(box)
   const k = quarter(m.turns)
   const at = landing(box, m).min
-  const states = new Map<string, string>() // each palette state is turned once
+  const states = new Map<string, string>()
   const out: Change[] = []
   for (let y = box.min[1]; y <= box.max[1]; y++)
     for (let z = box.min[2]; z <= box.max[2]; z++)
@@ -102,7 +95,6 @@ export function transformed(box: Box, m: Moves, read: Read): Change[] {
   return out
 }
 
-/** The whole edit: Copy adds the blocks where they land; Move also clears where they were and none lands. */
 export function transformEdit(box: Box, m: Moves, read: Read, copy: boolean): Change[] {
   const placed = transformed(box, m, read)
   if (copy) return placed

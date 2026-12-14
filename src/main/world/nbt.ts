@@ -1,4 +1,3 @@
-// Fast binary NBT & Anvil (.mca) chunk parser for Node.js (Electron main process).
 // Supports Java 1.12 legacy, 1.13-1.17 flattened, 1.18-26.2 modern, and 26.3+ bare-string palettes.
 import { gunzipSync, inflateSync } from 'zlib'
 
@@ -11,7 +10,6 @@ export interface NbtCompound {
 
 const textDecoder = new TextDecoder()
 
-// Heavy chunk/section NBT keys never needed for terrain or block rendering.
 const SKIP_CHUNK_KEYS = new Set([
   'BlockLight',
   'SkyLight',
@@ -37,7 +35,7 @@ const SKIP_CHUNK_KEYS = new Set([
 
 const FIXED_SIZE: Record<number, number> = { 0: 0, 1: 1, 2: 2, 3: 4, 4: 8, 5: 4, 6: 8 }
 
-/** Parse an uncompressed NBT buffer into plain JS objects. LongArrays become [lo, hi, ...] Uint32Array pairs. */
+/** LongArrays (tag 12) decode as [lo, hi, ...] Uint32Array pairs. */
 export function parseNbt(buf: Uint8Array, skipKeys?: Set<string>): NbtCompound {
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength)
   let p = 0
@@ -185,18 +183,15 @@ export function parseNbt(buf: Uint8Array, skipKeys?: Set<string>): NbtCompound {
   return readTag(10) as NbtCompound
 }
 
-/** Fast selective NBT chunk parser that skips lighting, entities, ticks, and structures without allocations. */
 export function parseChunkNbt(buf: Uint8Array): NbtCompound {
   return parseNbt(buf, SKIP_CHUNK_KEYS)
 }
 
-/** Decompress (gzip if needed) and parse a level.dat file. */
 export function parseGzippedNbt(buf: Uint8Array): NbtCompound {
   const raw = buf.byteLength >= 2 && buf[0] === 0x1f && buf[1] === 0x8b ? gunzipSync(buf) : buf
   return parseNbt(raw)
 }
 
-/** Read and parse one chunk (cx, cz) from an Anvil .mca region buffer, or null if absent. */
 export function readRegionChunk(
   region: Uint8Array,
   cx: number,
@@ -244,7 +239,6 @@ function extractPadded(lo: number, hi: number, shift: number, bits: number, mask
   return ((lo >>> shift) | (hi << (32 - shift))) & mask
 }
 
-/** O(1) lookup of a single value from a bit-packed 64-bit long array without unpacking all entries. */
 export function readPackedIndex(
   words: Uint32Array,
   index: number,
@@ -287,7 +281,6 @@ export function unpackLongs(
   return dst
 }
 
-/** Extract bare block ID ('minecraft:name') from a palette entry without formatting properties. */
 export function formatBlockName(entry: NbtTag): string {
   if (typeof entry === 'string') {
     const i = entry.indexOf('[')
@@ -415,7 +408,6 @@ export interface DecodedSection {
   indices: Uint16Array | null
 }
 
-/** Lightweight lazy section descriptor that allows O(1) single-block reads without unpacking 4096 blocks. */
 export interface LazySection {
   sectionY: number
   rawPalette: NbtTag[] | null
@@ -427,7 +419,6 @@ export interface LazySection {
   legacyAdd: Int8Array | null
 }
 
-/** Extract lightweight lazy section descriptors without unpacking bit-packed block arrays. */
 export function extractLazySections(chunk: NbtCompound): LazySection[] {
   const root = chunkRoot(chunk)
   const rawSections = (root.sections ?? root.Sections) as NbtTag[] | undefined
@@ -495,7 +486,6 @@ function legacyBlockName(blocks: Int8Array, add: Int8Array | null, cell: number)
   return LEGACY_BLOCKS[id] ?? (id === 0 ? 'minecraft:air' : 'minecraft:stone')
 }
 
-/** O(1) bare block-name lookup at local section coordinates (lx, ly, lz) without unpacking the section. */
 export function lazyBlockNameAt(sec: LazySection, lx: number, ly: number, lz: number): string {
   const cell = (ly << 8) | (lz << 4) | lx
   if (sec.legacyBlocks) return legacyBlockName(sec.legacyBlocks, sec.legacyAdd, cell)
@@ -509,7 +499,6 @@ export function lazyBlockNameAt(sec: LazySection, lx: number, ly: number, lz: nu
   return name
 }
 
-/** Fully unpack a single lazy section into palette + 4096 indices (used only for visible hires bands). */
 export function unpackLazySection(sec: LazySection): DecodedSection {
   if (sec.legacyBlocks) {
     const palMap = new Map<string, number>([['minecraft:air', 0]])
@@ -538,7 +527,6 @@ export function unpackLazySection(sec: LazySection): DecodedSection {
   }
 }
 
-/** Extract the dominant biome preset name from a modern chunk's surface section, if present. */
 export function readChunkBiome(chunk: NbtCompound): string | null {
   const root = chunkRoot(chunk)
   const rawSections = (root.sections ?? root.Sections) as NbtTag[] | undefined

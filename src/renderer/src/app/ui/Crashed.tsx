@@ -1,5 +1,4 @@
-// What the window shows when rendering throws: the error, the updater (so a broken release can still reach the
-// fix) and a reset of the UI state this window keeps, which may be what keeps crashing it.
+// Includes the updater so a broken release can still reach a fix, and a layout reset in case persisted UI state is what keeps crashing.
 import type { ReactElement } from 'react'
 import type { ErrorComponentProps } from '@tanstack/react-router'
 import { Button } from '@/shared/ui/primitives/button'

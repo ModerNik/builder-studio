@@ -1,5 +1,3 @@
-// Scroll-spy for PageOutline: which heading is "in view" in a scrolling pane, and the jump that scrolls
-// only that pane.
 import { useEffect, useState, type RefObject } from 'react'
 
 export interface OutlineItem {
@@ -8,10 +6,6 @@ export interface OutlineItem {
   level: 2 | 3 | 4
 }
 
-/**
- * The current heading: the last one whose top has passed `line` px below the pane's top, else the first.
- * `tops` are the headings' tops relative to the pane, in document order.
- */
 export function headingAt(ids: string[], tops: number[], line: number): string | undefined {
   let current = ids[0]
   tops.forEach((t, i) => {
@@ -20,7 +14,6 @@ export function headingAt(ids: string[], tops: number[], line: number): string |
   return current
 }
 
-/** Tracks the heading in view inside `pane` (the element that scrolls) as it scrolls or resizes. */
 export function useHeadingInView(
   pane: RefObject<HTMLElement | null>,
   ids: string[]
@@ -55,7 +48,6 @@ export function useHeadingInView(
   return current
 }
 
-/** Scrolls only the nearest scrolling pane to the heading and focuses it, never the window. */
 export function jumpToHeading(id: string): void {
   const el = document.getElementById(id)
   if (!el) return

@@ -1,4 +1,3 @@
-// Chrome-free live WebGL stage for Render Studio: hosts CinematicRenderer, WYSIWYG aspect frame, guides, and camera bar.
 import {
   forwardRef,
   useEffect,
@@ -144,7 +143,6 @@ export const RenderStage = forwardRef<
   const [sheetBusy, setSheetBusy] = useState(false)
   const pointerStart = useRef<{ x: number; y: number } | null>(null)
 
-  // Observe outer stage dimensions to compute the exact WYSIWYG aspect-ratio viewport frame
   useEffect(() => {
     const stage = stageRef.current
     if (!stage) return
@@ -170,7 +168,6 @@ export const RenderStage = forwardRef<
     return () => ro.disconnect()
   }, [])
 
-  // Mount one CinematicRenderer per pack
   useEffect(() => {
     if (!packUrl || !holderRef.current) return
     const holder = holderRef.current
@@ -214,7 +211,6 @@ export const RenderStage = forwardRef<
     }
   }, [packUrl])
 
-  // Load schematic + optional hand edits
   const activeEdits = settings.includeEdits ? edits : EMPTY_EDITS
   useEffect(() => {
     const renderer = rendererRef.current
@@ -261,28 +257,24 @@ export const RenderStage = forwardRef<
     }
   }, [ready, sourceUrl, activeEdits])
 
-  // Live look updates
   useEffect(() => {
     const renderer = rendererRef.current
     if (!ready || !renderer || !loaded) return
     renderer.applyLook(settings)
   }, [ready, loaded, settings])
 
-  // Live projection & FOV updates
   useEffect(() => {
     const renderer = rendererRef.current
     if (!ready || !renderer || !loaded) return
     renderer.setProjection(settings.projection, settings.fov)
   }, [ready, loaded, settings.projection, settings.fov])
 
-  // Live cutaway updates
   useEffect(() => {
     const renderer = rendererRef.current
     if (!ready || !renderer || !loaded) return
     renderer.setClipY(clipY)
   }, [ready, loaded, clipY])
 
-  // Refresh live contact-sheet preview when switching to Sheet mode or changing angles/look/cutaway
   const refreshSheetPreview = (): void => {
     const renderer = rendererRef.current
     if (!renderer || !loaded || !settings.sheetViews.length) return
@@ -341,7 +333,6 @@ export const RenderStage = forwardRef<
     [loaded]
   )
 
-  // Compute exact WYSIWYG viewport frame for fixed aspect ratios so live view and export match 1:1
   const targetRatio = aspectNumber(settings.aspect)
   let frameBox: { width: number; height: number } | null = null
   if (targetRatio && settings.shotMode === 'single') {
@@ -378,7 +369,7 @@ export const RenderStage = forwardRef<
       ref={stageRef}
       className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-surface-viewer select-none"
     >
-      {/* Live WebGL viewport frame (sized 1:1 to target aspect when locked; stays mounted in Sheet mode) */}
+      {/* Stays mounted in Sheet mode so WebGL stays alive for contact-sheet captures */}
       <div
         style={frameBox ? { width: frameBox.width, height: frameBox.height } : undefined}
         className={cn(
@@ -395,7 +386,6 @@ export const RenderStage = forwardRef<
           className={cn('size-full', settings.dofMode !== 'off' && 'cursor-crosshair')}
         />
 
-        {/* Composition guides overlaid 1:1 on the live export frame */}
         {settings.shotMode === 'single' && loaded > 0 && settings.guides !== 'none' && (
           <svg
             aria-hidden="true"
@@ -420,7 +410,6 @@ export const RenderStage = forwardRef<
         )}
       </div>
 
-      {/* Pack / schematic loading & error states */}
       {!packUrl && (
         <PackStatusCard
           version={minecraftVersion}
@@ -432,7 +421,6 @@ export const RenderStage = forwardRef<
       {loadingLabel && <ViewerLoadingCard label={loadingLabel} />}
       {loadError && <ViewerErrorCard title="Build could not be loaded" details={loadError} />}
 
-      {/* Contact sheet live preview */}
       {settings.shotMode === 'sheet' && (
         <div className="absolute inset-0 z-10 flex size-full flex-col items-center justify-center overflow-auto p-4">
           {sheetPreviewUrl ? (
@@ -459,7 +447,6 @@ export const RenderStage = forwardRef<
         </div>
       )}
 
-      {/* Floating camera preset pill bar (Single shot only) */}
       {settings.shotMode === 'single' && loaded > 0 && (
         <div className="pointer-events-none absolute inset-x-3 bottom-3 z-floating flex flex-wrap items-center justify-center gap-1.5 *:pointer-events-auto">
           <ViewerOverlay className="flex flex-wrap items-center gap-1 px-1.5 py-1">

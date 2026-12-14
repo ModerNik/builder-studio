@@ -1,6 +1,3 @@
-// The axis gizmo: the world axes as the camera sees them, in the stage's top-end corner. A drag on it orbits
-// the camera, a click on a bubble looks from that side. It reports what it did through `onAnnounce` for a
-// ViewerStatusToast. BuildViewer draws it over every 3D view.
 import { useRef, useState, type PointerEvent, type ReactElement } from 'react'
 import { cn } from '@/shared/lib/utils'
 import type { ViewName } from '@/entities/viewer/model/look'

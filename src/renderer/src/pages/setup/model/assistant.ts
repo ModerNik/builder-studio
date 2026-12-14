@@ -1,4 +1,3 @@
-// The AI assistant step's provider checks and ChatGPT sign-in.
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { studio } from '@/shared/api/studio'
 

@@ -1,5 +1,3 @@
-// The Brief dialog: writes DESIGN.md §1 and starts a new thread with it. The hook returns the dialog and its opener,
-// so the Agent panel's header, its phone More menu and the empty thread can all open it.
 import type { ReactElement } from 'react'
 import { Button } from '@/shared/ui/primitives/button'
 import {

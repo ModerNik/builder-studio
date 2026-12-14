@@ -1,4 +1,3 @@
-// Step-by-step interactive quiz card for model questions (Claude AskUserQuestion & Codex request_user_input).
 import { useId, useState, type ReactElement } from 'react'
 import { Check, MessageCircleQuestion } from 'lucide-react'
 import type { AgentQuestion } from '@shared/api'

@@ -1,4 +1,3 @@
-// The voxel diff of two versions: the bridge's diff(a, b, tint) call as a query.
 import { useQuery } from '@tanstack/react-query'
 import { studio } from '@/shared/api/studio'
 import type { ComparedVersion } from './comparison'

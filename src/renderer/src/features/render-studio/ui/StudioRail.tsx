@@ -1,4 +1,3 @@
-// Right-hand inspector rail for Render Studio: Look (presets, sky, shaders), Camera & Framing, and Export.
 import type { ReactElement, ReactNode } from 'react'
 import {
   Camera,

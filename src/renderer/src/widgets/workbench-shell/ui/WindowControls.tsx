@@ -1,5 +1,4 @@
-// Window caption buttons (Minimize, Maximize / Restore, Close) rendered in DOM inside the title bar
-// so modals, scrims, dropdowns and tooltips always layer above them.
+// Rendered in DOM inside the title bar so modals, scrims, dropdowns and tooltips always layer above them.
 import type { ReactElement, ReactNode } from 'react'
 import { cn } from '@/shared/lib/utils'
 import { Tip } from '@/shared/ui/common/Tip'

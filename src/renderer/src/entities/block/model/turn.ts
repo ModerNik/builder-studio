@@ -1,5 +1,3 @@
-// Turning and flipping block states (DESIGN › Transform handles): when a selection turns or flips, its blocks'
-// facing, axis, rotation, rail shapes, side connections, hinges and stair shapes turn and flip with it.
 import { formatState, parseState } from './registry'
 
 /** An axis to flip across: 0 is X (east and west swap), 1 is Y, 2 is Z (north and south swap). */
@@ -31,7 +29,6 @@ const HANDED: Record<string, string> = {
   outer_left: 'outer_right',
   outer_right: 'outer_left'
 }
-// the properties whose values flip upside down
 const VERTICAL = new Set(['facing', 'half', 'type', 'face', 'attachment', 'vertical_direction'])
 
 type Edit = (key: string, value: string, props: Record<string, string>) => [string, string]
@@ -76,7 +73,6 @@ export function turnState(state: string, turns: number): string {
   })
 }
 
-/** The state mirrored across `axis`. */
 export function flipState(state: string, axis: FlipAxis): string {
   const swap = FLIPS[axis]
   const side = (d: string): string => swap[d] ?? d

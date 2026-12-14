@@ -1,5 +1,3 @@
-// The Variants lane switcher: one button per lane, its letter and status, for jumping between lanes when
-// more than fit. The screen scrolls the picked lane into view (desktop) or shows it alone (phone).
 import type { ReactElement } from 'react'
 import { cn } from '@/shared/lib/utils'
 import { StatusDot } from '@/shared/ui/status/StatusDot'
@@ -9,9 +7,7 @@ import { Tip } from '@/shared/ui/common/Tip'
 
 export interface Lane {
   id: string
-  /** "A", "B"… as on the lane header. */
   letter: string
-  /** The variant's brief, e.g. "Spruce railings": the tooltip and the spoken name. */
   name: string
   state: JobState
 }
@@ -24,7 +20,6 @@ export function LaneSwitcher({
   className
 }: {
   lanes: Lane[]
-  /** The lane in view. */
   value?: string
   onChange: (id: string) => void
   label?: string

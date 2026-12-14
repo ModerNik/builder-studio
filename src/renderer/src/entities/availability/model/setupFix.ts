@@ -1,4 +1,3 @@
-// Setup notices as hooks: the fix each one offers, and the list the title-bar chip and its menu item show.
 import { useNavigate } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { Bot, Box, Download, FolderOpen, GitBranch, Monitor } from 'lucide-react'
@@ -18,7 +17,6 @@ const ICONS: Record<Issue, typeof Box> = {
   identity: GitBranch
 }
 
-/** Runs the repair a notice offers: an install straight away, everything else opens its Settings section. */
 export function useFixIssue(): (id: Issue) => void {
   const navigate = useNavigate()
   return (id) => {
@@ -33,7 +31,6 @@ export function useFixIssue(): (id: Issue) => void {
   }
 }
 
-/** The missing issues as notices for the kit chip and menu item; [] until the checks load. */
 export function useSetupNotices(): SetupNotice[] {
   const missing = missingIssues(useAvailability().data)
   const fix = useFixIssue()

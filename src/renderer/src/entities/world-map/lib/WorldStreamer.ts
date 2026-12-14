@@ -1,7 +1,3 @@
-// Dual-LOD BlueMap/Voxy-inspired world tile & chunk streamer backed by a Web Worker pool.
-// Streams distance-scaled LOD-1..3 lowres regions across the horizon (up to 11x11 regions = 5632x5632 blocks)
-// and LOD-0 textured 3D voxel chunks around the camera, using shared unmasked Early-Z materials,
-// compact packed vertices, O(1) worker-computed bounds, stale-request cancellation, and paced GPU mounting.
 import * as THREE from 'three'
 import { NO_HEIGHT } from '@shared/world-tiles'
 import {
@@ -127,7 +123,6 @@ function releaseArray(this: THREE.BufferAttribute): void {
   ;(this as { array: THREE.TypedArray | null }).array = null
 }
 
-/** Compute desired lowres region radius around target from camera distance and mode. */
 export function lowresRadiusFor(camDist: number, camMode: CameraMode): number {
   if (camMode === 'top') {
     return Math.min(5, Math.max(2, Math.ceil(camDist / 380)))
@@ -138,7 +133,6 @@ export function lowresRadiusFor(camDist: number, camMode: CameraMode): number {
   return 2
 }
 
-/** Choose Voxy-style power-of-2 detail level for a region by Chebyshev distance from the focus region. */
 export function lowresLodFor(
   rx: number,
   rz: number,
@@ -257,7 +251,6 @@ export class WorldStreamer {
       })
   }
 
-  /** Enable frame-budgeted mounting driven by WorldScene's rAF loop. */
   setDeferredMounts(enabled: boolean): void {
     this.deferredMounts = enabled
     if (!enabled) this.flushMounts(Infinity)
@@ -276,7 +269,6 @@ export class WorldStreamer {
     return this.lastFlushWasHeavy
   }
 
-  /** Drain queued worker meshes within a per-frame time and count budget to prevent GPU upload hitches. */
   flushMounts(budgetMs = 2, maxItems = 2): boolean {
     this.lastFlushWasHeavy = false
     if (!this.mountQueue.length) return false
@@ -306,7 +298,6 @@ export class WorldStreamer {
         mountedAny = true
         mountedCount++
       }
-      // At most one lowres region or maxItems hires chunks per frame when frame-budgeted
       if (
         Number.isFinite(budgetMs) &&
         (mountedRegions >= 1 || mountedCount >= maxItems || performance.now() - start >= budgetMs)
@@ -440,7 +431,6 @@ export class WorldStreamer {
     }
   }
 
-  /** Attach or update Builder Studio's jar texture pack resources for textured 3D voxel chunks. */
   setResources(res: Resources | null): void {
     const prevMats = this.hiresMaterials
     this.resources = res
@@ -448,7 +438,6 @@ export class WorldStreamer {
     this.atlas = buildBlockAtlasMap(res, Object.keys(this.colors))
     this.broadcastWorkerInit()
 
-    // Re-stream hires chunks with the new textures
     this.clearHires()
     prevMats.forEach((m) => m.dispose())
     this.pumpRequested = true
@@ -462,7 +451,6 @@ export class WorldStreamer {
     this.mountQueue = []
   }
 
-  /** Switch to a different world or dimension, clearing cached meshes and aborting old fetches. */
   setSource(source: WorldDataSource | null): void {
     if (this.source?.key === source?.key) return
     this.resetMeshes()
@@ -488,7 +476,6 @@ export class WorldStreamer {
     this.onInvalidate()
   }
 
-  /** Update streaming around camera focus (targetX, targetZ) given camera mode, distance, and forward XZ direction. */
   update(
     targetX: number,
     targetZ: number,
@@ -506,7 +493,6 @@ export class WorldStreamer {
     const fx = fwdLen > 1e-4 ? fwdX / fwdLen : 0
     const fz = fwdLen > 1e-4 ? fwdZ / fwdLen : 0
 
-    // 1. Stream distance-scaled lowres regions in an adaptive radius up to 5 regions (11x11 = 5632x5632 blocks)
     const centerRx = Math.floor(targetX / 512)
     const centerRz = Math.floor(targetZ / 512)
     this.centerRx = centerRx
@@ -524,7 +510,6 @@ export class WorldStreamer {
           ? 4
           : 3
 
-    // Abort out-of-range inflight requests and prune stale mountQueue entries so fast panning never builds backlog
     this.cancelStaleRequests(targetX, targetZ, centerRx, centerRz, lowRadius, hiresRadius)
 
     const desiredRegions: { rx: number; rz: number; lod: LowresLod; score: number; key: string }[] =
@@ -564,7 +549,6 @@ export class WorldStreamer {
       }
     }
 
-    // 2. Stream LOD-0 hires voxel chunks when close enough to appreciate full 3D blocks
     if (hiresRadius > 0) {
       const centerCx = Math.floor(targetX / 16)
       const centerCz = Math.floor(targetZ / 16)
@@ -704,7 +688,6 @@ export class WorldStreamer {
     }
   }
 
-  /** Fast top-block Y lookup at world (x, z): checks hires chunks first (1-block exact), then lowres regions. */
   heightAt(x: number, z: number): number | null {
     const ix = Math.floor(x)
     const iz = Math.floor(z)

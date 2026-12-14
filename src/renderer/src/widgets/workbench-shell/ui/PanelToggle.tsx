@@ -7,11 +7,6 @@ import { chromeButton } from '@/shared/ui/common/styles'
 import { useWorkbench } from '../model/context'
 import type { WorkbenchPanel } from './Dock'
 
-/**
- * A dock's toggle: pressed while its panel shows, with the panel's badge (Chat's "needs you" count,
- * Activity's job dot). Right-side panels (Editor, Chat) can show a labeled pill on wide/desktop
- * widths and collapse to icon-only on compact widths; bottom panels (Activity) stay icon-only.
- */
 export function PanelToggle({
   panel,
   showLabel = false

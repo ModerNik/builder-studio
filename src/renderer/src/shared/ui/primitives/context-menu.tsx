@@ -69,7 +69,6 @@ function ContextMenuItem({
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Item> & {
   inset?: boolean
-  /** destructive: danger text, for Delete and Discard. */
   variant?: 'default' | 'destructive'
 }): React.ReactElement {
   return (
@@ -155,7 +154,6 @@ function ContextMenuSeparator({
   )
 }
 
-/** The shortcut at the end of a row, e.g. "Ctrl+D". Decorative: the app binds keys elsewhere. */
 function ContextMenuShortcut({ className, ...props }: React.ComponentProps<'span'>): React.ReactElement {
   return <span data-slot="context-menu-shortcut" className={cn(menuShortcut, className)} {...props} />
 }

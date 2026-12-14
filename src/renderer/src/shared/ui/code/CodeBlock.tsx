@@ -4,10 +4,6 @@ import { cn } from '@/shared/lib/utils'
 import { CopyButton } from '@/shared/ui/common/CopyButton'
 import { Tip } from '@/shared/ui/common/Tip'
 
-/**
- * Read-only code or file text: a title bar with the file or language, a wrap toggle and copy,
- * optional line numbers (never copied or selected), and a scroll area capped by `maxHeight`.
- */
 export function CodeBlock({
   code,
   title,
@@ -19,12 +15,10 @@ export function CodeBlock({
   className
 }: {
   code: string
-  /** File path or language shown in the title bar: "builds/stone_watchtower/build.py". */
   title?: string
   lineNumbers?: boolean
   wrap?: boolean
   startLine?: number
-  /** Line numbers to mark, e.g. the line a part was opened on. */
   highlight?: number[]
   maxHeight?: string
   className?: string

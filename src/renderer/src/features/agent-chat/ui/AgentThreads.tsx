@@ -1,5 +1,3 @@
-// The Agent panel's thread switcher: the live threads of every build (each its own agent, several at once) and the
-// stored sessions of the active thread's build, with search, rename, fork and delete (archive for Codex).
 import { useState, type ReactElement } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { ChevronDown, GitFork, Pencil, Plus, Search, Trash2 } from 'lucide-react'
@@ -34,7 +32,6 @@ import {
 } from '@/features/agent-chat/model/threads'
 import type { AgentSession } from '@shared/api'
 
-/** The session's stored title, else the thread's first message. */
 const label = (t: Thread, sessions: AgentSession[] = []): string =>
   sessions.find((s) => s.id === t.session)?.title ||
   t.title ||

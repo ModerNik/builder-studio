@@ -27,7 +27,6 @@ function BreadcrumbItem({ className, ...props }: React.ComponentProps<'li'>): Re
   )
 }
 
-/** A crumb that navigates; long names truncate (set a max-w on it). Use asChild for router links. */
 function BreadcrumbLink({
   asChild,
   className,
@@ -75,7 +74,6 @@ function BreadcrumbSeparator({
   )
 }
 
-/** Stands for collapsed middle crumbs; wrap it in a DropdownMenuTrigger to reveal them. */
 function BreadcrumbEllipsis({ className, ...props }: React.ComponentProps<'span'>): React.ReactElement {
   return (
     <span

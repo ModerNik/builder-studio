@@ -1,4 +1,3 @@
-// Model hooks for Render Studio: loads build/version/pack/edits and runs IPC image exports.
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import type { RenderImageFormat } from '@shared/api'

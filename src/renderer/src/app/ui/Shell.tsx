@@ -1,8 +1,3 @@
-// The app frame (S3 Workbench): title bar, the build's screen tabs and docks (including the Assistant
-// dock on build tabs that enable it). App pages (Builds, Settings, Documentation, Labs) get the same
-// title bar with no tabs and no docks.
-// The app-wide listeners (review requests, show / show_sheet, the MCP status report, toasts) are in
-// ../model/subscriptions.
 import { lazy, Profiler, Suspense, useEffect, useState, type ReactElement } from 'react'
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { DropdownMenu } from 'radix-ui'

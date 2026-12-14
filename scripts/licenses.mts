@@ -1,6 +1,3 @@
-// License gate + notices: walks every npm package that ships (production deps and what the renderer bundle
-// imports), fails on a license outside ALLOWED, and writes out/THIRD_PARTY_NOTICES.txt for the installer.
-//   node scripts/licenses.mts [site-packages dir]   (wheels of the staged engine runtime are listed by default)
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -31,7 +28,6 @@ const commercial = (name: string): boolean =>
 export const copyleft = (lic: string): boolean =>
   /(?<!Lesser )General Public License|\bA?GPL-?v?\d/i.test(lic)
 
-/** Evaluate the allowed SPDX subset without discarding parentheses or unknown tokens. */
 export function allowed(expr: string | undefined): boolean {
   if (!expr) return false
   const tokens = expr.match(/[A-Za-z0-9.+-]+|[()]/g) ?? []
@@ -106,7 +102,6 @@ type Lock = {
   >
 }
 
-/** Lock path of `name` as required from `from` (node resolution: nearest node_modules up the tree). */
 function resolve(lock: Lock, from: string, name: string): string | undefined {
   for (let dir = from; ; dir = dir.slice(0, Math.max(0, dir.lastIndexOf('/node_modules/')))) {
     const p = `${dir ? dir + '/' : ''}node_modules/${name}`

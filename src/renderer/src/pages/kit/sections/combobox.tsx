@@ -31,7 +31,6 @@ export default function ComboboxSection(): ReactElement {
   const [results, setResults] = useState<ComboboxOption[]>(blocks)
   const [loading, setLoading] = useState(true)
 
-  // a fake server: 600ms per search
   useEffect(() => {
     const t = setTimeout(() => {
       setResults(blocks.filter((b) => b.value.includes(query.toLowerCase().replace(/ /g, '_'))))

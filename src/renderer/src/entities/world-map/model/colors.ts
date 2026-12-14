@@ -84,7 +84,6 @@ export const BIOME_TINTS: Record<number, BiomeTint> = {
   }
 }
 
-/** Fallback colors for common world blocks (used offline / in /kit or before block_colors.json loads). */
 export const FALLBACK_COLORS: Record<string, Rgb> = {
   grass_block: [0.48, 0.69, 0.31],
   dirt: [0.53, 0.38, 0.26],

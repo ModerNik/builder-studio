@@ -1,5 +1,4 @@
-// builds/<name>/refs/: the build's reference board. index.json lists the links, notes and images; the images sit
-// beside it as <id>.<ext>. Plain files, so the agent reads them like any other part of the build.
+// Stored as plain files in builds/<name>/refs/ so the agent can read them directly.
 import { randomBytes } from 'crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
@@ -40,7 +39,6 @@ function parseWebUrl(raw: string): string {
   return u.toString()
 }
 
-/** Adds one ref and returns it. Images keep only their extension from `name`; links must be http(s). */
 export function addRef(dir: string, a: RefAdd, now = new Date()): Ref {
   const refs = readStoredRefs(dir)
   const id = `${now.toISOString().replace(/\D/g, '').slice(0, 14)}-${randomBytes(4).toString('hex')}`
@@ -64,7 +62,6 @@ export function addRef(dir: string, a: RefAdd, now = new Date()): Ref {
   return ref
 }
 
-/** Updates a saved ref's note, link URL, or title; refuses blank notes on note-kind refs. */
 export function updateRef(dir: string, id: string, patch: RefUpdate): Ref {
   const refs = readStoredRefs(dir)
   const current = refs.find((r) => r.id === id)
@@ -91,7 +88,6 @@ export function updateRef(dir: string, id: string, patch: RefUpdate): Ref {
     : next
 }
 
-/** Drops the ref from the index; its image goes to the Recycle Bin. */
 export async function removeRef(
   dir: string,
   id: string,
@@ -107,7 +103,6 @@ export async function removeRef(
   )
 }
 
-/** A file the user attached to an agent message, kept in builds/<name>/attachments/; returns its file name. */
 export function addAttachment(
   dir: string,
   name: string,
@@ -126,7 +121,6 @@ export function addAttachment(
   return file
 }
 
-/** Attachment paths split into images the model sees inline and other files it is told to Read. */
 export function splitAttachments(paths: string[]): { images: string[]; files: string[] } {
   const image = (p: string): boolean =>
     IMAGE_EXT.includes(/\.(\w+)$/.exec(p)?.[1].toLowerCase() ?? '')

@@ -1,4 +1,3 @@
-// Render Studio presets, settings schema, camera preset definitions and resolution helpers.
 import type { RenderImageFormat } from '@shared/api'
 
 export type PresetId =
@@ -358,7 +357,6 @@ export const RESOLUTION_OPTIONS: readonly {
   { id: '1080x1920', label: 'Portrait (1080 × 1920)', width: 1080, height: 1920 }
 ] as const
 
-/** Compute pixel dimensions for export, adapting height/width cleanly when an explicit aspect ratio is selected. */
 export function resolveExportSize(
   resolution: ResolutionPreset,
   aspect: AspectRatio,

@@ -11,11 +11,6 @@ import {
 } from '@/shared/ui/primitives/alert-dialog'
 import { Input } from '@/shared/ui/primitives/input'
 
-/**
- * The one confirm every destructive action goes through. The title names the action and the object
- * ("Delete stone_watchtower?"), the body says what happens to which files, and the button repeats the verb.
- * With confirmText the button stays off until that exact text is typed, for what cannot be undone.
- */
 export function ConfirmDestructive({
   open,
   onOpenChange,
@@ -30,9 +25,7 @@ export function ConfirmDestructive({
   onOpenChange: (open: boolean) => void
   title: string
   children: ReactNode
-  /** The button's verb: "Delete", "Archive", "Move to Recycle Bin". */
   action?: string
-  /** Text the user must type to enable the action, usually the build's name. */
   confirmText?: string
   onConfirm: () => void
   onCloseAutoFocus?: React.ComponentProps<typeof AlertDialogContent>['onCloseAutoFocus']

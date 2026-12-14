@@ -1,4 +1,3 @@
-// Pure placement & ground-stat maths for the 3D World Map (Scout Terrain & Place Build modes).
 import type { WorldDimension, WorldInfo } from '@shared/api'
 import type { Box2D, GroundStats, RotationDeg, Vec3 } from './types'
 
@@ -21,13 +20,11 @@ export function rotatedFootprint(size: Vec3, rotation: RotationDeg): [number, nu
   return rotation === 90 || rotation === 270 ? [size[2], size[0]] : [size[0], size[2]]
 }
 
-/** World X/Z bounding box [x1, z1, x2, z2] of a build placed with its min corner at `origin` and turned by `rotation`. */
 export function buildBoxFromOrigin(origin: Vec3, size: Vec3, rotation: RotationDeg): Box2D {
   const [w, d] = rotatedFootprint(size, rotation)
   return [origin[0], origin[2], origin[0] + Math.max(1, w) - 1, origin[2] + Math.max(1, d) - 1]
 }
 
-/** Default build ORIGIN from an approximate terrain area box: min X/Z corner, one block above median ground. */
 export function originFromArea(box: Box2D, medianGround: number): Vec3 {
   const [x1, z1] = normalizeBox(box)
   return [x1, medianGround + 1, z1]
@@ -63,7 +60,6 @@ export function buildClipSlice(
   return { worldTopY: originY + capLayer + 1.001, capLayer }
 }
 
-/** Sample min, max and median ground Y across a box using a height lookup (downsamples huge boxes cleanly). */
 export function computeGroundStats(
   box: Box2D,
   heightAt: (x: number, z: number) => number | null
@@ -84,7 +80,6 @@ export function computeGroundStats(
   return { min: ys[0], max: ys[ys.length - 1], median: ys[ys.length >> 1] }
 }
 
-/** Centered square box around (cx, cz) with given width and depth. */
 export function centeredBox(cx: number, cz: number, width: number, depth: number): Box2D {
   const w = Math.max(1, Math.round(width))
   const d = Math.max(1, Math.round(depth))
@@ -100,7 +95,6 @@ function hasNearbyRegion(regs: [number, number][] | undefined, x: number, z: num
   return regs.some(([a, b]) => Math.abs(a - rx) <= 1 && Math.abs(b - rz) <= 1)
 }
 
-/** Pick an initial camera/placement anchor that lands on populated terrain when available. */
 export function defaultAnchor(info: WorldInfo, dim: WorldDimension): Vec3 {
   const regs = info.regions[dim]
   if (
@@ -114,7 +108,6 @@ export function defaultAnchor(info: WorldInfo, dim: WorldDimension): Vec3 {
     return [...info.spawn]
   }
   if (regs && regs.length > 0) {
-    // Pick the region closest to (0, 0)
     const best = [...regs].sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]))[0]
     return [best[0] * 512 + 256, 68, best[1] * 512 + 256]
   }

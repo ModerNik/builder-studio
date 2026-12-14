@@ -3,10 +3,7 @@ import { PROJECT_NAME_MAX_LENGTH } from './constants'
 
 export { PROJECT_NAME_MAX_LENGTH }
 
-/**
- * Why a user-facing project display name (already trimmed) is invalid, or '' when it is fine:
- * spaces, numbers, Unicode and any printable symbols up to 100 chars.
- */
+// Expects an already-trimmed display name.
 export function projectNameIssue(name: string): string {
   if (!name) return 'Enter a project name'
   if (name.length > PROJECT_NAME_MAX_LENGTH)
@@ -18,7 +15,6 @@ export function projectNameIssue(name: string): string {
 
 const RESERVED_WINDOWS = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i
 
-/** Why an on-disk folder name under builds/ (passed to the Python engine) is invalid, or ''. */
 export function buildFolderIssue(folder: string): string {
   if (folder.length > PROJECT_NAME_MAX_LENGTH)
     return `Use at most ${PROJECT_NAME_MAX_LENGTH} characters`
@@ -30,10 +26,8 @@ export function buildFolderIssue(folder: string): string {
 
 const MAX_SLUG_BASE = 80
 
-/** Normalizes a display name for case-insensitive duplicate checks. */
 export const normalizeProjectName = (name: string): string => name.trim().toLocaleLowerCase()
 
-/** Derives a unique, filesystem- and engine-safe folder slug from any project display name. */
 export function slugFromProjectName(
   displayName: string,
   takenFolders: Iterable<string> = []

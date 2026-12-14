@@ -7,7 +7,6 @@ import { addAttachment } from '../workspace/refs'
 import type { IpcContext } from '../index'
 import { none, type Handle } from './guard'
 
-/** The embedded assistant: threads, sessions, rewind, login and attachments. */
 export function registerAgent(ctx: IpcContext, handle: Handle): void {
   const { apiKey, agent, variants, availability, idle } = ctx
   const thread = z.uuid()
@@ -25,7 +24,6 @@ export function registerAgent(ctx: IpcContext, handle: Handle): void {
   })
   handle('agent:cancelLogin', none, () => agent.cancelLogin())
   handle('agent:hasApiKey', none, () => apiKey.has())
-  // an empty key removes it; the key itself never travels back to the renderer
   handle('agent:setApiKey', z.string().max(1000), (key) => {
     apiKey.set(key)
     availability.invalidateAi()

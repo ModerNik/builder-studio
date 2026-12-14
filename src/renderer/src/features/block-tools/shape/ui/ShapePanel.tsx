@@ -1,4 +1,3 @@
-// Shape's settings in the Edit tab (DESIGN › Tool options).
 import type { ReactElement } from 'react'
 import { NumberField } from '@/shared/ui/primitives/number-field'
 import type { Cell } from '@/entities/viewer/model/inspection'

@@ -1,4 +1,3 @@
-// Run after npm run build:win; inspect local artifacts without launching or publishing them.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -192,7 +191,6 @@ for (const artifact of [manifest.engine, manifest.git]) {
   assert.equal(data.length, artifact.bytes, artifact.asset)
   assert.equal(createHash('sha256').update(data).digest('hex'), artifact.sha256, artifact.asset)
 }
-// Official public builds must never contain embedded GitHub credentials or update tokens.
 for (const entry of entries.filter((name) => /^\/out\/.*\.(js|html|json)$/.test(name))) {
   const data = asar
     .extractFile(path.join(resources, 'app.asar'), path.normalize(entry.slice(1)))

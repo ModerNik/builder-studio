@@ -1,5 +1,3 @@
-// First-run setup: a guided rail of six steps in the app frame (title bar with the Setup crumb, no search).
-// Continue saves the step's draft; Skip drops it; Back and the rail keep it.
 import { useEffect, type ReactElement } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'

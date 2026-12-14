@@ -28,7 +28,6 @@ function Command({
   )
 }
 
-/** The command palette: a top-anchored dialog holding a Command. */
 function CommandDialog({
   title = 'Command palette',
   description = 'Search for a command to run',
@@ -68,7 +67,6 @@ function CommandInput({
   loading = false,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input> & {
-  /** Shows a spinner in place of the search icon while results load. */
   loading?: boolean
 }): React.ReactElement {
   return (

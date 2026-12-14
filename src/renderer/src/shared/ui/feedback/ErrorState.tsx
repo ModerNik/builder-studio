@@ -5,7 +5,6 @@ import { cn } from '@/shared/lib/utils'
 import { CopyButton } from '@/shared/ui/common/CopyButton'
 import { errorDetails } from './errors'
 
-/** "Technical details": the raw error behind a disclosure, selectable and copyable for a report. */
 export function ErrorDetails({
   error,
   className
@@ -38,10 +37,6 @@ export function ErrorDetails({
   )
 }
 
-/**
- * Something failed: what failed (title), why and how to recover (children), a retry, and the raw
- * error behind Technical details. Inline in a panel, or centered when it replaces a whole view.
- */
 export function ErrorState({
   title,
   children,

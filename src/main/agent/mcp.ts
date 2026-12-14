@@ -1,8 +1,3 @@
-// The app's agent tools, one set of handlers for two hosts:
-// - the companion MCP server for external agents (Claude Code, Codex, Claude Desktop): Streamable HTTP on 127.0.0.1
-//   only, stateless (a fresh server per request), tools guide, show, sheet, status, request_review;
-// - the embedded agent's in-process server (agent.ts): show_in_viewer, show_sheet, status, request_review, log_round.
-// request_review waits until the user saves or declines the round.
 import { createServer, type Server } from 'http'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'

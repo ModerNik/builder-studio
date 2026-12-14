@@ -12,7 +12,6 @@ import {
   type Moves
 } from './transform'
 
-// a 3 × 1 × 2 box: a stair at its north-west corner, stone at its south-east corner, air between
 const box = { min: [10, 5, 20] as Cell, max: [12, 5, 21] as Cell }
 const world = new Map<string, string>([
   ['10,5,20', 'minecraft:oak_stairs[facing=north,half=bottom,shape=straight]'],
@@ -42,7 +41,6 @@ describe('transform', () => {
   })
 
   it('turns cells and states clockwise seen from above', () => {
-    // the north-west corner goes north-east, the south-east corner south-west
     expect(transformed(box, at({ turns: 1 }), read)).toEqual([
       [[11, 5, 19], 'minecraft:oak_stairs[facing=east,half=bottom,shape=straight]'],
       [[10, 5, 21], 'minecraft:stone']

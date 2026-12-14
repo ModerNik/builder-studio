@@ -1,4 +1,3 @@
-// Settings › Build tools: the runtime's checks and install state, workspace Git and the history identity.
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import type { RuntimeAction, RuntimeState } from '@shared/api'

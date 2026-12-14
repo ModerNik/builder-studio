@@ -1,5 +1,3 @@
-// Dock groups and the panel sheet for narrower workbenches. Docks have no tab strip: the Panels toggles beside the
-// screen tabs, the title-bar Chat toggle and their shortcuts show and hide them.
 import type { ReactElement, ReactNode } from 'react'
 import { Dialog } from 'radix-ui'
 import { Maximize2, Minimize2, X, type LucideIcon } from 'lucide-react'
@@ -13,11 +11,9 @@ import { useModalFocus } from '@/shared/lib/focus'
 export interface WorkbenchPanel extends DockPanelSpec {
   title: string
   icon: LucideIcon
-  /** Toggle shortcut, e.g. `Ctrl+I`. */
   keys?: string
   badge?: number | 'dot'
   badgeLabel?: string
-  /** `attention` for asks waiting on the user, `running` for live jobs, `danger` for failed jobs. */
   badgeTone?: TabBadgeTone
   /** Default width (right) or height (bottom) as a length token, e.g. `--dock-assistant`. */
   size?: string
@@ -39,7 +35,6 @@ function PanelStack({ panels, front }: { panels: WorkbenchPanel[]; front: string
   ))
 }
 
-/** One dock group: a right column or the bottom dock. Panels sharing it show the one toggled last. */
 export function DockGroup({
   panels,
   value
@@ -61,7 +56,6 @@ export function DockGroup({
   )
 }
 
-/** The panel its toggle asked for, in a sheet: half or full height at tablet width, full screen on phones. Modal. */
 export function PanelSheet({
   panels,
   tab,

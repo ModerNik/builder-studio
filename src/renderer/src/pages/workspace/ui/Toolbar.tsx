@@ -1,4 +1,3 @@
-// Workspace toolbar (DESIGN › Workspace toolbar): version, view, projection, comparison, export and build actions.
 import type { ReactElement, Ref } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
@@ -45,10 +44,8 @@ const MODE_ITEMS = [
   { id: 'side-by-side', label: 'Side by side', icon: Columns2, keys: '2' },
   { id: 'changes', label: 'Highlight changes', icon: ChangesIcon, keys: '3' }
 ] as const
-// folds below 1100px of toolbar width
 const fold = '@max-[68.75rem]:sr-only'
 
-/** A view or mode segment: the icon alone, its name and key in the tooltip. */
 function IconSegment({
   item
 }: {

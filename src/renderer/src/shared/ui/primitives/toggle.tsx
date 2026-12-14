@@ -21,7 +21,6 @@ const toggleVariants = cva(
   }
 )
 
-/** A two-state button (aria-pressed). Icon-only toggles need an aria-label. */
 function Toggle({
   className,
   variant,

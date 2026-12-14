@@ -1,4 +1,3 @@
-// "Keyboard shortcuts" (?): every shortcut registered right now, grouped, so the list is never stale.
 import type { ReactElement } from 'react'
 import { Dialog } from 'radix-ui'
 import { X } from 'lucide-react'

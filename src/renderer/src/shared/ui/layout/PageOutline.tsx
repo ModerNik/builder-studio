@@ -1,5 +1,3 @@
-// "On this page": the page's h2–h4 as links, the heading in view marked. The screen shows it from 1280px
-// (Documentation, Design log); pair it with useHeadingInView and jumpToHeading from ./outline.
 import type { ReactElement } from 'react'
 import { cn } from '@/shared/lib/utils'
 import { focusRing } from '@/shared/ui/common/styles'
@@ -15,7 +13,6 @@ export function PageOutline({
   className
 }: {
   items: OutlineItem[]
-  /** The id of the heading in view. */
   current?: string
   onJump: (id: string) => void
   label?: string

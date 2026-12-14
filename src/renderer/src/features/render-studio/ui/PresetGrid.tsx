@@ -1,4 +1,3 @@
-// Visual preset swatch grid for Render Studio (shared with /kit).
 import type { ReactElement } from 'react'
 import { Check } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'

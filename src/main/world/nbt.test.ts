@@ -135,14 +135,12 @@ describe('nbt parser & chunk decoders', () => {
     const w = new NbtWriter()
     w.compound('', () => {
       w.tInt('DataVersion', 4189)
-      // Heavy ignored fields
       w.list('entities', 10, 2)
       w.tStr('id', 'minecraft:sheep')
       w.byte(0)
       w.tStr('id', 'minecraft:cow')
       w.byte(0)
       w.compound('structures', () => w.intArray('starts', [1, 2, 3, 4]))
-      // Required fields
       w.compound('Heightmaps', () => {
         w.longArray('WORLD_SURFACE', packLongsBigInt(new Array(256).fill(68), 9, true))
       })

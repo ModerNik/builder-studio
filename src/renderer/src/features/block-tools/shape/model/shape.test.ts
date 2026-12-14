@@ -6,7 +6,6 @@ import { cornerOf, shapeAt, type ShapeOptions } from './shape'
 
 const STONE = 'minecraft:stone'
 const OAK = 'minecraft:oak_planks'
-/** A world with a stone floor at y = 0. */
 const floor: Read = (c: Cell) => (c[1] === 0 ? STONE : null)
 const oak: Block = { state: OAK, swap: () => OAK }
 
@@ -38,7 +37,7 @@ describe('shapes', () => {
     }
     const cells = shapeAt(o, [0, 0, 0], floor, oak) // its bottom layer is in the floor
     expect(cells).toHaveLength(26 - 9)
-    expect(shapeAt({ ...o, kind: 'line', width: 2 }, [0, 1, 0], floor, oak)).toHaveLength(8) // a 2-block cube
+    expect(shapeAt({ ...o, kind: 'line', width: 2 }, [0, 1, 0], floor, oak)).toHaveLength(8)
     expect(shapeAt(o, [0, 1, 0], floor, null)).toEqual([])
   })
 })

@@ -1,14 +1,8 @@
-// Fast O(1)-per-step analytical heightfield ray-marching for instant 3D world terrain picking
-// without brute-force triangle raycasting across millions of terrain polygons.
 import type { WorldCursor } from '../model/types'
 
 const MIN_WORLD_Y = -64
 const MAX_WORLD_Y = 320
 
-/**
- * Intersect a 3D world ray with the loaded terrain heightfield `heightAt(x, z)`.
- * Uses direct lookup for vertical rays (2D top-down) and adaptive stepping + binary refinement for 3D/Iso.
- */
 export function raymarchHeightfield(
   origin: readonly [number, number, number],
   dir: readonly [number, number, number],
@@ -23,7 +17,6 @@ export function raymarchHeightfield(
   dy /= len
   dz /= len
 
-  // Fast O(1) path for top-down vertical rays
   if (Math.abs(dx) < 1e-5 && Math.abs(dz) < 1e-5 && dy < 0) {
     const ix = Math.floor(ox)
     const iz = Math.floor(oz)

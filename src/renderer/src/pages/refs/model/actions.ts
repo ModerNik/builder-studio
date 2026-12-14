@@ -1,4 +1,3 @@
-// What the reference board does to a saved ref: update note/url, copy image, delete it.
 import { toast } from 'sonner'
 import type { Ref, RefUpdate } from '@shared/api'
 import { studio } from '@/shared/api/studio'
@@ -7,7 +6,6 @@ import { asLink, refreshRefs, useChatRefs } from '@/entities/ref/model/refs'
 
 export const INVALID_LINK_MESSAGE = 'Enter a valid http:// or https:// web address.'
 
-/** Normalizes user-entered URL input (prepending https:// when missing) and validates it. */
 export function normalizeLinkUrl(input: string): string | null {
   const raw = input.trim()
   const normalized = raw && !/^https?:\/\//i.test(raw) ? `https://${raw}` : raw

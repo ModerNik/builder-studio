@@ -1,4 +1,3 @@
-// Blocks sorted into the picker's categories and shapes, and block states as strings.
 import type { BlockInfo } from '@shared/api'
 
 export type { BlockInfo, BlockProp } from '@shared/api'
@@ -13,7 +12,6 @@ export const CATEGORIES = [
   { id: 'functional', label: 'Utility' },
   { id: 'redstone', label: 'Redstone' }
 ] as const
-/** The picker's chips; Starred, Recent and All are lists rather than a block's own type. */
 export type CategoryId = (typeof CATEGORIES)[number]['id']
 export type Category = Exclude<CategoryId, 'starred' | 'recent' | 'all'>
 
@@ -61,7 +59,6 @@ const RULES: [Category, RegExp][] = [
 
 const path = (id: string): string => id.slice(id.indexOf(':') + 1).split('[')[0]
 
-/** The creative tab a block sits in, by its name. */
 export function categoryOf(id: string): Category {
   const name = path(id)
   return RULES.find(([, re]) => re.test(name))?.[0] ?? 'building'
@@ -71,7 +68,6 @@ export function categoryOf(id: string): Category {
 const NOT_FULL =
   /(?:carpet|button|pressure_plate|torch|sapling|rail|pane|bars|sign|banner|candle|coral|grass$|fern|mushroom$|vines?$|lantern|chain|ladder|lever|pot|head|skull|cake|bed|tulip|orchid|allium|bluet|daisy|cornflower|lily|rose|dandelion|poppy|petals|roots|fungus|sprouts|kelp|seagrass|pickle|wart|crop|wheat|carrots|potatoes|beetroots|stem$|cactus|sugar_cane|bamboo$|scaffolding|rod|anvil|bell|cauldron|hopper|lectern|grindstone|campfire|chest|brewing_stand|enchanting_table|end_portal_frame|stonecutter|composter|daylight_detector|repeater|comparator|redstone_wire|tripwire|snow$|layer|path|farmland|water|lava|air|portal|fire|cobweb|dripleaf|azalea$|amethyst_bud|amethyst_cluster|pointed_dripstone|lichen|vein|spore|propagule|egg|frogspawn|light$|barrier|structure_void|piston_head|moving_piston)/
 
-/** The picker's shape for a block; 'other' for the ones no chip names. */
 export function shapeOf(id: string): Shape {
   const name = path(id)
   if (name.endsWith('_stairs')) return 'stairs'
@@ -82,7 +78,6 @@ export function shapeOf(id: string): Shape {
   return NOT_FULL.test(name) ? 'other' : 'full'
 }
 
-/** A block state string, 'minecraft:oak_stairs[facing=east,half=top]', as an id and its properties. */
 export function parseState(state: string): { id: string; props: Record<string, string> } {
   const open = state.indexOf('[')
   const id = open < 0 ? state : state.slice(0, open)
@@ -101,7 +96,6 @@ export function formatState(id: string, props: Record<string, string>): string {
   return keys.length ? `${id}[${keys.map((k) => `${k}=${props[k]}`).join(',')}]` : id
 }
 
-/** A block's state with every property set: the given ones the block has, its defaults for the rest. */
 export function fullState(block: BlockInfo, props: Record<string, string> = {}): string {
   const out: Record<string, string> = {}
   for (const p of block.props)
@@ -126,7 +120,6 @@ const byKey = (a: number[], b: number[]): number => {
   return 0
 }
 
-/** The blocks a picker shows: one type (or the starred, recent or all list), its search and shapes, sorted. */
 export function filterBlocks(
   blocks: BlockInfo[],
   {

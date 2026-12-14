@@ -1,5 +1,3 @@
-// The Workspace screen (G6.1 A, viewer-first): toolbar, canvas, Editor and Activity. Data and labels
-// live in lib/workspace.ts and lib/analysis.ts; the parts are in app/workspace/*.
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useParams } from '@tanstack/react-router'
 import { toast } from 'sonner'
@@ -102,7 +100,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
       toast.error('Part imported. Generate a draft to see it in 3D.', { id: importDraft })
   }, [importDraft, importDraftFailed])
   const moreTrigger = useRef<HTMLButtonElement>(null)
-  // the Editor and Activity are shell docks; this screen draws into them through portals
   const editorPanel = usePortalHost()
   const activityPanel = usePortalHost('h-full min-h-0')
   const activityBadgeTone =
@@ -145,7 +142,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
   useRegisterScreenPanels(panels)
   const height = stats.dims?.[1] ?? 0
 
-  // a version this session wrote opens at once
   const wrote = lastOf(job).wrote?.path
   const [previousWrite, setPreviousWrite] = useState(wrote)
   if (previousWrite !== wrote) {

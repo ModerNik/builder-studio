@@ -300,7 +300,6 @@ export class SchematicImports {
         if (kept.reduce((count, row) => count + row.count, 0) >= fresh.blocks)
           throw new Error('Move the schematic or let it win an overlap so it adds blocks')
         const part = await this.publishPart(stage, stage.build, meta)
-        // the draft's version name: "tower-part2" for the second part, from tower.schem
         // a leading - or . would read as a CLI flag or a hidden file
         const stem =
           meta.name
@@ -317,7 +316,6 @@ export class SchematicImports {
     }
   }
 
-  /** Publishes the next numbered part folder and returns its number ("000002"). */
   private async publishPart(stage: Staged, build: string, meta: object): Promise<string> {
     const dir = join(buildDir(stage.settings.workspace, build), ...PARTS)
     await noLinks(dir)

@@ -17,10 +17,6 @@ import { findLines, follow, isNearBottom, lineTone, splitMatches, unseen } from 
 // shortcut: renders every kept line; past ~5k lines it keeps the tail. Virtualise if job logs grow larger.
 const MAX_LINES = 5000
 
-/**
- * A job's log. While streaming it follows new lines; scrolling up pauses that and shows
- * "n new lines" to jump back. Search highlights matches and steps through them (Enter / Shift Enter).
- */
 export function LogViewer({
   lines,
   streaming = false,
@@ -30,9 +26,7 @@ export function LogViewer({
 }: {
   lines: readonly string[]
   streaming?: boolean
-  /** The log's accessible name: "Draft generation log". */
   label: string
-  /** A height class for the scroll area. */
   height?: string
   className?: string
 }): ReactElement {

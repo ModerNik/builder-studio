@@ -1,5 +1,3 @@
-// Transform's controls in the Edit tab (DESIGN › Tool options): the selection, Mode, Turn, Flip, the offset,
-// then Cancel and Apply.
 import type { ReactElement } from 'react'
 import { FlipHorizontal2, RotateCcw, RotateCw } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
@@ -15,7 +13,6 @@ export function TransformPanel({
 }: {
   options: TransformOptions
   onChange: (patch: Partial<TransformOptions>) => void
-  /** The selection and what is waiting to be applied. */
   transform?: TransformState
 }): ReactElement {
   if (!transform?.size)

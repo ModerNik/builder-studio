@@ -1,4 +1,3 @@
-// The user's resource pack (built from their own client jar): blockstates, models and one texture atlas.
 // Nothing from the game ships with the app; this only reads the zip it is handed at runtime.
 import * as THREE from 'three'
 import { unzipSync } from 'fflate'
@@ -26,7 +25,6 @@ export interface AtlasMipLevel {
   height: number
 }
 
-/** Build alpha-weighted 2x2 mip levels up to `maxLevel`, stopping before unrelated 16px tiles merge. */
 export function buildAtlasMipmaps(
   base: Uint8Array,
   width: number,
@@ -88,7 +86,6 @@ export interface Resources extends TextureAtlasProvider {
   texture: THREE.Texture
   getBlockDefinition(id: Identifier): BlockDefinition | null
   getBlockModel(id: Identifier): BlockModel | null
-  /** The sprite under an atlas uv: its rect and how it blends. */
   spriteAt(u: number, v: number): Sprite
 }
 
@@ -98,7 +95,6 @@ const ENTITY =
 
 const ROOT = 'assets/minecraft/'
 
-/** Parse a pack zip. Throws when it holds no blockstates. */
 export async function loadResources(zip: ArrayBuffer | Uint8Array): Promise<Resources> {
   const files = unzipSync(zip instanceof Uint8Array ? zip : new Uint8Array(zip), {
     filter: (f) =>

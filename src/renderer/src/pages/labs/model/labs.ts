@@ -1,4 +1,3 @@
-// What Labs reads besides the bridge tools: the remembered tab, docs/catalog.md and the prefab index.
 import { useState } from 'react'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { readStored, writeStored } from '@/shared/lib/layout'
@@ -31,7 +30,6 @@ export function useCatalogDoc(cat: { doc: string } | undefined): UseQueryResult<
     queryKey: ['catalog-md', cat?.doc],
     queryFn: async () => {
       const res = await fetch(buildUrl(cat!.doc))
-      // an error page is not the catalog
       if (!res.ok) throw new Error(`${res.status} ${res.statusText || 'error'} reading ${cat!.doc}`)
       return res.text()
     },

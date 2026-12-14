@@ -1,4 +1,3 @@
-// Immutable runtime directories: settings switch only after the candidate passes validation.
 import { execFile } from 'child_process'
 import { createHash, randomUUID } from 'crypto'
 import { createReadStream, createWriteStream, existsSync } from 'fs'
@@ -160,7 +159,6 @@ async function verifiedCopy(
       cb(null, chunk)
     }
   })
-  // fetch's web stream and Node's stream definitions differ between TS library versions.
   await pipeline(source, check, createWriteStream(target, { flags: 'wx' }), { signal })
   if (received !== info.bytes || hash.digest('hex') !== info.sha256)
     throw new Error('Runtime checksum or size mismatch; retry the download')
@@ -221,7 +219,6 @@ async function smoke(s: Settings, signal?: AbortSignal): Promise<void> {
     throw new Error('Runtime bridge smoke check failed')
 }
 
-/** Each install creates a new `${action}-*` directory; drop the ones settings no longer point at. */
 async function prune(home: string, action: string, keep: (string | undefined)[]): Promise<void> {
   const kept = new Set(keep.filter((p): p is string => !!p).map((p) => resolve(p).toLowerCase()))
   for (const name of await readdir(home)) {

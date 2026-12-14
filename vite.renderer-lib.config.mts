@@ -6,7 +6,6 @@ import { defineConfig } from 'vite'
 import { zipSync, strToU8 } from 'fflate'
 
 const OUT = resolve('out/bs-renderer')
-// everything the bundle inlines, with its license text next to it
 const BUNDLED = ['three', 'deepslate', 'fflate', 'gl-matrix', 'n8ao', 'postprocessing']
 
 export default defineConfig({
