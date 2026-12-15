@@ -1,7 +1,3 @@
-// Dual-LOD BlueMap/Voxy-inspired world tile & chunk streamer backed by a Web Worker pool.
-// Streams distance-scaled LOD-1..3 lowres regions across the horizon (up to 11x11 regions = 5632x5632 blocks)
-// and LOD-0 textured 3D voxel chunks around the camera, using shared unmasked Early-Z materials,
-// compact packed vertices, O(1) worker-computed bounds, stale-request cancellation, and paced GPU mounting.
 import * as THREE from 'three'
 import { NO_HEIGHT } from '@shared/world-tiles'
 import {
@@ -112,7 +108,6 @@ interface RegionEntry {
   surfaceY: Int16Array
   grid: number
   step: number
-  lastUsed: number
 }
 
 interface ChunkEntry {
@@ -121,7 +116,6 @@ interface ChunkEntry {
   cz: number
   group: THREE.Group
   surfaceY: Int16Array
-  lastUsed: number
 }
 
 /** Drop the JS copy once the attribute is on the GPU; context loss re-streams via reload(). */
@@ -129,7 +123,6 @@ function releaseArray(this: THREE.BufferAttribute): void {
   ;(this as { array: THREE.TypedArray | null }).array = null
 }
 
-/** Compute desired lowres region radius around target from camera distance and mode. */
 export function lowresRadiusFor(camDist: number, camMode: CameraMode): number {
   if (camMode === 'top') {
     return Math.min(5, Math.max(2, Math.ceil(camDist / 380)))
@@ -140,7 +133,6 @@ export function lowresRadiusFor(camDist: number, camMode: CameraMode): number {
   return 2
 }
 
-/** Choose Voxy-style power-of-2 detail level for a region by Chebyshev distance from the focus region. */
 export function lowresLodFor(
   rx: number,
   rz: number,
@@ -218,7 +210,6 @@ export class WorldStreamer {
   private atlas: BlockAtlasMap | null = null
   private generation = 0
   private hiresGen = 0
-  private tick = 0
   private centerRx = 0
   private centerRz = 0
   // Last heightAt() hits: ray-march steps mostly stay in one chunk/region, so skip the string-key Map lookup
@@ -226,7 +217,7 @@ export class WorldStreamer {
   private lastRegion: RegionEntry | null = null
   private lastError: string | null = null
   private lastStats: StreamStats | null = null
-  private statsListeners = new Set<(stats: StreamStats) => void>()
+  private onStats?: (stats: StreamStats) => void
   private onTerrainBounds?: (bounds: Box2D) => void
   private disposed = false
 
@@ -241,7 +232,7 @@ export class WorldStreamer {
     this.hiresGroup.name = 'world-hires'
     this.hiresGroup.matrixAutoUpdate = false
     this.hiresGroup.updateMatrix()
-    if (onStats) this.statsListeners.add(onStats)
+    this.onStats = onStats
     this.onTerrainBounds = options?.onTerrainBounds
     this.hiresMaterials = this.createHiresMaterials(null)
     this.spawnWorkers(options)
@@ -260,16 +251,6 @@ export class WorldStreamer {
       })
   }
 
-  /** Subscribe to stream stats updates without forcing parent React re-renders. */
-  subscribeStats(listener: (stats: StreamStats) => void): () => void {
-    this.statsListeners.add(listener)
-    if (this.lastStats) listener(this.lastStats)
-    return () => {
-      this.statsListeners.delete(listener)
-    }
-  }
-
-  /** Enable frame-budgeted mounting driven by WorldScene's rAF loop. */
   setDeferredMounts(enabled: boolean): void {
     this.deferredMounts = enabled
     if (!enabled) this.flushMounts(Infinity)
@@ -288,7 +269,6 @@ export class WorldStreamer {
     return this.lastFlushWasHeavy
   }
 
-  /** Drain queued worker meshes within a per-frame time and count budget to prevent GPU upload hitches. */
   flushMounts(budgetMs = 2, maxItems = 2): boolean {
     this.lastFlushWasHeavy = false
     if (!this.mountQueue.length) return false
@@ -318,7 +298,6 @@ export class WorldStreamer {
         mountedAny = true
         mountedCount++
       }
-      // At most one lowres region or maxItems hires chunks per frame when frame-budgeted
       if (
         Number.isFinite(budgetMs) &&
         (mountedRegions >= 1 || mountedCount >= maxItems || performance.now() - start >= budgetMs)
@@ -452,7 +431,6 @@ export class WorldStreamer {
     }
   }
 
-  /** Attach or update Builder Studio's jar texture pack resources for textured 3D voxel chunks. */
   setResources(res: Resources | null): void {
     const prevMats = this.hiresMaterials
     this.resources = res
@@ -460,23 +438,22 @@ export class WorldStreamer {
     this.atlas = buildBlockAtlasMap(res, Object.keys(this.colors))
     this.broadcastWorkerInit()
 
-    // Re-stream hires chunks with the new textures
     this.clearHires()
     prevMats.forEach((m) => m.dispose())
     this.pumpRequested = true
     this.onInvalidate()
   }
 
-  /** Switch to a different world or dimension, clearing cached meshes and aborting old fetches. */
-  setSource(source: WorldDataSource | null): void {
-    if (this.source?.key === source?.key) return
+  private resetMeshes(): void {
     this.generation++
-    this.abortAll()
-    this.mountQueue = []
-    this.queuedLowres.clear()
-    this.queuedHires.clear()
     this.clearHires()
     this.clearLowres()
+    this.mountQueue = []
+  }
+
+  setSource(source: WorldDataSource | null): void {
+    if (this.source?.key === source?.key) return
+    this.resetMeshes()
     this.emptyRegions.clear()
     this.emptyChunks.clear()
     this.failedRegions.clear()
@@ -493,19 +470,12 @@ export class WorldStreamer {
 
   /** Drop every mounted mesh and stream again (after WebGL context loss: GPU buffers are gone, CPU copies were released). */
   reload(): void {
-    this.generation++
-    this.abortAll()
-    this.mountQueue = []
-    this.queuedLowres.clear()
-    this.queuedHires.clear()
-    this.clearHires()
-    this.clearLowres()
+    this.resetMeshes()
     this.pumpRequested = !!this.source
     this.emitStats()
     this.onInvalidate()
   }
 
-  /** Update streaming around camera focus (targetX, targetZ) given camera mode, distance, and forward XZ direction. */
   update(
     targetX: number,
     targetZ: number,
@@ -516,7 +486,6 @@ export class WorldStreamer {
   ): void {
     this.pumpRequested = false
     if (!this.source || this.disposed) return
-    this.tick++
     const gen = this.generation
     const hGen = this.hiresGen
 
@@ -524,7 +493,6 @@ export class WorldStreamer {
     const fx = fwdLen > 1e-4 ? fwdX / fwdLen : 0
     const fz = fwdLen > 1e-4 ? fwdZ / fwdLen : 0
 
-    // 1. Stream distance-scaled lowres regions in an adaptive radius up to 5 regions (11x11 = 5632x5632 blocks)
     const centerRx = Math.floor(targetX / 512)
     const centerRz = Math.floor(targetZ / 512)
     this.centerRx = centerRx
@@ -542,7 +510,6 @@ export class WorldStreamer {
           ? 4
           : 3
 
-    // Abort out-of-range inflight requests and prune stale mountQueue entries so fast panning never builds backlog
     this.cancelStaleRequests(targetX, targetZ, centerRx, centerRz, lowRadius, hiresRadius)
 
     const desiredRegions: { rx: number; rz: number; lod: LowresLod; score: number; key: string }[] =
@@ -553,11 +520,8 @@ export class WorldStreamer {
         if (this.availableRegions && !this.availableRegions.has(key)) continue
         const desiredLod = lowresLodFor(rx, rz, centerRx, centerRz)
         const existing = this.regions.get(key)
-        if (existing) {
-          existing.lastUsed = this.tick
-          // Re-mesh in place when the wanted LOD changed: finer on approach, coarser when far (frees memory)
-          if (existing.reqLod === desiredLod) continue
-        }
+        // Re-mesh in place when the wanted LOD changed: finer on approach, coarser when far (frees memory)
+        if (existing?.reqLod === desiredLod) continue
         if (
           this.emptyRegions.has(key) ||
           this.failedRegions.has(key) ||
@@ -585,7 +549,6 @@ export class WorldStreamer {
       }
     }
 
-    // 2. Stream LOD-0 hires voxel chunks when close enough to appreciate full 3D blocks
     if (hiresRadius > 0) {
       const centerCx = Math.floor(targetX / 16)
       const centerCz = Math.floor(targetZ / 16)
@@ -600,11 +563,7 @@ export class WorldStreamer {
           const d = Math.hypot(dx, dz)
           if (d > (hiresRadius + 0.5) * 16) continue
           const key = `${cx},${cz}`
-          const existing = this.chunks.get(key)
-          if (existing) {
-            existing.lastUsed = this.tick
-            continue
-          }
+          if (this.chunks.has(key)) continue
           if (
             this.emptyChunks.has(key) ||
             this.failedChunks.has(key) ||
@@ -729,7 +688,6 @@ export class WorldStreamer {
     }
   }
 
-  /** Fast top-block Y lookup at world (x, z): checks hires chunks first (1-block exact), then lowres regions. */
   heightAt(x: number, z: number): number | null {
     const ix = Math.floor(x)
     const iz = Math.floor(z)
@@ -792,37 +750,53 @@ export class WorldStreamer {
     this.lastError = message || `Could not load world ${kind}`
   }
 
-  private startLowres(rx: number, rz: number, lod: LowresLod, key: string, gen: number): void {
-    const src = this.source
-    if (!src) return
-    const ctrl = new AbortController()
-    const entry: InflightLowres = { ctrl, rx, rz, lod }
-    this.inflightLowres.set(key, entry)
-    void src
-      .fetchLowres(rx, rz, ctrl.signal)
+  private streamTile<
+    T extends LowresMeshResult | HiresMeshResult,
+    E extends { ctrl: AbortController }
+  >(opts: {
+    key: string
+    kind: 'region' | 'chunk'
+    gen: number
+    inflight: Map<string, E>
+    entry: E
+    emptySet: Set<string>
+    queuedSet: Set<string>
+    isStale?: () => boolean
+    fetch: (signal: AbortSignal) => Promise<ArrayBuffer | null>
+    mesh: (buf: ArrayBuffer) => Promise<T>
+    toQueued: (res: T) => QueuedMount
+    mountNow: (res: T) => void
+  }): void {
+    const { key, kind, gen, inflight, entry, emptySet, queuedSet, isStale } = opts
+    const stale = (): boolean =>
+      this.disposed || gen !== this.generation || !!isStale?.() || entry.ctrl.signal.aborted
+    inflight.set(key, entry)
+    void opts
+      .fetch(entry.ctrl.signal)
       .then(async (buf) => {
-        if (this.disposed || gen !== this.generation || ctrl.signal.aborted) return
+        if (stale()) return
         if (!buf) {
-          this.emptyRegions.add(key)
+          emptySet.add(key)
           return
         }
-        const mesh = await this.runWorker<LowresMeshResult>('lowres', buf, lod)
-        if (this.disposed || gen !== this.generation || ctrl.signal.aborted) return
+        const mesh = await opts.mesh(buf)
+        if (stale()) return
         if (this.deferredMounts) {
-          this.queuedLowres.add(key)
-          this.mountQueue.push({ kind: 'lowres', key, rx, rz, reqLod: lod, gen, res: mesh })
+          queuedSet.add(key)
+          this.mountQueue.push(opts.toQueued(mesh))
           this.onInvalidate()
         } else {
-          this.mountLowres(key, mesh, lod)
+          opts.mountNow(mesh)
         }
       })
       .catch((err: unknown) => {
-        if (ctrl.signal.aborted || (err instanceof Error && err.name === 'AbortError')) return
-        this.recordFailure('region', key, err, gen)
+        if (entry.ctrl.signal.aborted || (err instanceof Error && err.name === 'AbortError')) return
+        if (isStale?.()) return
+        this.recordFailure(kind, key, err, gen)
       })
       .finally(() => {
-        if (this.inflightLowres.get(key) === entry) this.inflightLowres.delete(key)
-        if (!this.disposed && gen === this.generation) {
+        if (inflight.get(key) === entry) inflight.delete(key)
+        if (!this.disposed && gen === this.generation && !isStale?.()) {
           this.pumpRequested = true
           this.onInvalidate()
         }
@@ -830,55 +804,41 @@ export class WorldStreamer {
       })
   }
 
+  private startLowres(rx: number, rz: number, lod: LowresLod, key: string, gen: number): void {
+    const src = this.source
+    if (!src) return
+    this.streamTile<LowresMeshResult, InflightLowres>({
+      key,
+      kind: 'region',
+      gen,
+      inflight: this.inflightLowres,
+      entry: { ctrl: new AbortController(), rx, rz, lod },
+      emptySet: this.emptyRegions,
+      queuedSet: this.queuedLowres,
+      fetch: (signal) => src.fetchLowres(rx, rz, signal),
+      mesh: (buf) => this.runWorker<LowresMeshResult>('lowres', buf, lod),
+      toQueued: (res) => ({ kind: 'lowres', key, rx, rz, reqLod: lod, gen, res }),
+      mountNow: (res) => this.mountLowres(key, res, lod)
+    })
+  }
+
   private startHires(cx: number, cz: number, key: string, gen: number, hGen: number): void {
     const src = this.source
     if (!src) return
-    const ctrl = new AbortController()
-    const entry: InflightHires = { ctrl, cx, cz }
-    this.inflightHires.set(key, entry)
-    void src
-      .fetchHires(cx, cz, ctrl.signal)
-      .then(async (buf) => {
-        if (
-          this.disposed ||
-          gen !== this.generation ||
-          hGen !== this.hiresGen ||
-          ctrl.signal.aborted
-        )
-          return
-        if (!buf) {
-          this.emptyChunks.add(key)
-          return
-        }
-        const mesh = await this.runWorker<HiresMeshResult>('hires', buf)
-        if (
-          this.disposed ||
-          gen !== this.generation ||
-          hGen !== this.hiresGen ||
-          ctrl.signal.aborted
-        )
-          return
-        if (this.deferredMounts) {
-          this.queuedHires.add(key)
-          this.mountQueue.push({ kind: 'hires', key, cx, cz, gen, hGen, res: mesh })
-          this.onInvalidate()
-        } else {
-          this.mountHires(key, mesh)
-        }
-      })
-      .catch((err: unknown) => {
-        if (ctrl.signal.aborted || (err instanceof Error && err.name === 'AbortError')) return
-        if (hGen !== this.hiresGen) return
-        this.recordFailure('chunk', key, err, gen)
-      })
-      .finally(() => {
-        if (this.inflightHires.get(key) === entry) this.inflightHires.delete(key)
-        if (!this.disposed && gen === this.generation && hGen === this.hiresGen) {
-          this.pumpRequested = true
-          this.onInvalidate()
-        }
-        this.emitStats()
-      })
+    this.streamTile<HiresMeshResult, InflightHires>({
+      key,
+      kind: 'chunk',
+      gen,
+      inflight: this.inflightHires,
+      entry: { ctrl: new AbortController(), cx, cz },
+      emptySet: this.emptyChunks,
+      queuedSet: this.queuedHires,
+      isStale: () => hGen !== this.hiresGen,
+      fetch: (signal) => src.fetchHires(cx, cz, signal),
+      mesh: (buf) => this.runWorker<HiresMeshResult>('hires', buf),
+      toQueued: (res) => ({ kind: 'hires', key, cx, cz, gen, hGen, res }),
+      mountNow: (res) => this.mountHires(key, res)
+    })
   }
 
   private enableRegionMask(reg: RegionEntry): void {
@@ -966,8 +926,7 @@ export class WorldStreamer {
       maskTex: null,
       surfaceY: res.surfaceY,
       grid: res.grid,
-      step: res.step,
-      lastUsed: this.tick
+      step: res.step
     }
 
     // Only allocate a masked discard shader + texture if hires chunks already exist inside this region
@@ -1029,8 +988,7 @@ export class WorldStreamer {
       cx: res.cx,
       cz: res.cz,
       group,
-      surfaceY: res.surfaceY,
-      lastUsed: this.tick
+      surfaceY: res.surfaceY
     })
     this.setRegionMaskBit(res.cx, res.cz, 255)
     this.lastError = null
@@ -1067,43 +1025,53 @@ export class WorldStreamer {
     }
   }
 
-  private evictLru(targetX: number, targetZ: number): void {
-    if (this.chunks.size > MAX_HIRES_CHUNKS) {
-      const toEvict = Math.min(MAX_EVICT_CHUNKS_PER_SWEEP, this.chunks.size - MAX_HIRES_CHUNKS)
-      const sorted = [...this.chunks.values()].sort((a, b) => {
-        const da = Math.hypot((a.cx + 0.5) * 16 - targetX, (a.cz + 0.5) * 16 - targetZ)
-        const db = Math.hypot((b.cx + 0.5) * 16 - targetX, (b.cz + 0.5) * 16 - targetZ)
-        return db - da
-      })
-      for (const c of sorted.slice(0, toEvict)) {
-        this.chunks.delete(c.key)
-        this.disposeChunk(c)
-      }
-    }
-    if (this.regions.size > MAX_LOWRES_REGIONS) {
-      const toEvict = Math.min(MAX_EVICT_REGIONS_PER_SWEEP, this.regions.size - MAX_LOWRES_REGIONS)
-      const sorted = [...this.regions.values()].sort((a, b) => {
-        const da = Math.hypot((a.rx + 0.5) * 512 - targetX, (a.rz + 0.5) * 512 - targetZ)
-        const db = Math.hypot((b.rx + 0.5) * 512 - targetX, (b.rz + 0.5) * 512 - targetZ)
-        return db - da
-      })
-      for (const r of sorted.slice(0, toEvict)) {
-        this.regions.delete(r.key)
-        this.disposeRegion(r)
-      }
+  private evictFarthest<T extends { key: string }>(
+    map: Map<string, T>,
+    cap: number,
+    maxPerSweep: number,
+    dist: (item: T) => number,
+    dispose: (item: T) => void
+  ): void {
+    if (map.size <= cap) return
+    const toEvict = Math.min(maxPerSweep, map.size - cap)
+    const sorted = [...map.values()].sort((a, b) => dist(b) - dist(a))
+    for (const item of sorted.slice(0, toEvict)) {
+      map.delete(item.key)
+      dispose(item)
     }
   }
 
-  private disposeRegion(r: RegionEntry): void {
-    if (this.lastRegion === r) this.lastRegion = null
-    r.group.traverse((o) => {
+  private evictLru(targetX: number, targetZ: number): void {
+    this.evictFarthest(
+      this.chunks,
+      MAX_HIRES_CHUNKS,
+      MAX_EVICT_CHUNKS_PER_SWEEP,
+      (c) => Math.hypot((c.cx + 0.5) * 16 - targetX, (c.cz + 0.5) * 16 - targetZ),
+      (c) => this.disposeChunk(c)
+    )
+    this.evictFarthest(
+      this.regions,
+      MAX_LOWRES_REGIONS,
+      MAX_EVICT_REGIONS_PER_SWEEP,
+      (r) => Math.hypot((r.rx + 0.5) * 512 - targetX, (r.rz + 0.5) * 512 - targetZ),
+      (r) => this.disposeRegion(r)
+    )
+  }
+
+  private disposeMeshGroup(group: THREE.Group): void {
+    group.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         // Detach shared quad index before dispose so Three.js never frees the shared GPU index buffer
         o.geometry.setIndex(null)
         o.geometry.dispose()
       }
     })
-    r.group.removeFromParent()
+    group.removeFromParent()
+  }
+
+  private disposeRegion(r: RegionEntry): void {
+    if (this.lastRegion === r) this.lastRegion = null
+    this.disposeMeshGroup(r.group)
     r.maskedTerrainMat?.dispose()
     r.maskedWaterMat?.dispose()
     r.maskTex?.dispose()
@@ -1112,13 +1080,7 @@ export class WorldStreamer {
   private disposeChunk(c: ChunkEntry): void {
     if (this.lastChunk === c) this.lastChunk = null
     this.setRegionMaskBit(c.cx, c.cz, 0)
-    c.group.traverse((o) => {
-      if (o instanceof THREE.Mesh) {
-        o.geometry.setIndex(null)
-        o.geometry.dispose()
-      }
-    })
-    c.group.removeFromParent()
+    this.disposeMeshGroup(c.group)
   }
 
   private clearHires(): void {
@@ -1140,13 +1102,6 @@ export class WorldStreamer {
     this.regions.clear()
   }
 
-  private abortAll(): void {
-    for (const entry of this.inflightLowres.values()) entry.ctrl.abort()
-    for (const entry of this.inflightHires.values()) entry.ctrl.abort()
-    this.inflightLowres.clear()
-    this.inflightHires.clear()
-  }
-
   private emitStats(): void {
     const next: StreamStats = {
       lowresLoaded: this.regions.size,
@@ -1164,12 +1119,11 @@ export class WorldStreamer {
       return
     }
     this.lastStats = next
-    for (const listener of this.statsListeners) listener(next)
+    this.onStats?.(next)
   }
 
   dispose(): void {
     this.disposed = true
-    this.abortAll()
     this.mountQueue = []
     this.clearHires()
     this.clearLowres()
@@ -1180,7 +1134,7 @@ export class WorldStreamer {
     this.hiresMaterials.forEach((m) => m.dispose())
     this.workers.forEach((w) => w.terminate())
     this.workers = []
-    this.statsListeners.clear()
+    this.onStats = undefined
     const err = new Error('WorldStreamer disposed')
     err.name = 'AbortError'
     for (const job of this.pendingJobs.values()) job.reject(err)

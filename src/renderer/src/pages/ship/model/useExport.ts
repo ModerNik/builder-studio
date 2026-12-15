@@ -1,6 +1,3 @@
-// The Export screen's state and 1-button automatic pipeline:
-// Check setup -> Advisory lint (non-blocking) -> Full build -> Verify export -> Copy to folder ->
-// Automatic DESIGN.md update & Git commit. ui/Ship.tsx renders what this returns.
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { type Job, type JobSpec } from '@shared/api'
@@ -85,7 +82,7 @@ export function useExport(name: string) {
   const [fullJobId, setFullJobId] = useState<number | null>(null)
 
   const activeJobId = useRef<number | null>(null)
-  const cancelled = useRef(false)
+  const canceled = useRef(false)
 
   const linter = settings?.linter ?? DEFAULT_LINTER_SETTINGS
   const lintActive = linter.enabled && hasEnabledLintRule(linter.rules)
@@ -118,7 +115,7 @@ export function useExport(name: string) {
   }
 
   async function cancelExport(): Promise<void> {
-    cancelled.current = true
+    canceled.current = true
     const id = activeJobId.current
     if (id !== null) {
       activeJobId.current = null
@@ -129,7 +126,7 @@ export function useExport(name: string) {
   async function runJob(spec: JobSpec, onStart?: (id: number) => void): Promise<Job | null> {
     try {
       const id = await studio.jobs.run(spec)
-      if (cancelled.current) {
+      if (canceled.current) {
         await studio.jobs.cancel(id).catch(() => undefined)
         return null
       }
@@ -147,7 +144,7 @@ export function useExport(name: string) {
 
   async function exportBuild(): Promise<void> {
     if (busy) return
-    cancelled.current = false
+    canceled.current = false
     setRunning(true)
     setHasRun(true)
     setOutcome(null)
@@ -164,7 +161,6 @@ export function useExport(name: string) {
     const targetOverride = customDir ?? undefined
 
     try {
-      // 1. Setup & destination check
       setSetup({
         status: 'running',
         summary: `Checking Minecraft ${minecraftVersion}, build tools, and destination…`
@@ -173,8 +169,8 @@ export function useExport(name: string) {
       await queryClient.cancelQueries({ queryKey: ['availability'] })
       const checked = await studio.availability.get(true)
       queryClient.setQueryData(['availability'], checked)
-      if (cancelled.current) {
-        setSetup({ status: 'skipped', summary: 'Cancelled' })
+      if (canceled.current) {
+        setSetup({ status: 'skipped', summary: 'Canceled' })
         return
       }
       const missing = targetOverride
@@ -199,7 +195,6 @@ export function useExport(name: string) {
         summary: `Minecraft ${minecraftVersion} ready · ${EXPORT_FORMAT_INFO[chosenFmt].extension}`
       })
 
-      // 2. Advisory lint (never blocks export)
       let lintCount = 0
       let lintSummary = !linter.enabled
         ? 'skipped (linter off)'
@@ -218,8 +213,8 @@ export function useExport(name: string) {
         setLintStep({ status: 'running', summary: 'Running advisory lint check…' })
         setExpandedStep('lint')
         const c = await runJob({ part: 'check', build: name }, setCheckJobId)
-        if (cancelled.current || c?.state === 'cancelled') {
-          setLintStep({ status: 'skipped', summary: 'Cancelled' })
+        if (canceled.current || c?.state === 'canceled') {
+          setLintStep({ status: 'skipped', summary: 'Canceled' })
           return
         }
         const counts = lastOf(c ?? undefined).lint?.counts
@@ -244,12 +239,11 @@ export function useExport(name: string) {
         }
       }
 
-      if (cancelled.current) {
-        setBuildStep({ status: 'skipped', summary: 'Cancelled' })
+      if (canceled.current) {
+        setBuildStep({ status: 'skipped', summary: 'Canceled' })
         return
       }
 
-      // 3. Full build & format packaging (into staging)
       const fmtInfo = EXPORT_FORMAT_INFO[chosenFmt]
       setBuildStep({
         status: 'running',
@@ -266,8 +260,8 @@ export function useExport(name: string) {
         },
         setFullJobId
       )
-      if (cancelled.current || b?.state === 'cancelled') {
-        setBuildStep({ status: 'skipped', summary: 'Cancelled' })
+      if (canceled.current || b?.state === 'canceled') {
+        setBuildStep({ status: 'skipped', summary: 'Canceled' })
         return
       }
       const ev = lastOf(b ?? undefined)
@@ -295,12 +289,11 @@ export function useExport(name: string) {
         summary: `${stagedName} · ${wrote.shape.join('×')} · paste at ${wrote.paste.join(', ')}${ev.done ? ` · ${ev.done.seconds}s` : ''}`
       })
 
-      if (cancelled.current) {
-        setVerify({ status: 'skipped', summary: 'Cancelled' })
+      if (canceled.current) {
+        setVerify({ status: 'skipped', summary: 'Canceled' })
         return
       }
 
-      // 4. Verify export (bridge reads staged file back)
       setVerify({ status: 'running', summary: `Verifying ${stagedName}…` })
       setExpandedStep('verify')
       const artifactVersion = b.minecraftVersion ?? minecraftVersion
@@ -312,8 +305,8 @@ export function useExport(name: string) {
           undefined,
           artifactVersion
         )
-        if (cancelled.current) {
-          setVerify({ status: 'skipped', summary: 'Cancelled' })
+        if (canceled.current) {
+          setVerify({ status: 'skipped', summary: 'Canceled' })
           return
         }
         const layer = await studio.bridge.call(
@@ -322,8 +315,8 @@ export function useExport(name: string) {
           undefined,
           artifactVersion
         )
-        if (cancelled.current) {
-          setVerify({ status: 'skipped', summary: 'Cancelled' })
+        if (canceled.current) {
+          setVerify({ status: 'skipped', summary: 'Canceled' })
           return
         }
         const ok =
@@ -339,12 +332,11 @@ export function useExport(name: string) {
         return
       }
 
-      if (cancelled.current) {
-        setSave({ status: 'skipped', summary: 'Cancelled' })
+      if (canceled.current) {
+        setSave({ status: 'skipped', summary: 'Canceled' })
         return
       }
 
-      // 5. Copy verified file to destination folder
       setSave({ status: 'running', summary: `Saving to ${exportDir}…` })
       setExpandedStep('save')
       let exportedPath: string
@@ -356,12 +348,11 @@ export function useExport(name: string) {
         return
       }
 
-      if (cancelled.current) {
-        setRecord({ status: 'skipped', summary: 'Cancelled after saving file' })
+      if (canceled.current) {
+        setRecord({ status: 'skipped', summary: 'Canceled after saving file' })
         return
       }
 
-      // 6. Automatic DESIGN.md update + Git commit
       setRecord({ status: 'running', summary: 'Updating DESIGN.md and committing…' })
       setExpandedStep('record')
       const builtStem = stem(wrote.path)
@@ -426,7 +417,6 @@ export function useExport(name: string) {
         lintSummary,
         recordWarning
       })
-      // Keep lint suggestions expanded if any, otherwise collapse steps for a clean completion view
       setExpandedStep(recordWarning ? 'record' : lintCount > 0 ? 'lint' : null)
     } catch (e) {
       toast.error(errorText(e))

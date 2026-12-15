@@ -1,6 +1,3 @@
-// Image cards: a preview on viewer grey with text under it. BuildCard (Gallery; with a row variant for the
-// list view), PrefabTile (Labs prefab sheets) and RefTile (References images). Each takes data and
-// callbacks; copying, opening and saving are the screen's.
 import {
   useEffect,
   useRef,
@@ -22,7 +19,6 @@ const cardFocus =
   'has-[[data-slot=card-open]:focus-visible]:outline-(length:--focus-width) has-[[data-slot=card-open]:focus-visible]:outline-offset-(--focus-offset) has-[[data-slot=card-open]:focus-visible]:outline-focus has-[[data-slot=card-open]:focus-visible]:outline-solid'
 const stretched = 'outline-none after:absolute after:inset-0 after:content-[""]'
 
-/** A preview image on viewer grey at a fixed aspect; a missing or broken image shows `fallback`. */
 export function ImageMedia({
   src,
   alt = '',
@@ -35,15 +31,10 @@ export function ImageMedia({
 }: {
   src?: string | null
   alt?: string
-  /** CSS aspect-ratio, e.g. "16 / 10". */
   aspect: string
-  /** `cover` fills and crops; `contain` shows the full image without cropping. */
   fit?: 'cover' | 'contain'
-  /** Sprites and block art: no smoothing. */
   pixelated?: boolean
-  /** Shown when there is no image or it fails to load. */
   fallback?: ReactNode
-  /** Overlays: a corner badge, a progress bar. */
   children?: ReactNode
   className?: string
 }): ReactElement {
@@ -82,7 +73,6 @@ export function ImageMedia({
   )
 }
 
-/** A thin bar along the image's bottom edge; null value is indeterminate. */
 function ImageProgress({ value, label }: { value: number | null; label: string }): ReactElement {
   return (
     <div
@@ -95,7 +85,7 @@ function ImageProgress({ value, label }: { value: number | null; label: string }
     >
       <div
         className={cn(
-          'h-full bg-accent-solid transition-[width] duration-base ease-standard',
+          'h-full bg-primary-solid transition-[width] duration-base ease-standard',
           value == null && 'w-1/3 animate-pulse motion-reduce:animate-none'
         )}
         style={value == null ? undefined : { width: `${value}%` }}
@@ -106,21 +96,15 @@ function ImageProgress({ value, label }: { value: number | null; label: string }
 
 export interface BuildCardProps {
   name: string
-  /** The current line of the build's Status block. */
   status?: ReactNode
-  /** "Review 6 · Exported v4 · 2 h ago". */
   meta?: ReactNode
-  /** The project's full isometric preview render. */
   image?: string | null
-  /** A status badge in the image's top corner (card) or beside the title (row). */
   badge?: ReactNode
   /** A running job, 0–100, or null while its progress is unknown. Omit when nothing runs. */
   progress?: number | null
   progressLabel?: string
   onOpen: () => void
-  /** The ⋯ menu button; it sits above the open target. */
   menu?: ReactNode
-  /** `row` is the list view's horizontal project card with a 16:10 isometric thumbnail. */
   layout?: 'card' | 'row'
   className?: string
 }
@@ -132,7 +116,6 @@ const NO_PREVIEW = (
   </>
 )
 
-/** A build in the Gallery: preview, name, status and meta; the whole card opens it. */
 export function BuildCard({
   name,
   status,
@@ -152,7 +135,7 @@ export function BuildCard({
     return (
       <article
         className={cn(
-          'relative flex min-h-28 min-w-0 items-center gap-4 rounded-lg border border-border-default bg-surface-raised p-3 transition-[border-color,background-color] duration-fast ease-standard can-hover:hover:border-border-strong can-hover:hover:bg-surface-overlay',
+          'relative flex min-h-28 min-w-0 items-center gap-4 rounded-2xl border border-border-default/80 bg-surface-raised p-2 pe-3 transition-[border-color,background-color] duration-fast ease-standard can-hover:hover:border-border-strong can-hover:hover:bg-surface-overlay',
           cardFocus,
           className
         )}
@@ -196,7 +179,7 @@ export function BuildCard({
   return (
     <article
       className={cn(
-        'relative flex min-w-0 flex-col overflow-hidden rounded-lg border border-border-default bg-surface-raised transition-[border-color] duration-fast ease-standard can-hover:hover:border-border-strong',
+        'relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border-default/80 bg-surface-raised transition-[border-color] duration-fast ease-standard can-hover:hover:border-border-strong',
         cardFocus,
         className
       )}
@@ -225,7 +208,6 @@ export function BuildCard({
   )
 }
 
-/** Block ids break at underscores, never mid-word, and are never cut off. */
 export function BreakableId({ id }: { id: string }): ReactElement {
   const parts = id.split('_')
   return (
@@ -244,7 +226,6 @@ export function BreakableId({ id }: { id: string }): ReactElement {
   )
 }
 
-/** One prefab from a sprite sheet: the cell, name and meta; clicking copies `copyText` (its assets/ id). */
 export function PrefabTile({
   name,
   image,
@@ -258,7 +239,6 @@ export function PrefabTile({
   image?: string | null
   blocks?: number
   warnings?: number
-  /** Top blocks and warning text. */
   tooltip?: ReactNode
   copyText: string
   className?: string
@@ -270,7 +250,7 @@ export function PrefabTile({
       onClick={() => copy(copyText)}
       aria-label={`${name}${blocks != null ? `, ${blocks} blocks` : ''}${warnings ? `, ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}` : ''}, click to copy its id`}
       className={cn(
-        'focus-ring flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-lg border border-border-default bg-surface-raised text-start transition-[border-color,background-color] duration-fast ease-standard can-hover:hover:border-border-strong can-hover:hover:bg-surface-overlay',
+        'focus-ring flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-2xl border border-border-default/80 bg-surface-raised text-start transition-[border-color,background-color] duration-fast ease-standard can-hover:hover:border-border-strong can-hover:hover:bg-surface-overlay',
         className
       )}
     >
@@ -311,12 +291,6 @@ export function PrefabTile({
   return tooltip ? <Tip label={tooltip}>{tile}</Tip> : tile
 }
 
-/**
- * An image reference (References): a visual-first 4:3 card that opens the lightbox. Empty notes stay
- * hidden at rest; filled notes show as a clickable caption below the image. Hover, focus and touch
- * reveal a compact action pill (Attach to chat, Add note, Delete). While copying (`adding`) it is a
- * skeleton card; a missing file keeps its card, note and Delete with "Image missing".
- */
 export function RefTile({
   name,
   image,
@@ -330,14 +304,12 @@ export function RefTile({
   missing = false,
   className
 }: {
-  /** The file name; the image's alt text and the open button's name. */
   name: string
   image?: string | null
   note: string
   onNoteSave: (note: string) => void | boolean | Promise<boolean | void>
   onOpen?: () => void
   onDelete?: () => void
-  /** Highlighted and badged when queued for the next assistant message. */
   attached?: boolean
   onToggleAttach?: () => void
   adding?: boolean
@@ -352,7 +324,7 @@ export function RefTile({
       <div
         aria-busy="true"
         className={cn(
-          'flex min-w-0 flex-col overflow-hidden rounded-lg border border-border-default bg-surface-raised',
+          'flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border-default/80 bg-surface-raised',
           className
         )}
       >
@@ -365,9 +337,9 @@ export function RefTile({
   return (
     <article
       className={cn(
-        'group/ref relative flex min-w-0 flex-col overflow-hidden rounded-lg border bg-surface-raised transition-[border-color] duration-fast ease-standard',
+        'group/ref relative flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-surface-raised transition-[border-color] duration-fast ease-standard',
         attached
-          ? 'border-accent-solid ring-1 ring-accent-solid/30'
+          ? 'border-primary-solid ring-1 ring-primary-solid/30'
           : 'border-border-default can-hover:hover:border-border-strong',
         className
       )}
@@ -400,14 +372,14 @@ export function RefTile({
           </Badge>
         )}
         {hasActions && (
-          <div className="absolute end-1.5 top-1.5 flex items-center gap-0.5 rounded-md border border-border-subtle bg-surface-overlay/95 p-0.5 opacity-0 shadow-sm backdrop-blur-xs transition-opacity duration-fast group-focus-within/ref:opacity-100 group-hover/ref:opacity-100 pointer-coarse:opacity-100">
+          <div className="absolute end-1.5 top-1.5 flex items-center gap-0.5 rounded-lg border border-border-default bg-surface-overlay/95 p-0.5 opacity-0 shadow-md backdrop-blur-xs transition-opacity duration-fast group-focus-within/ref:opacity-100 group-hover/ref:opacity-100 pointer-coarse:opacity-100 [&_button]:rounded-md">
             {onToggleAttach && (
               <IconAction
                 label={attached ? `Remove ${name} from chat` : `Attach ${name} to chat`}
                 tip={attached ? 'Remove from chat' : 'Attach to chat'}
                 icon={attached ? Check : MessageSquarePlus}
                 size="xs"
-                className={attached ? 'text-accent-text' : undefined}
+                className={attached ? 'text-primary-text' : undefined}
                 onClick={onToggleAttach}
               />
             )}
@@ -465,7 +437,7 @@ function RefNoteEditor({
   onDone: () => void
 }): ReactElement {
   const [text, setText] = useState(note)
-  const cancelled = useRef(false)
+  const canceled = useRef(false)
   const saved = useRef(false)
   const ref = useRef<HTMLTextAreaElement>(null)
 
@@ -477,7 +449,7 @@ function RefNoteEditor({
   }, [])
 
   const commit = async (): Promise<void> => {
-    if (cancelled.current || saved.current) return
+    if (canceled.current || saved.current) return
     saved.current = true
     const trimmed = text.trim()
     if (trimmed !== note.trim()) {
@@ -499,7 +471,7 @@ function RefNoteEditor({
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             e.preventDefault()
-            cancelled.current = true
+            canceled.current = true
             onDone()
           } else if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault()

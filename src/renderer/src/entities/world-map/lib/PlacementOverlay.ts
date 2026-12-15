@@ -1,5 +1,3 @@
-// Interactive 3D placement overlay for both Scout Terrain (area box + corner handles + margin)
-// and Place Build (live 3D .litematic schematic + 90-degree rotation + 3D X/Y/Z TransformControls).
 import * as THREE from 'three'
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
 import {
@@ -10,6 +8,8 @@ import {
   type Schematic
 } from '@/entities/viewer/lib/render'
 import { Mesher } from '@/entities/viewer/lib/render/mesher'
+import { disposeObject, pointerToNdc } from '@/entities/viewer/lib/render/three-utils'
+import { applyAxisColors as applyTransformAxisColors } from '@/entities/viewer/lib/pack'
 import { cssColor } from '@/shared/lib/theme'
 import {
   boxWithMargin,
@@ -20,6 +20,13 @@ import {
 } from '../model/placement'
 import type { Box2D, PlacementMode, RotationDeg, Vec3 } from '../model/types'
 import type { WorldScene } from './WorldScene'
+
+function boxEdges(w: number, h: number, d: number): THREE.EdgesGeometry {
+  const box = new THREE.BoxGeometry(w, h, d)
+  const edges = new THREE.EdgesGeometry(box)
+  box.dispose()
+  return edges
+}
 
 function tokenColor(name: string): THREE.Color {
   return new THREE.Color().setStyle(cssColor(name), THREE.LinearSRGBColorSpace)
@@ -144,12 +151,7 @@ export class PlacementOverlay {
   }
 
   applyAxisColors(): void {
-    this.transform.setColors(
-      tokenColor('--axis-x'),
-      tokenColor('--axis-y'),
-      tokenColor('--axis-z'),
-      tokenColor('--focus-ring')
-    )
+    applyTransformAxisColors(this.transform)
   }
 
   setResources(res: Resources | null, colors: BlockColorMap | null): void {
@@ -169,7 +171,6 @@ export class PlacementOverlay {
     }
   }
 
-  /** Load a build's .litematic schematic to render live on top of the 3D terrain. */
   async setBuildSrc(src: string | null): Promise<void> {
     if (src === this.loadedSrc) return
     this.loadedSrc = src
@@ -284,7 +285,6 @@ export class PlacementOverlay {
     const [sx, , sz] = this.buildSize
     const rad = (-this.rotation * Math.PI) / 180
     this.buildGroup.rotation.set(0, rad, 0)
-    // Offset so the rotated bounding box's min X/Z corner stays exactly at origin[0], origin[2]
     let ox = this.origin[0]
     let oz = this.origin[2]
     if (this.rotation === 90) {
@@ -300,26 +300,15 @@ export class PlacementOverlay {
 
   private clearGroup(g: THREE.Group): void {
     while (g.children.length) {
-      const c = g.children[0]
-      c.traverse((o) => {
-        if (o instanceof THREE.Mesh || o instanceof THREE.Line) {
-          o.geometry.dispose()
-          if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose())
-          else o.material.dispose()
-        }
-      })
-      g.remove(c)
+      disposeObject(g.children[0], { remove: true })
     }
   }
 
   /** Hit-test corner handles in Area mode; returns corner index (0..3) or -1. */
   pickCornerHandle(clientX: number, clientY: number): number {
     if (this.mode !== 'area' || !this.handlesGroup.children.length) return -1
-    const rect = this.worldScene.domElement.getBoundingClientRect()
-    const ndc = new THREE.Vector2(
-      ((clientX - rect.left) / rect.width) * 2 - 1,
-      -((clientY - rect.top) / rect.height) * 2 + 1
-    )
+    const ndc = pointerToNdc(this.worldScene.domElement, clientX, clientY)
+    if (!ndc) return -1
     const rc = new THREE.Raycaster()
     rc.setFromCamera(ndc, this.worldScene.activeCamera)
     const hits = rc.intersectObjects(this.handlesGroup.children, false)
@@ -332,7 +321,7 @@ export class PlacementOverlay {
     this.clearGroup(this.boxGroup)
     this.clearGroup(this.handlesGroup)
 
-    const accent = tokenColor('--accent-solid')
+    const accent = tokenColor('--primary-solid')
     const box =
       this.mode === 'build'
         ? buildBoxFromOrigin(this.origin, this.buildSize, this.rotation)
@@ -350,7 +339,6 @@ export class PlacementOverlay {
         : (groundY ?? this.worldScene.streamer.heightAt(Math.round(cx), Math.round(cz)) ?? 64) +
           1.15
 
-    // Translucent terrain footprint slab
     const fillGeo = new THREE.PlaneGeometry(w, d)
     fillGeo.rotateX(-Math.PI / 2)
     const fillMat = new THREE.MeshBasicMaterial({
@@ -365,19 +353,16 @@ export class PlacementOverlay {
     fill.renderOrder = 8
     this.boxGroup.add(fill)
 
-    // Crisp solid perimeter
     this.boxGroup.add(buildPerimeterLine([x1, z1, x2, z2], baseY + 0.15, accent, false))
 
-    // In Area mode, add a subtle vertical prism frame + 4 draggable corner markers
     if (this.mode === 'area') {
       const h = Math.min(24, Math.max(8, Math.round(Math.min(w, d) * 0.25)))
-      const prismGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d))
       const prismMat = new THREE.LineBasicMaterial({
         color: accent,
         transparent: true,
         opacity: 0.45
       })
-      const prism = new THREE.LineSegments(prismGeo, prismMat)
+      const prism = new THREE.LineSegments(boxEdges(w, h, d), prismMat)
       prism.position.set(cx, baseY + h / 2, cz)
       this.boxGroup.add(prism)
 
@@ -403,14 +388,13 @@ export class PlacementOverlay {
       const [fw, fd] = rotatedFootprint(this.buildSize, this.rotation)
       const h = this.buildSize[1]
       const wire = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(fw, h, fd)),
+        boxEdges(fw, h, fd),
         new THREE.LineBasicMaterial({ color: accent })
       )
       wire.position.set(this.origin[0] + fw / 2, this.origin[1] + h / 2, this.origin[2] + fd / 2)
       this.boxGroup.add(wire)
     }
 
-    // Dashed outer margin perimeter
     if (this.margin > 0) {
       this.boxGroup.add(
         buildPerimeterLine(boxWithMargin([x1, z1, x2, z2], this.margin), baseY + 0.1, accent, true)

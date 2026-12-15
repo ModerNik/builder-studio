@@ -42,7 +42,6 @@ const FAILED = [
   'job failed after 0.8 s'
 ]
 
-/** Streams the draft log line by line, then repeats it with more output, so the autoscroll pause can be tried. */
 function StreamingLog(): ReactElement {
   const [lines, setLines] = useState<string[]>([])
   const [on, setOn] = useState(true)

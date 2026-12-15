@@ -1,5 +1,3 @@
-// Dock groups and the panel sheet for narrower workbenches. Docks have no tab strip: the Panels toggles beside the
-// screen tabs, the title-bar Chat toggle and their shortcuts show and hide them.
 import type { ReactElement, ReactNode } from 'react'
 import { Dialog } from 'radix-ui'
 import { Maximize2, Minimize2, X, type LucideIcon } from 'lucide-react'
@@ -8,16 +6,14 @@ import type { DockPanelSpec, DockSide, SheetSize } from '@/shared/lib/layout'
 import { useWorkbench } from '../model/context'
 import { IconButton, type TabBadgeTone } from '@/shared/ui/common/parts'
 import { focusRing } from '@/shared/ui/common/styles'
-import { useReturnFocus } from '@/shared/lib/focus'
+import { useModalFocus } from '@/shared/lib/focus'
 
 export interface WorkbenchPanel extends DockPanelSpec {
   title: string
   icon: LucideIcon
-  /** Toggle shortcut, e.g. `Ctrl+I`. */
   keys?: string
   badge?: number | 'dot'
   badgeLabel?: string
-  /** `attention` for asks waiting on the user, `running` for live jobs, `danger` for failed jobs. */
   badgeTone?: TabBadgeTone
   /** Default width (right) or height (bottom) as a length token, e.g. `--dock-assistant`. */
   size?: string
@@ -39,7 +35,6 @@ function PanelStack({ panels, front }: { panels: WorkbenchPanel[]; front: string
   ))
 }
 
-/** One dock group: a right column or the bottom dock. Panels sharing it show the one toggled last. */
 export function DockGroup({
   panels,
   value
@@ -61,7 +56,6 @@ export function DockGroup({
   )
 }
 
-/** The panel its toggle asked for, in a sheet: half or full height at tablet width, full screen on phones. Modal. */
 export function PanelSheet({
   panels,
   tab,
@@ -75,23 +69,23 @@ export function PanelSheet({
 }): ReactElement {
   const { dock, tier } = useWorkbench()
   const current = panels.find((p) => p.id === tab) ?? panels[0]
-  const returnFocus = useReturnFocus()
+  const modalFocus = useModalFocus({
+    // start on the sheet, not its first button: a focused button opens its tooltip over the panel
+    onOpenAutoFocus: (e) => {
+      e.preventDefault()
+      ;(e.currentTarget as HTMLElement).focus()
+    }
+  })
   return (
     <Dialog.Root open={!!tab} onOpenChange={(open) => !open && dock({ type: 'close-sheet' })}>
       <Dialog.Portal container={container}>
         <Dialog.Overlay className="workbench-scrim absolute inset-0 z-overlay bg-surface-scrim" />
         <Dialog.Content
           aria-describedby={undefined}
-          {...returnFocus}
-          // start on the sheet, not its first button: a focused button opens its tooltip over the panel
-          onOpenAutoFocus={(e) => {
-            returnFocus.onOpenAutoFocus()
-            e.preventDefault()
-            ;(e.currentTarget as HTMLElement).focus()
-          }}
+          {...modalFocus}
           className={cn(
             'workbench-sheet absolute inset-x-0 bottom-0 z-modal flex flex-col overflow-hidden border-t border-border-default bg-surface-panel shadow-lg outline-none',
-            size === 'full' ? 'top-0' : 'h-[min(60%,40rem)] rounded-t-xl'
+            size === 'full' ? 'top-0' : 'h-[min(60%,40rem)] rounded-t-4xl'
           )}
         >
           {size === 'half' && (

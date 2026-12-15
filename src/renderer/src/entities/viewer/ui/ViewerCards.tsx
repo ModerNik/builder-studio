@@ -1,9 +1,9 @@
-// Cards over the 3D view: loading (determinate or not) on a light scrim, and the error card with a
-// details disclosure.
 import type { ReactElement, ReactNode } from 'react'
+import { Link } from '@tanstack/react-router'
 import { CircleAlert, Loader2 } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { focusRing } from '@/shared/ui/common/styles'
+import { Button } from '@/shared/ui/primitives/button'
 import { ViewerOverlay } from './ViewerOverlay'
 
 export function ViewerLoadingCard({
@@ -11,7 +11,6 @@ export function ViewerLoadingCard({
   value,
   progressLabel = 'Loading preview'
 }: {
-  /** What is loading, e.g. "Loading texture pack…". */
   label: string
   /** 0 to 1; leave out while the size of the work is unknown. */
   value?: number
@@ -24,7 +23,7 @@ export function ViewerLoadingCard({
         <div role="status" className="flex items-center gap-2">
           <Loader2
             aria-hidden="true"
-            className="size-3.5 shrink-0 animate-spin text-accent-text motion-reduce:animate-none"
+            className="size-3.5 shrink-0 animate-spin text-primary-text motion-reduce:animate-none"
           />
           <span className="truncate">{label}</span>
           {pct !== undefined && (
@@ -43,11 +42,11 @@ export function ViewerLoadingCard({
         >
           {pct !== undefined ? (
             <div
-              className="h-full rounded-full bg-accent-solid transition-[width] duration-slow ease-standard"
+              className="h-full rounded-full bg-primary-solid transition-[width] duration-slow ease-standard"
               style={{ width: `${pct}%` }}
             />
           ) : (
-            <div className="viewer-sweep h-full w-1/3 rounded-full bg-accent-solid" />
+            <div className="viewer-sweep h-full w-1/3 rounded-full bg-primary-solid" />
           )}
         </div>
       </ViewerOverlay>
@@ -61,11 +60,8 @@ export function ViewerErrorCard({
   actions,
   className
 }: {
-  /** What failed, in the user's words: "The preview couldn’t be completed". */
   title: string
-  /** The raw error, behind Show details. */
   details?: string
-  /** Recovery, e.g. a Retry button. */
   actions?: ReactNode
   className?: string
 }): ReactElement {
@@ -98,5 +94,36 @@ export function ViewerErrorCard({
         {actions && <div className="flex flex-wrap gap-2 pt-1">{actions}</div>}
       </div>
     </ViewerOverlay>
+  )
+}
+
+export function PackStatusCard({
+  version,
+  loading,
+  error,
+  showSettingsLink = true
+}: {
+  version: string
+  loading: boolean
+  error?: unknown
+  showSettingsLink?: boolean
+}): ReactElement {
+  if (loading) {
+    return <ViewerLoadingCard label={`Preparing Minecraft ${version} textures…`} />
+  }
+  return (
+    <ViewerErrorCard
+      title={`Minecraft ${version} textures could not be prepared`}
+      details={error ? String(error) : undefined}
+      actions={
+        showSettingsLink ? (
+          <Button variant="outline" asChild>
+            <Link to="/settings" search={{ section: 'minecraft' }}>
+              Open Settings
+            </Link>
+          </Button>
+        ) : undefined
+      }
+    />
   )
 }

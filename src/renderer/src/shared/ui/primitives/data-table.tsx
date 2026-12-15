@@ -15,9 +15,7 @@ import {
 type Column<T> = {
   key: string
   header: React.ReactNode
-  /** The cell content; defaults to String(row[key]). */
   cell?: (row: T) => React.ReactNode
-  /** Makes the header a sort button; returns the value to compare. */
   sortValue?: (row: T) => string | number
   align?: 'start' | 'end'
   className?: string
@@ -29,21 +27,16 @@ type DataTableProps<T> = {
   columns: Column<T>[]
   rows: T[]
   getRowId: (row: T) => string
-  /** Accessible name for the table. */
   label: string
-  /** Adds a checkbox column; controlled by selected / onSelectedChange. */
   selected?: Set<string>
   onSelectedChange?: (selected: Set<string>) => void
   loading?: boolean
-  /** Shown in one full-width row when there are no rows. */
   empty?: React.ReactNode
   dense?: boolean
-  /** A max height makes the body scroll under a sticky header. */
   className?: string
   defaultSort?: Sort
 }
 
-/** A table with sortable headers (aria-sort), selectable rows, sticky header, loading and empty rows. */
 function DataTable<T>({
   columns,
   rows,

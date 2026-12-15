@@ -1,4 +1,3 @@
-// Desktop window chrome state: detects Electron's preload window controls and tracks maximize/restore.
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { StudioApi } from '@shared/api'
 

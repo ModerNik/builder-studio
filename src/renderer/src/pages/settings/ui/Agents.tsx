@@ -1,4 +1,3 @@
-// Settings › External agents: how to point Claude Code, Codex or Claude Desktop at the companion MCP server.
 import type { ReactElement } from 'react'
 import { CopyButton } from '@/shared/ui/common/CopyButton'
 import {

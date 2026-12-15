@@ -5,16 +5,13 @@ import { cn } from '@/shared/lib/utils'
 type ProgressProps = Omit<React.ComponentProps<typeof ProgressPrimitive.Root>, 'value'> & {
   /** 0..max, or null for work of unknown length (a sweeping bar). */
   value: number | null
-  /** Shown above the bar and used as the accessible name. */
   label?: React.ReactNode
-  /** Shows the percentage (determinate) beside the label. */
   showValue?: boolean
   tone?: 'accent' | 'success' | 'danger'
 }
 
-const tones = { accent: 'bg-accent-solid', success: 'bg-success-solid', danger: 'bg-danger-solid' }
+const tones = { accent: 'bg-primary-solid', success: 'bg-success-solid', danger: 'bg-danger-solid' }
 
-/** A determinate or indeterminate bar. Without a label, pass aria-label. */
 function Progress({
   className,
   value,

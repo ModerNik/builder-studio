@@ -1,5 +1,3 @@
-// Our schematic renderer on three.js: schematics as chunked meshes, a perspective and an isometric (ortho) camera
-// on orbit controls, on-demand frames, optional SSAO (n8ao), screenshots.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
@@ -27,14 +25,14 @@ export interface SSAOPreset {
   intensity: number
 }
 
-/** One loaded file: its block grid and the group its meshes hang in (cell centres on integer coordinates). */
+/** One loaded file: its block grid and the group its meshes hang in (cell centers on integer coordinates). */
 export class SchematicObject {
   readonly group = new THREE.Group()
   readonly materials: THREE.MeshLambertMaterial[]
   mesher: Mesher | null = null // set once meshed: builds the clip cap
   private caps: THREE.Mesh[] = []
   private onlyMask = false
-  private extent: { min: Vec3; max: Vec3 } // the file's cells and every block set since
+  private extent: { min: Vec3; max: Vec3 }
 
   get maskOnly(): boolean {
     return this.onlyMask
@@ -117,7 +115,6 @@ export class SchematicObject {
   set visible(v: boolean) {
     this.group.visible = v
   }
-  /** Fade the whole object (1: as built). */
   set opacity(o: number) {
     this.materials.forEach((m, k) => {
       m.opacity = o
@@ -153,15 +150,14 @@ export class SchematicObject {
   }
 }
 
-/** Compute dynamic near/far clip planes so depth precision and far visibility hold for any build size. */
 export function computeClipPlanes(
   projection: Projection,
-  distToCentre: number,
+  distToCenter: number,
   distToTarget: number,
   radius: number
 ): { near: number; far: number } {
   const safeR = Math.max(radius, 1) * 1.2 + 4
-  const reach = Math.max(distToCentre, distToTarget)
+  const reach = Math.max(distToCenter, distToTarget)
   if (projection === 'isometric') {
     // Keep near > 0 for N8AO's depth shader while ensuring panned/zoomed large builds never clip.
     return {
@@ -169,23 +165,22 @@ export function computeClipPlanes(
       far: Math.max(safeR * 6, reach + safeR * 2.5)
     }
   }
-  const clearance = distToCentre - safeR
+  const clearance = distToCenter - safeR
   const near =
     clearance > 1
-      ? Math.max(0.05, Math.min(clearance * 0.4, distToCentre * 0.02))
+      ? Math.max(0.05, Math.min(clearance * 0.4, distToCenter * 0.02))
       : Math.max(0.05, Math.min(0.5, distToTarget * 0.005))
   const far = Math.max(200, reach + safeR * 2.5, near * 20)
   return { near, far }
 }
 
-/** Both cameras on one set of orbit controls; 'change' fires on every camera move. */
 export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
   readonly perspective = new THREE.PerspectiveCamera(60, 1, 0.05, 5000)
   readonly ortho = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 5000)
   readonly controls: OrbitControls
   active: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.perspective
   private aspect = 1
-  private bounds: { centre: THREE.Vector3; radius: number } | null = null
+  private bounds: { center: THREE.Vector3; radius: number } | null = null
   private autoClip = true
 
   constructor(dom: HTMLElement) {
@@ -205,14 +200,13 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
   get target(): THREE.Vector3 {
     return this.controls.target
   }
-  /** Track the scene's bounding box so near/far clip planes adapt cleanly as the camera orbits or zooms. */
   setBounds(box: THREE.Box3): void {
     if (box.isEmpty()) {
       this.bounds = null
       return
     }
     this.bounds = {
-      centre: box.getCenter(new THREE.Vector3()),
+      center: box.getCenter(new THREE.Vector3()),
       radius: Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1)
     }
     this.updateClipPlanes()
@@ -221,10 +215,10 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
     if (!this.autoClip) return
     const cam = this.active
     const distToTarget = cam.position.distanceTo(this.controls.target)
-    const centre = this.bounds?.centre ?? this.controls.target
+    const center = this.bounds?.center ?? this.controls.target
     const radius = this.bounds?.radius ?? Math.max(distToTarget * 0.5, 10)
-    const distToCentre = cam.position.distanceTo(centre)
-    const { near, far } = computeClipPlanes(this.projection, distToCentre, distToTarget, radius)
+    const distToCenter = cam.position.distanceTo(center)
+    const { near, far } = computeClipPlanes(this.projection, distToCenter, distToTarget, radius)
     if (
       Math.abs(cam.near - near) > Math.max(1e-4, cam.near * 1e-3) ||
       Math.abs(cam.far - far) > Math.max(1e-2, cam.far * 1e-3)
@@ -245,7 +239,6 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
     this.ortho.right = this.ortho.top * a
     this.ortho.updateProjectionMatrix()
   }
-  /** Switch cameras; the new one starts where the old one stood. */
   setProjection(p: Projection): void {
     const next = p === 'isometric' ? this.ortho : this.perspective
     if (next === this.active) return
@@ -255,7 +248,7 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
       // Pull the orthographic camera outside the build's bounding sphere so ortho.near never clips the front.
       const back = new THREE.Vector3(0, 0, 1).applyQuaternion(next.quaternion).normalize()
       const minDist = this.bounds.radius * 2.5
-      const along = next.position.clone().sub(this.bounds.centre).dot(back)
+      const along = next.position.clone().sub(this.bounds.center).dot(back)
       if (along < minDist) next.position.addScaledVector(back, minDist - along)
     }
     this.active = next
@@ -269,13 +262,13 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
     this.autoClip = true
     this.setProjection(projection)
     const d = dir.clone().normalize()
-    const centre = box.getCenter(new THREE.Vector3())
+    const center = box.getCenter(new THREE.Vector3())
     const radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1)
-    this.bounds = { centre: centre.clone(), radius }
+    this.bounds = { center: center.clone(), radius }
     const cam = this.active
     cam.up.set(0, 1, 0)
-    cam.position.copy(centre).addScaledVector(d, radius * 2.5)
-    cam.lookAt(centre)
+    cam.position.copy(center).addScaledVector(d, radius * 2.5)
+    cam.lookAt(center)
     cam.updateMatrixWorld(true)
     const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0)
     const up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1)
@@ -284,7 +277,7 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
         i & 1 ? box.max.x : box.min.x,
         i & 2 ? box.max.y : box.min.y,
         i & 4 ? box.max.z : box.min.z
-      ).sub(centre)
+      ).sub(center)
     )
     if (cam instanceof THREE.OrthographicCamera) {
       const w = Math.max(...corners.map((c) => Math.abs(c.dot(right))))
@@ -302,16 +295,15 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
           (c) => c.dot(d) + Math.max(Math.abs(c.dot(right)) / th, Math.abs(c.dot(up)) / tv)
         )
       )
-      cam.position.copy(centre).addScaledVector(d, dist * 1.05)
+      cam.position.copy(center).addScaledVector(d, dist * 1.05)
       this.controls.maxDistance = Infinity
     }
-    this.controls.target.copy(centre)
+    this.controls.target.copy(center)
     this.updateClipPlanes()
     this.setAspect(this.aspect)
     this.controls.update()
     this.changed()
   }
-  /** Put the active camera at `pos` looking at `target`. */
   lookAt(pos: THREE.Vector3, target: THREE.Vector3, opts?: { keepClip?: boolean }): void {
     if (opts?.keepClip !== undefined) this.autoClip = !opts.keepClip
     this.active.position.copy(pos)
@@ -338,7 +330,7 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
 }
 
 export interface RendererOptions {
-  resources: Resources | null // null: colour-only cubes from `colors`
+  resources: Resources | null // null: color-only cubes from `colors`
   colors?: BlockColorMap | null
   pixelRatio?: number
 }
@@ -347,7 +339,7 @@ export class Renderer {
   readonly gl: THREE.WebGLRenderer
   readonly scene = new THREE.Scene()
   readonly cameras: CameraManager
-  readonly lights = new THREE.Group() // the look's lights
+  readonly lights = new THREE.Group()
   resources: Resources | null
   colors: BlockColorMap | null
   fps = 0
@@ -409,7 +401,6 @@ export class Renderer {
     this.invalidate()
   }
 
-  /** Match the drawing buffer to the canvas's CSS size. */
   resize(): void {
     const w = this.canvas.clientWidth || this.canvas.width
     const h = this.canvas.clientHeight || this.canvas.height
@@ -421,7 +412,6 @@ export class Renderer {
     this.invalidate()
   }
 
-  /** Per-projection SSAO, or null for none. */
   setSSAO(presets: Record<Projection, SSAOPreset> | null): void {
     this.ssao = presets
     if (presets) this.ensureComposer()
@@ -493,7 +483,6 @@ export class Renderer {
     this.fps = this.frames.length
   }
 
-  /** Read a file and mesh it into the scene under `id` (replacing any object of that id). */
   async loadSchematic(
     id: string,
     buf: ArrayBuffer | Uint8Array,
@@ -534,29 +523,6 @@ export class Renderer {
   }
   removeAll(): void {
     for (const id of [...this.objects.keys()]) this.removeSchematic(id)
-  }
-
-  /** Render one frame at width x height and encode it (the on-screen size is restored after). */
-  async screenshot(width: number, height: number, type = 'image/png'): Promise<Blob> {
-    const size = this.gl.getSize(new THREE.Vector2())
-    const ratio = this.gl.getPixelRatio()
-    this.gl.setPixelRatio(1)
-    this.gl.setSize(width, height, false)
-    this.composer?.setPixelRatio(1)
-    this.composer?.setSize(width, height)
-    this.cameras.setAspect(width / height)
-    this.render()
-    // read back in the same task as the draw: the buffer is still there without preserveDrawingBuffer
-    const blob = new Promise<Blob>((ok, fail) =>
-      this.canvas.toBlob((b) => (b ? ok(b) : fail(new Error('screenshot failed'))), type)
-    )
-    this.gl.setPixelRatio(ratio)
-    this.gl.setSize(size.x, size.y, false)
-    this.composer?.setPixelRatio(ratio)
-    this.composer?.setSize(size.x, size.y)
-    this.cameras.setAspect(size.x / size.y)
-    this.invalidate()
-    return blob
   }
 
   dispose(): void {

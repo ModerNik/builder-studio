@@ -29,11 +29,9 @@ export class ApiKeyStore {
     }
   }
 
-  /** An empty key removes the saved one. */
   set(key: string): void {
     const k = key.trim()
     if (!k) return void rmSync(this.file, { force: true })
-    // a subscription token (claude setup-token) is never accepted: Builder Studio uses API keys only
     if (k.startsWith('sk-ant-oat'))
       throw new Error(
         'That is a Claude subscription token, not an API key. Create an API key in the Anthropic Console.'

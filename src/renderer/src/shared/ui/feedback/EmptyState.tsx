@@ -2,12 +2,6 @@ import type { ReactElement, ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 
-/**
- * What is (or will be) here, why it is empty and the next useful action.
- * first-run: invite the first step; no-results: a search or filter found nothing; error: it failed to load.
- * size page centres it in a screen, under the screen's h1, so its title is an h2; panel in a dock or
- * list, an h3.
- */
 export function EmptyState({
   icon: Icon,
   title,
@@ -41,8 +35,8 @@ export function EmptyState({
       <span
         aria-hidden
         className={cn(
-          'mb-1 grid place-items-center rounded-lg border',
-          page ? 'size-12' : 'size-10',
+          'mb-1 grid place-items-center border',
+          page ? 'size-12 rounded-2xl' : 'size-10 rounded-xl',
           variant === 'error'
             ? 'border-danger-subtle-border bg-danger-subtle text-danger-text'
             : 'border-border-subtle bg-surface-sunken text-fg-muted'

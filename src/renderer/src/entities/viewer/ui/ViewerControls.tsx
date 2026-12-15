@@ -1,5 +1,3 @@
-// Viewer controls: the parts toolbar (colour by Blocks or Parts, Isolate, n selected) and the
-// clip height control ([ and ] step a layer).
 import type { ReactElement } from 'react'
 import { Toolbar } from 'radix-ui'
 import { Focus, Layers, X } from 'lucide-react'
@@ -24,7 +22,6 @@ export function PartsToolbar({
   onColorBy: (v: ColorBy) => void
   isolate: boolean
   onIsolate: (on: boolean) => void
-  /** Parts picked in the inspector or the view. */
   selected: number
   onClear: () => void
   className?: string
@@ -51,7 +48,7 @@ export function PartsToolbar({
         disabled={none}
         onClick={() => onIsolate(!isolate)}
         title={none ? 'Pick a part to isolate it' : 'Show only the selected parts'}
-        className={cn(viewerToolButton, 'aria-pressed:bg-accent-subtle')}
+        className={cn(viewerToolButton, 'aria-pressed:bg-primary-subtle')}
       >
         <Focus aria-hidden="true" />
         Isolate
@@ -76,10 +73,6 @@ export function PartsToolbar({
   )
 }
 
-/**
- * Clip height: layers above Y are hidden. At `max` every layer shows. Vertical stands beside the viewer
- * (Workspace A): the readout on top, the track running up, so higher on screen is higher in the build.
- */
 export function ClipHeightControl({
   value,
   min,

@@ -1,4 +1,3 @@
-// Opt-in acceptance of actual assembled artifacts. Uses isolated settings and workspace only.
 import { createServer } from 'http'
 import { createReadStream } from 'fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises'

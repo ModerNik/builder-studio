@@ -1,8 +1,8 @@
-// Classifies Minecraft light-emitting block states for selective HDR emissive bloom and warm block-light fill.
 import * as THREE from 'three'
 import { Mesher, type BlockColorMap } from '../render/mesher'
-import { CUTOUT, OPAQUE, type Resources } from '../render/resources'
+import type { Resources } from '../render/resources'
 import type { Schematic } from '../render/schematic'
+import { disposeObject } from '../render/three-utils'
 
 export interface EmissiveSpec {
   color: number
@@ -63,7 +63,6 @@ const LIT_EMISSIVE: Record<string, EmissiveSpec> = {
   waxed_oxidized_copper_bulb: { color: 0x99d9be, intensity: 1.1 }
 }
 
-/** Parse a block state string (`minecraft:lantern[hanging=true]`) and return its emissive spec if it glows. */
 export function emissiveInfo(state: string): EmissiveSpec | null {
   const bracket = state.indexOf('[')
   const rawId = bracket >= 0 ? state.slice(0, bracket) : state
@@ -107,7 +106,6 @@ export interface EmissiveLayer {
   dispose: () => void
 }
 
-/** Build a lightweight HDR emissive overlay mesh + spatial light clusters from a loaded schematic. */
 export async function buildEmissiveLayer(
   schematic: Schematic,
   resources: Resources | null,
@@ -232,20 +230,13 @@ export async function buildEmissiveLayer(
       }
     })
 
-  // Keep only opaque & cutout materials active; dispose helper cleans up all
-  void OPAQUE
-  void CUTOUT
-
   return {
     group,
     materials,
     clusters,
     blockCount,
     dispose: () => {
-      group.traverse((o) => {
-        if (o instanceof THREE.Mesh) o.geometry.dispose()
-      })
-      group.removeFromParent()
+      disposeObject(group, { materials: false, remove: true })
       materials.forEach((m) => m.dispose())
     }
   }

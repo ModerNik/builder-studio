@@ -1,4 +1,3 @@
-// State and IPC/bridge orchestration for the reworked 3D World Map Location screen.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -94,7 +93,7 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
 
   const heightLookupRef = useRef<(x: number, z: number) => number | null>(() => null)
 
-  // Resolve active world without auto-selecting a default save: user choice / stored state -> saved site.json -> ''
+  // Do not auto-select a default save; leave empty until the user picks one or site.json has one.
   const world = worldOverride ?? (savedMeta.isPending ? '' : (savedMeta.data?.world ?? ''))
 
   const worldInfo = useQuery({
@@ -103,7 +102,6 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
     enabled: !!world
   })
 
-  // Resolve active dimension automatically once a world is chosen
   const availableDimensions: WorldDimension[] = worldInfo.data?.dimensions.length
     ? worldInfo.data.dimensions
     : ['overworld']
@@ -126,7 +124,6 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
   const margin: number = marginOverride ?? meta?.margin ?? DEFAULT_MARGIN
   const clipY: number | null = clipYOverride !== undefined ? clipYOverride : (meta?.clipY ?? null)
 
-  // Auto-adaptive placement mode: Place Build when a draft exists, Scout Terrain when none exists
   const mode: PlacementMode = hasDrafts ? (modeOverride ?? savedMeta.data?.mode ?? 'build') : 'area'
 
   const activeVersionPath =
@@ -198,7 +195,6 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
     }))
   }
 
-  // Persist chosen world and all configured Location settings across tab switches and restarts
   useEffect(() => {
     if (!world) return
     const hasResolvedOrigin = !!worldInfo.data || (overrideMatchesKey && !!placementOverride.origin)
@@ -240,7 +236,6 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
     return createWorldUrlSource(worldInfo.data, dimension)
   }, [worldInfo.data, dimension])
 
-  // Active bounding box & effective ORIGIN across both modes
   const activeBox: Box2D | null = useMemo(() => {
     if (mode === 'build') return buildBoxFromOrigin(origin, buildSize, rotation)
     return areaBox ? normalizeBox(areaBox) : null

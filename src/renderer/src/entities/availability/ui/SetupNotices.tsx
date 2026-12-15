@@ -1,6 +1,3 @@
-// The setup notices chip for the title bar's `setup` slot: "N to set up", opening a list of what is missing
-// with one fix per row. Hidden when nothing is missing. On tablet and phone the title bar folds the slot
-// into its ⋯ menu, where SetupNoticesMenuItem names the same count.
 import { useState, type ReactElement } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { TriangleAlert, type LucideIcon } from 'lucide-react'
@@ -11,12 +8,9 @@ import { chromeButton, menuItem } from '@/shared/ui/common/styles'
 
 export interface SetupNotice {
   id: string
-  /** What is missing, e.g. "Preview browser". */
   label: string
-  /** What it unlocks or what the check found. */
   detail?: string
   icon?: LucideIcon
-  /** The fix's verb: "Install", "Set up". */
   action: string
   onFix: () => void
   /** Set while the fix runs, e.g. "Installing…"; the button shows it and is off. */
@@ -98,13 +92,11 @@ export function SetupNoticesChip({
   )
 }
 
-/** The same count as a ⋯ menu item for the title bar's `overflow` on tablet and phone. */
 export function SetupNoticesMenuItem({
   notices,
   onSelect
 }: {
   notices: SetupNotice[]
-  /** Usually opens Settings › Advanced › Diagnostics, which lists every requirement. */
   onSelect: () => void
 }): ReactElement | null {
   if (!notices.length) return null

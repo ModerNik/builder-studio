@@ -1,22 +1,21 @@
-// What the reference board does to a saved ref: update note/url, copy image, delete it.
 import { toast } from 'sonner'
 import type { Ref, RefUpdate } from '@shared/api'
 import { studio } from '@/shared/api/studio'
-import { fetchImageBytes } from '@/shared/lib/image-clipboard'
-import { errorText } from '@/entities/build/model/workspace'
-import { refreshRefs, useChatRefs } from '@/entities/ref/model/refs'
+import { copyImageToClipboard, errorText } from '@/entities/build/model/workspace'
+import { asLink, refreshRefs, useChatRefs } from '@/entities/ref/model/refs'
+
+export const INVALID_LINK_MESSAGE = 'Enter a valid http:// or https:// web address.'
+
+export function normalizeLinkUrl(input: string): string | null {
+  const raw = input.trim()
+  const normalized = raw && !/^https?:\/\//i.test(raw) ? `https://${raw}` : raw
+  return asLink(normalized)
+}
 
 export async function saveNote(name: string, r: Ref, note: string): Promise<boolean> {
   const trimmed = note.trim()
   if (trimmed === r.note) return true
-  try {
-    await studio.refs.note(name, r.id, trimmed)
-    await refreshRefs(name)
-    return true
-  } catch (e) {
-    toast.error(errorText(e))
-    return false
-  }
+  return updateRefItem(name, r, { note: trimmed })
 }
 
 export async function updateRefItem(name: string, r: Ref, patch: RefUpdate): Promise<boolean> {
@@ -42,12 +41,5 @@ export async function removeRef(name: string, r: Ref): Promise<boolean> {
   }
 }
 
-export async function copyRefImage(src: string): Promise<void> {
-  try {
-    const bytes = await fetchImageBytes(src)
-    await studio.render.copyImage(bytes)
-    toast.success('Image copied to clipboard')
-  } catch (e) {
-    toast.error(errorText(e))
-  }
-}
+export const copyRefImage = (src: string): Promise<void> =>
+  copyImageToClipboard(src, 'Image copied to clipboard')

@@ -1,5 +1,3 @@
-// Design log domain logic: DESIGN.md structured journal parser, engine boilerplate cleanup,
-// Status-safe editing split/merge, review-round merging, and search filtering.
 import type { ReviewRound } from '@shared/api'
 
 /** The `## Status` section up to the next `## ` heading; the same rule as main/review.ts statusBlock. */
@@ -8,7 +6,6 @@ export function statusBlock(md: string): string {
   return m ? m[0] : ''
 }
 
-/** The edit with its Status block put back as it was in `base` (added at the top when the edit dropped it). */
 export function restoreStatus(edit: string, base: string): string {
   const was = statusBlock(base)
   const now = statusBlock(edit)
@@ -32,12 +29,10 @@ export function sameEol(md: string, base: string): string {
   return now && was !== now && lf(was) === lf(now) ? out.replace(now, () => was) : out
 }
 
-/** Whether the edit differs from the file, line endings aside (the textarea turns CRLF into LF). */
 export const edited = (md: string, base: string): boolean => lf(md) !== lf(base)
 
 export type Refusal = 'status' | 'disk'
 
-/** Which of main's two refusals an error is, or null for any other failure. */
 export function refusal(error: unknown): Refusal | null {
   const s = String(error)
   if (/changed on disk/i.test(s)) return 'disk'
@@ -47,19 +42,16 @@ export function refusal(error: unknown): Refusal | null {
 
 export const roundId = (n: number): string => `round-${n}`
 
-/** The round number of a `### Round N…` heading's text. */
 export const roundOf = (heading: string): number | null => {
   const n = /^Round\s+(\d+)/i.exec(heading)?.[1]
   return n ? Number(n) : null
 }
 
-/** Where the `### Round n` heading starts in the raw markdown, or -1. */
 export function roundLine(md: string, n: number): number {
   const m = new RegExp(String.raw`^###\s+Round\s+${n}\b`, 'im').exec(md)
   return m ? m.index : -1
 }
 
-/** The Status bullets as label/value rows: `Label: value` splits, a line without a colon is all value. */
 export function statusItems(lines: string[]): { label: string; value: string }[] {
   return lines.map((raw, i) => {
     const line = raw.replace(/\*\*|__|`/g, '').trim()
@@ -70,7 +62,6 @@ export function statusItems(lines: string[]): { label: string; value: string }[]
   })
 }
 
-/** Strips the agent-owned `## Status` block out of the text shown in the raw editor. */
 export function splitForEdit(md: string): { body: string; hasStatus: boolean } {
   const block = statusBlock(md)
   if (!block) return { body: lf(md), hasStatus: false }
@@ -81,11 +72,9 @@ export function splitForEdit(md: string): { body: string; hasStatus: boolean } {
   return { body, hasStatus: true }
 }
 
-/** Splices the exact original `## Status` block from `base` back into the user's edited markdown. */
 export function mergeFromEdit(editedBody: string, base: string): string {
   const block = statusBlock(base)
   if (!block) return sameEol(editedBody, base)
-  // If the user explicitly typed a Status heading back, replace it with the original Status block
   if (statusBlock(editedBody)) {
     return sameEol(restoreStatus(editedBody, base), base)
   }
@@ -110,7 +99,6 @@ export function mergeFromEdit(editedBody: string, base: string): string {
   return withEol
 }
 
-/** Clean starter markdown when creating a DESIGN.md from scratch. */
 export function starterDesign(displayName: string, today: string): string {
   return `# ${displayName}
 
@@ -195,7 +183,6 @@ export interface DesignDocument {
 const BOILERPLATE_RE =
   /Decision log for this build:|Workflow:\s*\S*pipeline\.md|Keep \*\*Status\*\* current:/i
 
-/** Strips legacy engine scaffold boilerplate from the preamble before the first `##` heading. */
 function cleanIntro(raw: string): string {
   const paragraphs = raw
     .trim()
@@ -205,7 +192,6 @@ function cleanIntro(raw: string): string {
   return paragraphs.join('\n\n')
 }
 
-/** Strips empty scaffold bullets like `- Style and palette:` with nothing after the colon. */
 function cleanTemplateBody(body: string): string {
   const kept = body.split('\n').filter((line) => !/^\s*[-*]\s+[^:\n]{1,64}:\s*$/.test(line))
   return kept.join('\n').trim()
@@ -259,7 +245,6 @@ function parseStatusSection(body: string): StatusRow[] {
   return rows
 }
 
-/** Strips auto-generated Builder Studio review gist bullets when structured round JSON is available. */
 function stripAutoReviewGist(body: string): string {
   const lines = body.split('\n')
   const kept: string[] = []
@@ -312,7 +297,6 @@ function pickSheet(saved: ReviewRound): string | undefined {
   )
 }
 
-/** Parses `DESIGN.md` and saved `review/round_N.json` files into a clean Structured Build Journal. */
 export function parseDesignDocument(md: string, savedRounds: ReviewRound[] = []): DesignDocument {
   const normalized = lf(md)
   const lines = normalized.split('\n')
@@ -474,7 +458,6 @@ export function parseDesignDocument(md: string, savedRounds: ReviewRound[] = [])
     }
   }
 
-  // Reconcile any saved review/round_N.json not yet mirrored in DESIGN.md
   for (const saved of savedRounds) {
     if (matchedRounds.has(saved.round)) continue
     const id = usedIds.has(roundId(saved.round))
@@ -507,7 +490,6 @@ export function parseDesignDocument(md: string, savedRounds: ReviewRound[] = [])
   }
 }
 
-/** Filters sections and journal entries by a free-text query. */
 export function filterDesignDocument(doc: DesignDocument, query: string): DesignDocument {
   const q = query.trim().toLowerCase()
   if (!q) return doc

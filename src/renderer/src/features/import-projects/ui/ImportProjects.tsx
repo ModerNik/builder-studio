@@ -1,6 +1,3 @@
-// Import builds: one dialog, opened from Setup › Workspace, Settings › General and the Gallery. Paths are
-// previewed once the user selects or edits them; one primary per state (Preview import → Copy and open
-// workspace → Cancel import).
 import { type ReactElement } from 'react'
 import { FolderOpen, MoreHorizontal } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
@@ -192,7 +189,7 @@ function ImportForm({
         </p>
 
         {copying ? (
-          <div className="flex flex-col gap-2 rounded-lg border border-border-default bg-surface-raised p-4">
+          <div className="flex flex-col gap-2 rounded-2xl border border-border-default/80 bg-surface-raised p-4">
             <p className="font-medium capitalize">{state.stage}</p>
             {state.total > 0 && (
               <>

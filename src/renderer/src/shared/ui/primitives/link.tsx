@@ -9,7 +9,7 @@ const linkVariants = cva(
   {
     variants: {
       variant: {
-        default: 'text-accent-text underline decoration-accent-text/40 can-hover:decoration-accent-text',
+        default: 'text-primary-text underline decoration-primary-text/40 can-hover:decoration-primary-text',
         subtle: 'text-fg-secondary can-hover:text-fg can-hover:underline'
       }
     },
@@ -17,10 +17,6 @@ const linkVariants = cva(
   }
 )
 
-/**
- * Inline text link. `external` adds an arrow icon and an "opens outside the app" hint for screen readers.
- * Wrap a router link with asChild.
- */
 function Link({
   className,
   variant,

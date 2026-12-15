@@ -1,4 +1,3 @@
-// Combined Model list + stepped Reasoning Effort slider in a Popover.
 // Uses a Popover (instead of DropdownMenu) so dragging and Left/Right arrow keys on the Slider
 // never collide with Radix Menu focus handling, and changing the model keeps the popover open
 // when reasoning effort can also be tuned.
@@ -26,7 +25,6 @@ export function ModelEffortPicker({
   models?: PickerOption[]
   model?: string
   onModelChange?: (value: string) => void
-  /** Omit or pass empty array when the provider has no reasoning effort setting (Ollama). */
   efforts?: PickerOption[]
   effort?: string
   onEffortChange?: (value: string) => void
@@ -96,23 +94,23 @@ export function ModelEffortPicker({
                   className={cn(
                     'focus-ring flex min-h-(--density-row) w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1 text-left text-sm transition-colors duration-fast ease-standard',
                     selected
-                      ? 'bg-accent-subtle/60 font-medium text-fg'
+                      ? 'bg-primary-subtle/60 font-medium text-fg'
                       : 'text-fg-secondary can-hover:bg-surface-hover can-hover:text-fg',
                     locked && 'cursor-not-allowed opacity-60'
                   )}
                 >
                   <span className="min-w-0 truncate">{option.label}</span>
-                  {selected && <Check aria-hidden className="size-4 shrink-0 text-accent-text" />}
+                  {selected && <Check aria-hidden className="size-4 shrink-0 text-primary-text" />}
                 </button>
               )
             })}
           </div>
         )}
         {hasEffort && (
-          <div className="flex flex-col gap-1.5 rounded-lg border border-border-subtle bg-surface-raised p-2.5">
+          <div className="flex flex-col gap-1.5 rounded-md border border-border-subtle bg-surface-raised p-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-fg-secondary">Reasoning effort</span>
-              <span className="text-xs font-medium text-accent-text">{effortLabel}</span>
+              <span className="text-xs font-medium text-primary-text">{effortLabel}</span>
             </div>
             <Slider
               min={0}
@@ -140,7 +138,7 @@ export function ModelEffortPicker({
                     onClick={() => onEffortChange?.(item.value)}
                     className={cn(
                       'focus-ring cursor-pointer rounded-sm px-1 py-0.5 text-2xs transition-colors duration-fast ease-standard disabled:cursor-not-allowed disabled:opacity-50',
-                      active ? 'font-semibold text-accent-text' : 'text-fg-muted can-hover:text-fg'
+                      active ? 'font-semibold text-primary-text' : 'text-fg-muted can-hover:text-fg'
                     )}
                   >
                     {shortEffortStopLabel(item.value, item.label, efforts.length)}

@@ -1,4 +1,3 @@
-import { deflateSync, gzipSync } from 'zlib'
 import { mkdir, readdir, readFile, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -6,148 +5,58 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { decodeHiresChunk, decodeLowresTile, FLAG_WATER, LOWRES_GRID } from '@shared/world-tiles'
 import { inspectWorld, readHiresChunk, readLowresTile } from './world-reader'
 import { readSiteMeta, saveSiteMeta, updateBuildOrigin } from './site-meta'
+import { makeRegionFile, NbtWriter, packLongsBigInt } from '../testing/nbt-writer'
 
 function makeTestNbtChunk(surfaceBlock: string, topY: number): Uint8Array {
-  const parts: Uint8Array[] = []
-  const b = (v: number): void => void parts.push(new Uint8Array([v & 0xff]))
-  const s = (str: string): void => {
-    const bytes = new TextEncoder().encode(str)
-    const len = new Uint8Array(2)
-    new DataView(len.buffer).setInt16(0, bytes.length)
-    parts.push(len, bytes)
-  }
-  const i32 = (v: number): void => {
-    const buf = new Uint8Array(4)
-    new DataView(buf.buffer).setInt32(0, v)
-    parts.push(buf)
-  }
-  const tag = (t: number, name: string): void => {
-    b(t)
-    s(name)
-  }
-  const packPadded = (vals: number[], bits: number): bigint[] => {
-    const per = Math.floor(64 / bits)
-    const out: bigint[] = []
-    for (let i = 0; i < vals.length; i += per) {
-      let word = 0n
-      for (let k = 0; k < per && i + k < vals.length; k++)
-        word |= BigInt(vals[i + k]) << BigInt(k * bits)
-      out.push(word)
-    }
-    return out
-  }
-  const longArray = (name: string, longs: bigint[]): void => {
-    tag(12, name)
-    i32(longs.length)
-    const buf = new Uint8Array(longs.length * 8)
-    const v = new DataView(buf.buffer)
-    longs.forEach((l, idx) => v.setBigInt64(idx * 8, BigInt.asIntN(64, l)))
-    parts.push(buf)
-  }
-
-  tag(10, '')
-  tag(3, 'DataVersion')
-  i32(4189)
-  tag(10, 'Heightmaps')
-  longArray('WORLD_SURFACE', packPadded(new Array(256).fill(topY + 64 + 1), 9))
-  longArray('OCEAN_FLOOR', packPadded(new Array(256).fill(topY - 2 + 64 + 1), 9))
-  b(0)
-  tag(9, 'sections')
-  b(10)
-  i32(1)
-  tag(1, 'Y')
-  b(topY >> 4)
-  tag(10, 'block_states')
-  tag(9, 'palette')
-  b(10)
-  i32(3)
-  tag(8, 'Name')
-  s('minecraft:air')
-  b(0)
-  tag(8, 'Name')
-  s('minecraft:sand')
-  b(0)
-  tag(8, 'Name')
-  s(surfaceBlock)
-  b(0)
-  const cells = new Array(4096).fill(0)
-  const ly = topY & 15
-  for (let z = 0; z < 16; z++) {
-    for (let x = 0; x < 16; x++) {
-      cells[(ly << 8) | (z << 4) | x] = 2
-      if (ly >= 2) cells[((ly - 2) << 8) | (z << 4) | x] = 1
-    }
-  }
-  longArray('data', packPadded(cells, 4))
-  b(0) // end block_states
-  b(0) // end section
-  b(0) // end root
-
-  const total = parts.reduce((sum, p) => sum + p.length, 0)
-  const out = new Uint8Array(total)
-  let off = 0
-  for (const p of parts) {
-    out.set(p, off)
-    off += p.length
-  }
-  return out
-}
-
-function makeRegionFile(chunkBytes: Uint8Array): Uint8Array {
-  const compressed = deflateSync(chunkBytes)
-  const body = new Uint8Array(5 + compressed.length)
-  new DataView(body.buffer).setUint32(0, compressed.length + 1)
-  body[4] = 2
-  body.set(compressed, 5)
-  const sectors = Math.ceil(body.length / 4096)
-  const out = new Uint8Array(8192 + sectors * 4096)
-  out[2] = 2
-  out[3] = sectors
-  out.set(body, 8192)
-  return out
+  const w = new NbtWriter()
+  w.compound('', () => {
+    w.tInt('DataVersion', 4189)
+    w.compound('Heightmaps', () => {
+      w.longArray('WORLD_SURFACE', packLongsBigInt(new Array(256).fill(topY + 64 + 1), 9))
+      w.longArray('OCEAN_FLOOR', packLongsBigInt(new Array(256).fill(topY - 2 + 64 + 1), 9))
+    })
+    w.list('sections', 10, 1)
+    w.tByte('Y', topY >> 4)
+    w.compound('block_states', () => {
+      w.list('palette', 10, 3)
+      for (const name of ['minecraft:air', 'minecraft:sand', surfaceBlock]) {
+        w.tStr('Name', name)
+        w.byte(0)
+      }
+      const cells = new Array(4096).fill(0)
+      const ly = topY & 15
+      for (let z = 0; z < 16; z++) {
+        for (let x = 0; x < 16; x++) {
+          cells[(ly << 8) | (z << 4) | x] = 2
+          if (ly >= 2) cells[((ly - 2) << 8) | (z << 4) | x] = 1
+        }
+      }
+      w.longArray('data', packLongsBigInt(cells, 4))
+    })
+    w.byte(0) // end section
+  })
+  return w.finish()
 }
 
 function makeLevelDat(): Uint8Array {
-  const parts: Uint8Array[] = []
-  const b = (v: number): void => void parts.push(new Uint8Array([v & 0xff]))
-  const s = (str: string): void => {
-    const bytes = new TextEncoder().encode(str)
-    const len = new Uint8Array(2)
-    new DataView(len.buffer).setInt16(0, bytes.length)
-    parts.push(len, bytes)
-  }
-  const i32 = (v: number): void => {
-    const buf = new Uint8Array(4)
-    new DataView(buf.buffer).setInt32(0, v)
-    parts.push(buf)
-  }
-  const tag = (t: number, name: string): void => {
-    b(t)
-    s(name)
-  }
-  tag(10, '')
-  tag(10, 'Data')
-  tag(8, 'LevelName')
-  s('Meadow Valley')
-  tag(3, 'SpawnX')
-  i32(16)
-  tag(3, 'SpawnY')
-  i32(68)
-  tag(3, 'SpawnZ')
-  i32(-24)
-  b(0)
-  b(0)
-  const total = parts.reduce((sum, p) => sum + p.length, 0)
-  const out = new Uint8Array(total)
-  let off = 0
-  for (const p of parts) {
-    out.set(p, off)
-    off += p.length
-  }
-  return gzipSync(out)
+  const w = new NbtWriter()
+  w.compound('', () => {
+    w.compound('Data', () => {
+      w.tStr('LevelName', 'Meadow Valley')
+      w.tInt('SpawnX', 16)
+      w.tInt('SpawnY', 68)
+      w.tInt('SpawnZ', -24)
+    })
+  })
+  return w.gzip()
 }
 
 const dirs: string[] = []
+function tempRoot(prefix: string): string {
+  const root = join(tmpdir(), `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`)
+  dirs.push(root)
+  return root
+}
 
 afterEach(async () => {
   while (dirs.length) {
@@ -159,11 +68,7 @@ afterEach(async () => {
 
 describe('world-reader & site-meta', () => {
   it('inspects world dimensions/spawn and extracts lowres + hires tiles without touching original save', async () => {
-    const root = join(
-      tmpdir(),
-      `bs-world-test-${Date.now()}-${Math.random().toString(16).slice(2)}`
-    )
-    dirs.push(root)
+    const root = tempRoot('bs-world-test')
     const world = join(root, 'save')
     const cache = join(root, 'cache')
     await mkdir(join(world, 'region'), { recursive: true })
@@ -197,17 +102,12 @@ describe('world-reader & site-meta', () => {
     expect(hi.surfaceY[0]).toBe(66)
     expect(hi.palette).toContain('minecraft:water')
 
-    // Original save files remain byte-for-byte untouched
     expect(await readFile(join(world, 'region', 'r.0.0.mca'))).toEqual(Buffer.from(regionBytes))
     expect(await readFile(join(world, 'level.dat'))).toEqual(Buffer.from(levelBytes))
   })
 
   it('keeps only the lowres tile of the current region stamp in the cache', async () => {
-    const root = join(
-      tmpdir(),
-      `bs-world-test-${Date.now()}-${Math.random().toString(16).slice(2)}`
-    )
-    dirs.push(root)
+    const root = tempRoot('bs-world-test')
     const world = join(root, 'save')
     const cache = join(root, 'cache')
     await mkdir(join(world, 'region'), { recursive: true })
@@ -241,7 +141,6 @@ describe('world-reader & site-meta', () => {
     const [first] = await waitForTiles(1)
     expect(first).toMatch(/^r\.0\.0\.mca\..+\.wlo$/)
 
-    // Editing the save changes the region stamp: the new tile replaces the old one on disk
     await new Promise((r) => setTimeout(r, 20))
     await writeFile(
       join(world, 'region', 'r.0.0.mca'),
@@ -255,80 +154,32 @@ describe('world-reader & site-meta', () => {
   })
 
   it('slices off the solid Nether ceiling in hires chunks while keeping the cavern floor', async () => {
-    const root = join(
-      tmpdir(),
-      `bs-nether-test-${Date.now()}-${Math.random().toString(16).slice(2)}`
-    )
-    dirs.push(root)
+    const root = tempRoot('bs-nether-test')
     const world = join(root, 'save')
     const cache = join(root, 'cache')
     await mkdir(join(world, 'DIM-1', 'region'), { recursive: true })
     await writeFile(join(world, 'level.dat'), makeLevelDat())
 
-    // Build a Nether chunk with a solid roof at Y=112..118 (sec 7), air at Y=48..111, floor at Y=40 (sec 2)
-    const parts: Uint8Array[] = []
-    const b = (v: number): void => void parts.push(new Uint8Array([v & 0xff]))
-    const s = (str: string): void => {
-      const bytes = new TextEncoder().encode(str)
-      const len = new Uint8Array(2)
-      new DataView(len.buffer).setInt16(0, bytes.length)
-      parts.push(len, bytes)
-    }
-    const i32 = (v: number): void => {
-      const buf = new Uint8Array(4)
-      new DataView(buf.buffer).setInt32(0, v)
-      parts.push(buf)
-    }
-    const tag = (t: number, name: string): void => {
-      b(t)
-      s(name)
-    }
-    tag(10, '')
-    tag(3, 'DataVersion')
-    i32(4189)
-    tag(9, 'sections')
-    b(10)
-    i32(2)
-    // Section Y=2 (y=32..47): uniform netherrack floor
-    tag(1, 'Y')
-    b(2)
-    tag(10, 'block_states')
-    tag(9, 'palette')
-    b(10)
-    i32(1)
-    tag(8, 'Name')
-    s('minecraft:netherrack')
-    b(0)
-    b(0)
-    b(0)
-    // Section Y=7 (y=112..127): uniform netherrack roof
-    tag(1, 'Y')
-    b(7)
-    tag(10, 'block_states')
-    tag(9, 'palette')
-    b(10)
-    i32(1)
-    tag(8, 'Name')
-    s('minecraft:netherrack')
-    b(0)
-    b(0)
-    b(0)
-    b(0)
+    const w = new NbtWriter()
+    w.compound('', () => {
+      w.tInt('DataVersion', 4189)
+      w.list('sections', 10, 2)
+      for (const secY of [2, 7]) {
+        w.tByte('Y', secY)
+        w.compound('block_states', () => {
+          w.list('palette', 10, 1)
+          w.tStr('Name', 'minecraft:netherrack')
+          w.byte(0)
+        })
+        w.byte(0)
+      }
+    })
 
-    const total = parts.reduce((sum, p) => sum + p.length, 0)
-    const chunkBytes = new Uint8Array(total)
-    let off = 0
-    for (const p of parts) {
-      chunkBytes.set(p, off)
-      off += p.length
-    }
-
-    await writeFile(join(world, 'DIM-1', 'region', 'r.0.0.mca'), makeRegionFile(chunkBytes))
+    await writeFile(join(world, 'DIM-1', 'region', 'r.0.0.mca'), makeRegionFile(w.finish()))
     const hiBuf = await readHiresChunk(world, 'nether', 0, 0, cache)
     expect(hiBuf).not.toBeNull()
     const hi = decodeHiresChunk(new Uint8Array(hiBuf!).buffer)
     expect(hi.surfaceY[0]).toBe(47)
-    // Roof at Y=115 must be cleared (air = 0), floor at Y=47 must remain solid
     const roofLy = 115 - hi.minY
     const floorLy = 47 - hi.minY
     expect(hi.blocks[(roofLy << 8) | 0]).toBe(0)
@@ -336,8 +187,7 @@ describe('world-reader & site-meta', () => {
   })
 
   it('persists site.json and updates top-level ORIGIN in build.py while keeping inline comments', async () => {
-    const ws = join(tmpdir(), `bs-meta-test-${Date.now()}-${Math.random().toString(16).slice(2)}`)
-    dirs.push(ws)
+    const ws = tempRoot('bs-meta-test')
     await mkdir(join(ws, 'builds', 'keep'), { recursive: true })
     await writeFile(
       join(ws, 'builds', 'keep', 'build.py'),
@@ -370,89 +220,32 @@ describe('world-reader & site-meta', () => {
   })
 
   it('reads singleplayer position and dimension from players/data/<uuid>.dat on 26.1+ saves', async () => {
-    const root = join(
-      tmpdir(),
-      `bs-263-player-${Date.now()}-${Math.random().toString(16).slice(2)}`
-    )
-    dirs.push(root)
+    const root = tempRoot('bs-263-player')
     const world = join(root, 'save')
     await mkdir(join(world, 'dimensions', 'minecraft', 'overworld', 'region'), { recursive: true })
     await mkdir(join(world, 'players', 'data'), { recursive: true })
 
-    const encodeNbt = (
-      build: (ops: {
-        b: (v: number) => void
-        s: (v: string) => void
-        i32: (v: number) => void
-        f64: (v: number) => void
-        tag: (t: number, name: string) => void
-      }) => void
-    ): Uint8Array => {
-      const parts: Uint8Array[] = []
-      const b = (v: number): void => void parts.push(new Uint8Array([v & 0xff]))
-      const s = (str: string): void => {
-        const bytes = new TextEncoder().encode(str)
-        const len = new Uint8Array(2)
-        new DataView(len.buffer).setInt16(0, bytes.length)
-        parts.push(len, bytes)
-      }
-      const i32 = (v: number): void => {
-        const buf = new Uint8Array(4)
-        new DataView(buf.buffer).setInt32(0, v)
-        parts.push(buf)
-      }
-      const f64 = (v: number): void => {
-        const buf = new Uint8Array(8)
-        new DataView(buf.buffer).setFloat64(0, v)
-        parts.push(buf)
-      }
-      const tag = (t: number, name: string): void => {
-        b(t)
-        s(name)
-      }
-      build({ b, s, i32, f64, tag })
-      const total = parts.reduce((sum, p) => sum + p.length, 0)
-      const out = new Uint8Array(total)
-      let off = 0
-      for (const p of parts) {
-        out.set(p, off)
-        off += p.length
-      }
-      return gzipSync(out)
-    }
-
-    // UUID: 5cf79ec3-f9c7-40a9-8d58-f1f1c980d966
-    const uuidInts = [1559731907, -104382295, -1923550735, -914302618]
-    const levelDat = encodeNbt(({ b, s, i32, tag }) => {
-      tag(10, '')
-      tag(10, 'Data')
-      tag(8, 'LevelName')
-      s('Modern 26.3 World')
-      tag(3, 'DataVersion')
-      i32(5023)
-      tag(11, 'singleplayer_uuid')
-      i32(4)
-      for (const n of uuidInts) i32(n)
-      b(0)
-      b(0)
+    const levelW = new NbtWriter()
+    levelW.compound('', () => {
+      levelW.compound('Data', () => {
+        levelW.tStr('LevelName', 'Modern 26.3 World')
+        levelW.tInt('DataVersion', 5023)
+        levelW.intArray('singleplayer_uuid', [1559731907, -104382295, -1923550735, -914302618])
+      })
     })
-    const playerDat = encodeNbt(({ b, s, i32, f64, tag }) => {
-      tag(10, '')
-      tag(9, 'Pos')
-      b(6)
-      i32(3)
-      f64(205.87)
-      f64(22.49)
-      f64(-4836.5)
-      tag(8, 'Dimension')
-      s('minecraft:overworld')
-      b(0)
+    const playerW = new NbtWriter()
+    playerW.compound('', () => {
+      playerW.list('Pos', 6, 3)
+      playerW.double(205.87)
+      playerW.double(22.49)
+      playerW.double(-4836.5)
+      playerW.tStr('Dimension', 'minecraft:overworld')
     })
 
-    await writeFile(join(world, 'level.dat'), levelDat)
+    await writeFile(join(world, 'level.dat'), levelW.gzip())
     await writeFile(
       join(world, 'players', 'data', '5cf79ec3-f9c7-40a9-8d58-f1f1c980d966.dat'),
-      playerDat
+      playerW.gzip()
     )
     await writeFile(
       join(world, 'dimensions', 'minecraft', 'overworld', 'region', 'r.0.0.mca'),

@@ -1,5 +1,3 @@
-// A block's header and one control per property: segments for a few values, a select for more, a switch for
-// true or false, a number field for numbers. Under 22rem each name sits above its control.
 import { useId, type ReactElement } from 'react'
 import { Star } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
@@ -87,18 +85,17 @@ export function BlockStateEditor({
   onChange,
   icon,
   color,
-  favourite,
-  onFavourite,
+  favorite,
+  onFavorite,
   className
 }: {
   block: BlockInfo
-  /** The state's properties; missing ones show the block's defaults. */
   props: Record<string, string>
   onChange: (props: Record<string, string>) => void
   icon?: string
   color?: string | null
-  favourite: boolean
-  onFavourite: () => void
+  favorite: boolean
+  onFavorite: () => void
   className?: string
 }): ReactElement {
   const base = useId()
@@ -114,12 +111,12 @@ export function BlockStateEditor({
         </div>
         <Toggle
           size="sm"
-          aria-label="Favourite"
-          pressed={favourite}
-          onPressedChange={onFavourite}
-          className="data-[state=on]:text-accent-text"
+          aria-label="Favorite"
+          pressed={favorite}
+          onPressedChange={onFavorite}
+          className="data-[state=on]:text-primary-text"
         >
-          <Star aria-hidden="true" className={cn(favourite && 'fill-current')} />
+          <Star aria-hidden="true" className={cn(favorite && 'fill-current')} />
         </Toggle>
       </div>
       {block.props.length ? (

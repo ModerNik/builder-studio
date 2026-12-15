@@ -1,8 +1,7 @@
-// Layout helpers for the app-composite kit sections (not a section itself: ./sections only holds sections).
+// Kept outside ./sections so Kit.tsx's section glob doesn't treat it as a section.
 import type { CSSProperties, ReactElement, ReactNode } from 'react'
 import { cn } from '@/shared/lib/utils'
 
-/** A sub-heading inside a section, one per component. */
 export function Sub({
   title,
   note,
@@ -23,7 +22,6 @@ export function Sub({
   )
 }
 
-/** Specimens side by side, wrapping to fit. */
 export function Grid({
   children,
   min = '18rem',
@@ -43,7 +41,6 @@ export function Grid({
   )
 }
 
-/** One labelled specimen on the panel surface. */
 export function Cell({
   label,
   children,
@@ -82,12 +79,10 @@ const TOUCH = {
   '--density-text': '1rem'
 } as CSSProperties
 
-/** Renders children at touch density (2.75rem controls, 3rem rows). */
 export function Touch({ children }: { children: ReactNode }): ReactElement {
   return <div style={TOUCH}>{children}</div>
 }
 
-/** A narrow frame (phone width, in rem) to show wrapping and stacking. */
 export function Narrow({
   children,
   width = 21.25

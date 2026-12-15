@@ -1,15 +1,11 @@
-// The Workspace screen (G6.1 A, viewer-first): toolbar, canvas, Editor and Activity. Data and labels
-// live in lib/workspace.ts and lib/analysis.ts; the parts are in app/workspace/*.
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
-import { createPortal } from 'react-dom'
 import { useParams } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { useShallow } from 'zustand/react/shallow'
 import { Activity, PencilRuler } from 'lucide-react'
 import type { WorkbenchPanel } from '@/widgets/workbench-shell/ui/Dock'
 import { deleteVersion, useReportWorkspace } from '../model/actions'
-import { cancelJob } from '@/entities/job/model/jobs'
-import { lastOf, useJobs } from '@/entities/job/model/jobs'
+import { cancelJob, lastOf, PART_LABEL, useJobs } from '@/entities/job/model/jobs'
 import { useAvailability } from '@/entities/availability/model/availability'
 import { clearShow, matchShow, useBuild, useShow } from '@/entities/build/model/builds'
 import { useMinecraftPack, useSettings } from '@/entities/settings/model/settings'
@@ -21,10 +17,12 @@ import { useAgentPrefs } from '@/features/agent-chat/model/agent'
 import { useAskParts } from '@/entities/parts/model/parts'
 import { comparisonBaseline } from '@/widgets/version-compare/model/comparison'
 import { useShortcuts } from '@/shared/lib/shortcuts'
-import { clearScreenPanels, setScreenPanels } from '@/widgets/workbench-shell/model/screenPanels'
+import {
+  usePortalHost,
+  useRegisterScreenPanels
+} from '@/widgets/workbench-shell/model/screenPanels'
 import { useResolvedTheme } from '@/shared/lib/theme'
 import { useVersionAnalysis } from '@/pages/workspace/model/analysis'
-import { JOB_LABELS } from '@/entities/build/model/workspace'
 import type { Cell, ViewerStats } from '@/entities/viewer/ui/BuildViewer'
 import type { ViewName } from '@/entities/viewer/model/look'
 import { useProjection } from '@/entities/viewer/model/projection'
@@ -96,28 +94,23 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     !!importDraft &&
     job?.spec.part === 'proto' &&
     job.spec.name === importDraft &&
-    (job.state === 'failed' || job.state === 'cancelled')
+    (job.state === 'failed' || job.state === 'canceled')
   useEffect(() => {
     if (importDraftFailed)
       toast.error('Part imported. Generate a draft to see it in 3D.', { id: importDraft })
   }, [importDraft, importDraftFailed])
   const moreTrigger = useRef<HTMLButtonElement>(null)
-  // the Editor and Activity are shell docks; this screen draws into them through portals
-  const [editorHost, setEditorHost] = useState<HTMLElement | null>(null)
-  const [activityHost, setActivityHost] = useState<HTMLElement | null>(null)
-  const [editorContent] = useState(() => (
-    <div ref={setEditorHost} className="flex h-full min-h-0 flex-col" />
-  ))
-  const [activityContent] = useState(() => <div ref={setActivityHost} className="h-full min-h-0" />)
+  const editorPanel = usePortalHost()
+  const activityPanel = usePortalHost('h-full min-h-0')
   const activityBadgeTone =
     job?.state === 'running' ? 'running' : job?.state === 'failed' ? 'danger' : undefined
   const activityBadgeLabel =
     job?.state === 'running'
       ? job.stage
-        ? `${JOB_LABELS[job.spec.part]}: ${job.stage}`
-        : `${JOB_LABELS[job.spec.part]} running`
+        ? `${PART_LABEL[job.spec.part]}: ${job.stage}`
+        : `${PART_LABEL[job.spec.part]} running`
       : job?.state === 'failed'
-        ? `${JOB_LABELS[job.spec.part]} failed`
+        ? `${PART_LABEL[job.spec.part]} failed`
         : undefined
   const panels = useMemo<WorkbenchPanel[]>(
     () => [
@@ -129,7 +122,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         keys: 'Ctrl+I',
         size: '--dock-editor',
         defaultOpen: true,
-        content: editorContent
+        content: editorPanel.content
       },
       {
         id: 'activity',
@@ -141,18 +134,14 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         badge: activityBadgeTone ? 'dot' : undefined,
         badgeTone: activityBadgeTone,
         badgeLabel: activityBadgeLabel,
-        content: activityContent
+        content: activityPanel.content
       }
     ],
-    [editorContent, activityContent, activityBadgeTone, activityBadgeLabel]
+    [editorPanel.content, activityPanel.content, activityBadgeTone, activityBadgeLabel]
   )
-  useEffect(() => {
-    setScreenPanels(panels)
-  }, [panels])
-  useEffect(() => clearScreenPanels, [])
+  useRegisterScreenPanels(panels)
   const height = stats.dims?.[1] ?? 0
 
-  // a version this session wrote opens at once
   const wrote = lastOf(job).wrote?.path
   const [previousWrite, setPreviousWrite] = useState(wrote)
   if (previousWrite !== wrote) {
@@ -189,7 +178,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     version,
     engine,
     jobCounts,
-    anchor: writer?.spec.part !== 'dump' && writer?.spec.sx != null ? 'edges' : undefined,
+    anchor: writer?.spec.sx != null ? 'edges' : undefined,
     theme,
     linter
   })
@@ -404,8 +393,8 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
           </div>
         </div>
       </div>
-      {editorHost && createPortal(editor, editorHost)}
-      {activityHost && createPortal(<ActivityPane job={job} stats={stats} />, activityHost)}
+      {editorPanel.portal(editor)}
+      {activityPanel.portal(<ActivityPane job={job} stats={stats} />)}
       <DraftSettings
         open={draftOpen}
         onOpenChange={setDraftOpen}
@@ -443,7 +432,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         }
       />
       <StopJob
-        what={job ? JOB_LABELS[job.spec.part] : 'Build'}
+        what={job ? PART_LABEL[job.spec.part] : 'Build'}
         open={stopAsk && running}
         onOpenChange={setStopAsk}
         onStop={() => job && cancelJob(job.id)}

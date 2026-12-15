@@ -1,4 +1,3 @@
-// Hand edits drawn over a loaded file: the cells to set so the viewer shows an edit layer.
 import type { Cell } from './inspection'
 
 /** Edited cells by "x,y,z" in the viewer's coordinates: a block state, or null where a block was removed. */

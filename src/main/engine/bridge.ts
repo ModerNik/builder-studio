@@ -1,4 +1,3 @@
-// PythonBridge: one long-lived `python -u -m mcb.bridge` speaking NDJSON. Stops when idle; respawns on the next call after that or a crash.
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { lineSplitter } from '@shared/events'
 import { killTree } from './jobs'
@@ -20,7 +19,7 @@ export class PythonBridge {
   private pending = new Map<number, Pending>()
   private next = 1
   private idle: NodeJS.Timeout | undefined
-  readonly log: string[] = [] // stderr: library print()s and tracebacks
+  readonly log: string[] = []
 
   get busy(): boolean {
     return this.pending.size > 0
@@ -37,7 +36,6 @@ export class PythonBridge {
     if (this.log.length > MAX_LOG) this.log.shift()
   }
 
-  /** Restart the idle countdown; it runs only while a worker is up with nothing pending. */
   private rest(): void {
     clearTimeout(this.idle)
     this.idle =
@@ -124,7 +122,6 @@ export class PythonBridge {
     })
   }
 
-  /** Stop the worker (settings changed, app quit, idle); the next call starts a fresh one. */
   dispose(): void {
     const proc = this.proc
     this.proc = null

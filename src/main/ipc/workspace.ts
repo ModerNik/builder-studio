@@ -1,10 +1,10 @@
-import { app, dialog, shell } from 'electron'
+import { app, shell } from 'electron'
 import { join } from 'path'
 import { z } from 'zod'
 import {
   BridgeCallSchema,
   JobSpecSchema,
-  NewBuildNameSchema,
+  ProjectNameSchema,
   MinecraftVersionSchema,
   SchematicChooseSchema,
   SchematicCommitSchema,
@@ -16,13 +16,12 @@ import {
   archiveBuild,
   buildDir,
   deleteVersion,
-  draftMinecraftVersion,
   listBuilds,
   outSize,
   projectMinecraftVersion,
   renameBuild
 } from '../workspace/projects'
-import { writeAtomic } from '../workspace/review'
+import { writeAtomic } from '../workspace/paths'
 import { getSettings, projectSettings, pythonEnv, resolved } from '../app/settings'
 import { MINECRAFT_VERSIONS } from '@shared/minecraft'
 import { listWorlds, savesDirs } from '../workspace/site'
@@ -32,9 +31,8 @@ import { command, installedGit } from '../runtime/runtime'
 import { bootstrapWorkspace, createBuild, noLinks } from '../workspace/workspace'
 import { hasSchematicParts, requireSchematicEngine } from '../workspace/schematic-import'
 import type { IpcContext } from '../index'
-import type { Handle } from './guard'
+import { none, pickPath, type Handle } from './guard'
 
-/** The workspace folder, builds, schematic imports, build jobs, the engine bridge and world saves. */
 export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
   const {
     state,
@@ -54,19 +52,17 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
     idle,
     trash
   } = ctx
-  const none = z.undefined()
   handle('workspace:open', none, async () => {
     const error = await shell.openPath(resolved().workspace)
     if (error) throw new Error(error)
   })
-  handle('workspace:pick', z.string(), async (defaultPath) => {
-    const result = await dialog.showOpenDialog(state.win!, {
+  handle('workspace:pick', z.string(), (defaultPath) =>
+    pickPath(state.win, {
       title: 'Select a folder',
       defaultPath: defaultPath || undefined,
       properties: ['openDirectory', 'createDirectory']
     })
-    return result.canceled ? null : result.filePaths[0]
-  })
+  )
   handle('workspace:state', none, () => imports.state)
   handle('workspace:cancel', none, () => imports.cancel())
   handle('workspace:bootstrap', none, () =>
@@ -100,8 +96,8 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
   handle(
     'builds:create',
     z.union([
-      NewBuildNameSchema,
-      z.object({ name: NewBuildNameSchema, minecraftVersion: MinecraftVersionSchema.optional() })
+      ProjectNameSchema,
+      z.object({ name: ProjectNameSchema, minecraftVersion: MinecraftVersionSchema.optional() })
     ]),
     (input) =>
       workspaceOperation(() => {
@@ -176,7 +172,7 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
   })
   handle(
     'builds:rename',
-    z.object({ name: z.string(), to: NewBuildNameSchema }),
+    z.object({ name: z.string(), to: ProjectNameSchema }),
     async ({ name, to }) => {
       idle(name)
       const renamed = await renameBuild(resolved().workspace, name, to)
@@ -190,18 +186,13 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
   })
   handle('builds:outSize', z.string(), (name) => outSize(resolved().workspace, name))
   handle('jobs:run', JobSpecSchema, async (spec) => {
-    const s =
-      spec.part === 'dump'
-        ? resolved(getSettings(), draftMinecraftVersion(resolved().workspace, spec.path))
-        : projectSettings(spec.build)
-    if (spec.part !== 'dump') {
-      if (await hasSchematicParts(s.workspace, spec.build))
-        await requireSchematicEngine(s, pythonEnv(s))
-      if (s.workspace !== resolved().workspace || s.python !== resolved().python)
-        throw new Error('Settings changed. Start the job again.')
-      if (s.minecraftVersion !== projectSettings(spec.build).minecraftVersion)
-        throw new Error('The project Minecraft version changed. Start the job again.')
-    }
+    const s = projectSettings(spec.build)
+    if (await hasSchematicParts(s.workspace, spec.build))
+      await requireSchematicEngine(s, pythonEnv(s))
+    if (s.workspace !== resolved().workspace || s.python !== resolved().python)
+      throw new Error('Settings changed. Start the job again.')
+    if (s.minecraftVersion !== projectSettings(spec.build).minecraftVersion)
+      throw new Error('The project Minecraft version changed. Start the job again.')
     workspaceReady()
     return jobs.run(spec, s)
   })
@@ -216,14 +207,13 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
       )
     ])
   )
-  handle('site:pick', none, async () => {
-    const r = await dialog.showOpenDialog(state.win!, {
+  handle('site:pick', none, () =>
+    pickPath(state.win, {
       title: 'Choose a Minecraft world save folder',
       defaultPath: savesDirs(resolved().schematics, app.getPath('appData'))[0],
       properties: ['openDirectory']
     })
-    return r.canceled ? null : r.filePaths[0]
-  })
+  )
   handle('site:inspect', z.string().min(1), (worldPath) => inspectWorld(worldPath))
   handle('site:readMeta', z.string().min(1), (build) => readSiteMeta(resolved().workspace, build))
   handle(

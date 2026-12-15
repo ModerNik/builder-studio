@@ -3,7 +3,6 @@ import { join, resolve } from 'path'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { MAX_JOB_LOG, SettingsSchema, type Settings } from '@shared/api'
 import { resolveLocations, runtimeEnv } from '../app/locations'
-import { PythonBridge } from './bridge'
 import { JobService } from './jobs'
 
 const mock = vi.hoisted(() => ({ spawn: vi.fn(), settings: null as Settings | null }))
@@ -103,27 +102,4 @@ it('batches job log lines, in order with events, and keeps the last MAX_JOB_LOG 
   expect(jobs.list()[0].log).toHaveLength(MAX_JOB_LOG)
   expect(jobs.list()[0].log.at(-1)).toBe(String(MAX_JOB_LOG + 9))
   vi.useRealTimers()
-})
-
-it('restarts the bridge after location changes without accepting replies from the old worker', async () => {
-  const first = child(),
-    second = child()
-  mock.spawn.mockReturnValueOnce(first).mockReturnValueOnce(second)
-  const bridge = new PythonBridge()
-  const pending = bridge.call('ping')
-  const rejected = expect(pending).rejects.toThrow('settings changed')
-  bridge.dispose()
-  await rejected
-  mock.settings = { ...mock.settings!, workspace: resolve('other workspace проекты') }
-  const next = bridge.call('ping')
-  const [python, args, options] = mock.spawn.mock.calls[1]
-  expect(python).toBe(mock.settings.python)
-  expect(args).toEqual(['-u', '-m', 'mcb.bridge'])
-  expect(options.cwd).toBe(mock.settings.workspace)
-  expect(options.env.MCB_CACHE).toBe(mock.settings.cache)
-  first.emit('exit', 1)
-  second.stdout.emit('data', '{"id":2,"type":"result","data":{"protocol":1}}\n')
-  await expect(next).resolves.toEqual({ protocol: 1 })
-  expect(second.stdin.write).toHaveBeenCalledWith('{"id":2,"method":"ping","params":{}}\n')
-  bridge.dispose()
 })

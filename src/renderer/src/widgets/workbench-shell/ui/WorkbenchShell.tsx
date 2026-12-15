@@ -1,17 +1,5 @@
-// The S3 Workbench shell: title bar, screen tabs with dock toggles, and the screen with its docks.
-// It renders whatever screen it is given; tiers come from its own width (container-based, not the window).
-//
-// Focus order (Tab), and F6 / Shift F6 between these regions:
-//   1. Skip link ("Skip to the 3D view") → the screen
-//   2. Title bar: home, breadcrumb and build switcher, search, setup chip, app links
-//   3. Screen tabs: one Tab stop, arrow keys inside, then More
-//   4. Dock toggles
-//   5. The screen (toolbar, then the 3D view)
-//   6. Right dock columns, left to right
-//   7. Bottom dock
-// Sheets and dialogs trap focus and give it back to their trigger.
 import './shell.css'
-import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 import { cn } from '@/shared/lib/utils'
@@ -50,9 +38,9 @@ const separator = cn(
   focusRing,
   'relative z-sticky bg-border-default transition-colors duration-fast',
   'aria-[orientation=vertical]:w-px aria-[orientation=horizontal]:h-px',
-  // a wider invisible grab area, verdigris while dragged or focused
+  // a wider invisible grab area, primary while dragged or focused
   'after:absolute after:inset-y-0 after:-left-1 after:w-2 aria-[orientation=horizontal]:after:inset-x-0 aria-[orientation=horizontal]:after:inset-y-auto aria-[orientation=horizontal]:after:-top-1 aria-[orientation=horizontal]:after:left-0 aria-[orientation=horizontal]:after:h-2 aria-[orientation=horizontal]:after:w-full',
-  'hover:bg-border-strong focus-visible:bg-accent-solid data-[separator=active]:bg-accent-solid'
+  'hover:bg-border-strong focus-visible:bg-primary-solid data-[separator=active]:bg-primary-solid'
 )
 
 const SCREEN_KEYS = ['1', '2', '3', '4', '5', '6', '7']
@@ -70,17 +58,13 @@ export function WorkbenchShell({
   className,
   children
 }: {
-  /** Remembered layouts are kept per id and tier, e.g. `workspace` and `review`. */
   layoutId: string
   titleBar: ReactNode
-  /** No screens and no panels: an app page (Gallery, Settings) with no document-tabs row. */
   screens: Screen[]
   screen: string
   onScreenChange: (id: string) => void
   panels: WorkbenchPanel[]
-  /** Names where the skip link goes, e.g. "Skip to the 3D view". */
   skipLabel?: string
-  /** Register the shell's shortcuts (one shell per window does). */
   shortcuts?: boolean
   /** Kit preview: draws the caption inset at a fixed width, without a window drag region, and no landmarks. */
   preview?: { captionInset: number }
@@ -107,7 +91,6 @@ export function WorkbenchShell({
     return el
   })
 
-  // remembered per layout and tier: open panels, the tab in front, sizes
   const key = `bs.workbench.${layoutId}.${tier}`
   const [store, setStore] = useState<Record<string, Remembered>>({})
   const load = (): Remembered =>
@@ -135,10 +118,9 @@ export function WorkbenchShell({
         ...layout.columns.map((col) => frontOf(col, state, 'right')),
         ...(layout.bottom.length ? [frontOf(layout.bottom, state, 'bottom')] : [])
       ]
-  const byId = useMemo(() => new Map(panels.map((p) => [p.id, p])), [panels])
+  const byId = new Map(panels.map((p) => [p.id, p]))
   const pick = (ids: string[]): WorkbenchPanel[] => ids.map((id) => byId.get(id)!)
 
-  // F6 / Shift F6: the next region after the one holding focus
   const cycleRegion = (back: boolean): void => {
     const regions = [
       ...(root.current?.querySelectorAll<HTMLElement>('[data-workbench-region]') ?? [])
@@ -201,7 +183,6 @@ export function WorkbenchShell({
   const bottomPanels = panels.filter((p) => p.side === 'bottom')
   const compactBar = tier === 'tablet' || tier === 'phone'
   const rightKey = layout.columns.map((c) => c.join('+')).join('|')
-  // A shared dock uses the largest minimum of its panels.
   const minimumWidth = (id: string): number => {
     if (id === 'assistant') return 22 * remPx()
     if (id === 'editor') return 21 * remPx()
@@ -234,7 +215,7 @@ export function WorkbenchShell({
       >
         <a
           href="#workbench-screen"
-          className="workbench-skip rounded-md bg-accent-solid px-3 py-1.5 text-accent-on-solid"
+          className="workbench-skip rounded-lg bg-primary-solid px-3 py-1.5 text-primary-on-solid"
         >
           {skipLabel}
         </a>

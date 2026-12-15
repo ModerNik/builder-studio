@@ -1,4 +1,3 @@
-// The Workspace Activity dock: the job's stages, timing and log, the version's size and paste position.
 import type { ReactElement } from 'react'
 import { History } from 'lucide-react'
 import { CopyButton } from '@/shared/ui/common/CopyButton'
@@ -7,9 +6,7 @@ import { LogViewer } from '@/shared/ui/code/LogViewer'
 import { EmptyState } from '@/shared/ui/feedback/EmptyState'
 import { JobStageIndicator } from '@/shared/ui/status/JobStageIndicator'
 import { DRAFT_STAGES } from '@/shared/ui/status/stages'
-import { lastOf, useJobs } from '@/entities/job/model/jobs'
-import { cancelJob } from '@/entities/job/model/jobs'
-import { JOB_LABELS } from '@/entities/build/model/workspace'
+import { cancelJob, lastOf, PART_LABEL, useJobs } from '@/entities/job/model/jobs'
 import { useFps } from '@/pages/workspace/model/analysis'
 import type { ViewerStats } from '@/entities/viewer/ui/BuildViewer'
 import type { Job } from '@shared/api'
@@ -17,7 +14,6 @@ import type { Job } from '@shared/api'
 const EMPTY_LOG: string[] = []
 const stop = (job: Job): void => cancelJob(job.id)
 
-/** The Activity dock: the running or last job with its stages and log, load time and frame rate. */
 export function ActivityPane({ job, stats }: { job?: Job; stats: ViewerStats }): ReactElement {
   const fps = useFps((s) => s.fps)
   const log = useJobs((s) => (job && s.logs[job.id]) || job?.log || EMPTY_LOG)
@@ -53,7 +49,7 @@ export function ActivityPane({ job, stats }: { job?: Job; stats: ViewerStats }):
         <>
           <JobStageIndicator
             className="shrink-0"
-            title={JOB_LABELS[job.spec.part]}
+            title={PART_LABEL[job.spec.part]}
             stages={DRAFT_STAGES}
             current={job.stage}
             state={job.state}
@@ -63,7 +59,7 @@ export function ActivityPane({ job, stats }: { job?: Job; stats: ViewerStats }):
           <LogViewer
             lines={log.length ? log : ['No detailed output for this build.']}
             streaming={live}
-            label={`${JOB_LABELS[job.spec.part]} log`}
+            label={`${PART_LABEL[job.spec.part]} log`}
             height="min-h-0 flex-1"
             className="min-h-24 flex-1"
           />

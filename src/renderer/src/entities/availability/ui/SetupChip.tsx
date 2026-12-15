@@ -1,6 +1,3 @@
-// What is still missing, in three places: the title-bar chip, one floating toast for issues the user
-// hasn't dismissed, and the ⋯ menu item on tablet and phone. A fix installs straight away or opens the
-// Settings section and focuses the control that fixes it.
 import { useEffect, type ReactElement } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { toast } from 'sonner'
@@ -23,14 +20,12 @@ import {
 } from '../model/setupIssues'
 import { useFixIssue } from '../model/setupFix'
 
-/** The title-bar chip, hidden when everything is set up; it also raises the setup toast. */
 export function SetupChip({ notices }: { notices: SetupNotice[] }): ReactElement | null {
   const availability = useAvailability().data
   useSetupToast(availability ? missingIssues(availability) : null)
   return <SetupNoticesChip notices={notices} />
 }
 
-/** The same count in the title bar's ⋯ menu; opens Settings › Advanced, which lists every requirement. */
 export function SetupMenuItem({ notices }: { notices: SetupNotice[] }): ReactElement | null {
   const navigate = useNavigate()
   return (
@@ -43,7 +38,6 @@ export function SetupMenuItem({ notices }: { notices: SetupNotice[] }): ReactEle
 
 const countText = (n: number): string => `${n} to set up`
 
-/** One floating toast when issues appear that the user hasn't dismissed yet; `missing` is null until checks load. */
 function useSetupToast(missing: Issue[] | null): void {
   const dismissed = useDismissed((s) => s.ids)
   const fix = useFixIssue()
@@ -99,7 +93,7 @@ function SetupToast({
   return (
     <div
       role="status"
-      className="flex w-95 max-w-[calc(100vw-2rem)] items-start gap-3 rounded-lg border border-border-default bg-surface-overlay py-3.5 ps-4 pe-2 text-fg shadow-md max-sm:items-center max-sm:gap-2 max-sm:py-1.5 max-sm:ps-3"
+      className="flex w-95 max-w-[calc(100vw-2rem)] items-start gap-3 rounded-2xl border border-border-default bg-surface-overlay py-3.5 ps-4 pe-2 text-fg shadow-md max-sm:items-center max-sm:gap-2 max-sm:py-1.5 max-sm:ps-3"
     >
       <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning-text max-sm:mt-0" />
       {/* on a phone the toast is one line, title and fix, so it covers little; the chip menu has the rest */}

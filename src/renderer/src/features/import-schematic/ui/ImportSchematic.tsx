@@ -1,5 +1,4 @@
 import { lazy, Suspense, useState, type ReactElement, type ReactNode } from 'react'
-import { Link } from '@tanstack/react-router'
 import { Alert } from '@/shared/ui/feedback/Alert'
 import { LoadingState } from '@/shared/ui/feedback/LoadingState'
 import { Button } from '@/shared/ui/primitives/button'
@@ -14,7 +13,7 @@ import {
 } from '@/shared/ui/primitives/dialog'
 import { Field } from '@/shared/ui/primitives/field'
 import { SchematicPlacementControls } from '@/entities/viewer/ui/SchematicPlacementControls'
-import { ViewerErrorCard, ViewerLoadingCard } from '@/entities/viewer/ui/ViewerCards'
+import { PackStatusCard, ViewerLoadingCard } from '@/entities/viewer/ui/ViewerCards'
 import {
   commitSchematic,
   useSchematicFile,
@@ -252,21 +251,11 @@ function Placement({
                   shared
                 />
               </Suspense>
-            ) : packLoading ? (
-              <ViewerLoadingCard
-                label={`Preparing Minecraft ${source.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION} textures…`}
-              />
             ) : (
-              <ViewerErrorCard
-                title="Minecraft textures could not be prepared"
-                details={String(packError ?? '')}
-                actions={
-                  <Button variant="outline" asChild>
-                    <Link to="/settings" search={{ section: 'minecraft' }}>
-                      Open Settings
-                    </Link>
-                  </Button>
-                }
+              <PackStatusCard
+                version={source.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION}
+                loading={packLoading}
+                error={packError}
               />
             )}
           </div>

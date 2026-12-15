@@ -22,7 +22,6 @@ export function providerExecutable(s: Settings): string {
   return found
 }
 
-/** Returns Git Bash on Windows (null elsewhere). MinGit is deliberately not treated as Git Bash. */
 export function claudePrerequisites(s: Settings): string | null {
   if (!s.claude)
     throw new Error(

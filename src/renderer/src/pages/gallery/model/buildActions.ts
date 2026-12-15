@@ -1,4 +1,3 @@
-// What the Gallery's dialogs do: create a build (empty or from a schematic), rename one, delete one.
 import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -6,13 +5,30 @@ import { toast } from 'sonner'
 import { normalizeProjectName, projectNameIssue, slugFromProjectName } from '@shared/project-name'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 import { errorMessage } from '@/shared/ui/feedback/errors'
+import { readStored, writeStored } from '@/shared/lib/layout'
 import { studio } from '@/shared/api/studio'
 import { useSettings } from '@/entities/settings/model/settings'
 import { useRunOptions } from '@/entities/job/model/run'
 import { commitSchematic, useSchematicFile } from '@/features/import-schematic/model/schematic'
 import { nameFromFile } from './buildName'
 
-/** No workspace yet: reopen first-run setup at the workspace step. */
+export type GalleryLayout = 'grid' | 'list'
+
+const layoutKey = (workspace: string): string => `gallery-layout:${workspace}`
+
+export function useGalleryLayout(
+  workspace: string
+): [GalleryLayout, (next: GalleryLayout) => void] {
+  const [layout, setLayoutState] = useState<GalleryLayout>(() =>
+    readStored<string>(layoutKey(workspace), 'grid') === 'list' ? 'list' : 'grid'
+  )
+  const setLayout = (next: GalleryLayout): void => {
+    setLayoutState(next)
+    writeStored(layoutKey(workspace), next)
+  }
+  return [layout, setLayout]
+}
+
 export const openSetup = (): void =>
   void studio.setup
     .progress({ step: 'workspace', completed: false })
@@ -33,7 +49,6 @@ export function useNewBuild(
   const [selectedVersion, setSelectedVersion] = useState<string | null>(null)
   const minecraftVersion = selectedVersion ?? defaultVersion
   const schematic = useSchematicFile(undefined, minecraftVersion)
-  // a chosen file names the build when the name is still empty
   const file = {
     ...schematic,
     choose: async () => {
@@ -130,7 +145,6 @@ export function useRenameBuild(
   return { to, setTo, error, submit }
 }
 
-/** Delete keeps the knowledge: the size of out/ for the confirm text, and the archive call. */
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- the dialog reads all of it
 export function useDeleteBuild(name: string | null) {
   const size = useQuery({

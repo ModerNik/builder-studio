@@ -1,12 +1,9 @@
-// Glass over the 3D view (`.viewer-overlay`: overlay surface at 92%, hairline, md shadow), the stage it
-// floats on, the floating toolbar and tool rail that keep clear of the axis gizmo, and the transient status pill.
 import './viewer.css'
 import { useEffect, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { Toolbar } from 'radix-ui'
 import { cn } from '@/shared/lib/utils'
 import { viewerToolButton } from '../model/styles'
 
-/** The viewer's backdrop: pure grey (True Block Rule), the positioning context for every overlay. */
 export function ViewerStage({ className, ...rest }: ComponentProps<'div'>): ReactElement {
   return (
     <div
@@ -23,11 +20,6 @@ export function ViewerOverlay({ className, ...rest }: ComponentProps<'div'>): Re
   return <div className={cn('viewer-overlay text-fg', className)} {...rest} />
 }
 
-/**
- * A floating toolbar. Horizontal, it runs along the top from the tool rail to the axis gizmo and wraps on a
- * narrow stage instead of sliding under either. Vertical, it is the tool rail down the start edge, and the
- * stage makes room for it (`--viewer-rail-size`). Arrow keys move between its controls.
- */
 export function ViewerToolbar({
   label,
   orientation = 'horizontal',
@@ -80,7 +72,6 @@ export function ViewerToolbarSeparator(): ReactElement {
   )
 }
 
-/** A segmented choice inside a viewer toolbar (3D / Preview / Compare, Blocks / Parts). */
 export function ViewerSegmented<T extends string>({
   label,
   value,
@@ -98,7 +89,7 @@ export function ViewerSegmented<T extends string>({
       aria-label={label}
       value={value}
       onValueChange={(v) => v && onChange(v as T)}
-      className="flex rounded-md bg-surface-sunken p-0.5"
+      className="flex rounded-lg bg-surface-sunken p-0.5"
     >
       {options.map((o) => (
         <Toolbar.ToggleItem
@@ -107,7 +98,7 @@ export function ViewerSegmented<T extends string>({
           title={o.keys ? `${o.label} (${o.keys})` : o.label}
           className={cn(
             viewerToolButton,
-            'h-[calc(var(--density-control-sm)-0.25rem)] data-[state=on]:bg-surface-active data-[state=on]:text-fg'
+            'h-[calc(var(--density-control-sm)-0.25rem)] rounded-md data-[state=on]:bg-surface-active data-[state=on]:text-fg'
           )}
         >
           {o.label}
@@ -118,7 +109,7 @@ export function ViewerSegmented<T extends string>({
 }
 
 /**
- * The transient centred pill ("Southeast", "Isometric"): shows each new message for 1.6s. Pass a new
+ * The transient centered pill ("Southeast", "Isometric"): shows each new message for 1.6s. Pass a new
  * `at` (e.g. Date.now()) to show the same message again.
  */
 export function ViewerStatusToast({

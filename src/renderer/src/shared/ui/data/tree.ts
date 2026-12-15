@@ -11,7 +11,6 @@ export type TreeRow<N extends TreeNode = TreeNode> = {
   hasChildren: boolean
 }
 
-/** The rows a tree shows: depth first, children only under expanded nodes. */
 export function visibleRows<N extends TreeNode>(
   nodes: N[],
   expanded: ReadonlySet<string>,
@@ -59,7 +58,6 @@ export function treeKey(
   }
 }
 
-/** Ids of the node and everything under it, for selecting a whole branch. */
 export function branchIds(node: TreeNode): string[] {
   return [node.id, ...(node.children ?? []).flatMap(branchIds)]
 }

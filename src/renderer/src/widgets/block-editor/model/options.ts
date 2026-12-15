@@ -1,4 +1,3 @@
-// Each drawing tool's settings, kept for the session, and the one line the viewer's tool HUD shows for them.
 import { MAX_SIZE, type ToolId } from '@/entities/block-edit/model/edit'
 import type { BrushOptions } from '@/features/block-tools/brush/model/brush'
 import type { FillOptions } from '@/features/block-tools/fill/model/fill'
@@ -28,7 +27,6 @@ export const SIZED = ['brush', 'paint', 'terrain'] as const satisfies (keyof Too
 
 const word = (s: string): string => s[0].toUpperCase() + s.slice(1)
 
-/** The HUD's summary of a tool's settings, or null for a tool without any. */
 export function summary(tool: ToolId, o: ToolOptions): string | null {
   switch (tool) {
     case 'brush':
@@ -67,7 +65,6 @@ export function summary(tool: ToolId, o: ToolOptions): string | null {
   }
 }
 
-/** The options with a sized tool's size moved by `by`, kept in 1 to MAX_SIZE. */
 export function resize(o: ToolOptions, tool: (typeof SIZED)[number], by: number): ToolOptions {
   const size = Math.min(MAX_SIZE, Math.max(1, o[tool].size + by))
   return { ...o, [tool]: { ...o[tool], size } }

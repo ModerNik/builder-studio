@@ -1,15 +1,10 @@
-// The app's agent tools, one set of handlers for two hosts:
-// - the companion MCP server for external agents (Claude Code, Codex, Claude Desktop): Streamable HTTP on 127.0.0.1
-//   only, stateless (a fresh server per request), tools guide, show, sheet, status, request_review;
-// - the embedded agent's in-process server (agent.ts): show_in_viewer, show_sheet, status, request_review, log_round.
-// request_review waits until the user saves or declines the round.
 import { createServer, type Server } from 'http'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { MCP_PORT, type ReviewRequest, type SavedRound } from '@shared/api'
+import { VERSION_PATH } from '../workspace/paths'
 
 const HOSTS = new Set([`127.0.0.1:${MCP_PORT}`, `localhost:${MCP_PORT}`])
-const VERSION = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/[\w.-]+\.litematic$/
 const SHEET = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/(?:[\w.-]+\/)*[\w.-]+\.png$/
 
 export interface McpDeps {
@@ -26,66 +21,81 @@ const text = (v: unknown): Result => ({
   content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v, null, 2) }]
 })
 
-export const SHAPES = {
-  show: { path: z.string() },
-  sheet: { path: z.string() },
-  request_review: {
-    build: z.string(),
-    question: z.string(),
-    variants: z.array(z.string()).min(1).max(4),
-    parts: z.array(z.string()).optional()
-  },
-  log_round: { build: z.string(), markdown: z.string() }
+export interface StudioTool {
+  name: string
+  mcpName?: string
+  description: string
+  shape: z.ZodRawShape
+  requiresApproval?: boolean
+  run(d: McpDeps, args: Record<string, unknown>, signal?: AbortSignal): Promise<Result>
 }
 
-export const DESCRIPTIONS = {
-  show: 'Open a .litematic in Builder Studio (the 3D view of its build). path: repo-relative, builds/<name>/out/<file>.litematic.',
-  sheet:
-    'Show a render sheet PNG to the user in Builder Studio, without loading it into your context. path: repo-relative, builds/<name>/out/…/<file>.png.',
-  status:
-    'What the user has open in Builder Studio: build, version, tab, picked block, selected parts (op names from the Parts tab), ' +
-    'the review in progress, running jobs and reviews waiting.',
-  request_review:
-    'Ask the user to review variants in Builder Studio. Blocks until they press Save and send (returns the saved ' +
-    'builds/<build>/review/round_N.json: pick, approved parts, notes, pins on blocks and sheets) or Decline (returns "declined"). ' +
-    'variants: file stems in builds/<build>/out/ (tower_A) or repo-relative .litematic paths. parts: names offered as "approve" chips.',
-  log_round:
-    'Append a round gist to the end of the process log in builds/<build>/DESIGN.md. markdown starts with a "### " heading. ' +
-    'Refused if it would change the Status block.'
+function defineTool<S extends z.ZodRawShape>(def: {
+  name: string
+  mcpName?: string
+  description: string
+  shape: S
+  requiresApproval?: boolean
+  run(d: McpDeps, args: z.infer<z.ZodObject<S>>, signal?: AbortSignal): Promise<Result>
+}): StudioTool {
+  return def as unknown as StudioTool
 }
 
-type Args<K extends keyof typeof SHAPES> = z.infer<z.ZodObject<(typeof SHAPES)[K]>>
-
-/** The tool handlers both servers register. */
-export function handlers(d: McpDeps): {
-  show(args: Args<'show'>): Promise<Result>
-  sheet(args: Args<'sheet'>): Promise<Result>
-  status(): Promise<Result>
-  request_review(args: Args<'request_review'>, signal?: AbortSignal): Promise<Result>
-  log_round(args: Args<'log_round'>): Promise<Result>
-} {
-  return {
-    async show({ path }: Args<'show'>): Promise<Result> {
-      const m = VERSION.exec(path)
+/** Single descriptor table shared by the companion MCP server, Claude embedded server and Codex dynamic tools. */
+export const STUDIO_TOOLS: readonly StudioTool[] = [
+  defineTool({
+    name: 'show_in_viewer',
+    mcpName: 'show',
+    description:
+      'Open a .litematic in Builder Studio (the 3D view of its build). path: repo-relative, builds/<name>/out/<file>.litematic.',
+    shape: { path: z.string() },
+    async run(d, { path }) {
+      const m = VERSION_PATH.exec(path)
       if (!m || !(await d.versions(m[1])).includes(path))
         throw new Error(`no such version: ${path}`)
       await d.show(path, m[1])
       return text(`showing ${path}`)
-    },
-    async sheet({ path }: Args<'sheet'>): Promise<Result> {
+    }
+  }),
+  defineTool({
+    name: 'show_sheet',
+    mcpName: 'sheet',
+    description:
+      'Show a render sheet PNG to the user in Builder Studio, without loading it into your context. path: repo-relative, builds/<name>/out/…/<file>.png.',
+    shape: { path: z.string() },
+    async run(d, { path }) {
       const m = SHEET.exec(path)
       if (!m || path.split('/').includes('..'))
         throw new Error(`not a sheet under builds/<name>/out/: ${path}`)
       await d.sheet(path, m[1])
       return text(`showing ${path}`)
-    },
-    async status(): Promise<Result> {
+    }
+  }),
+  defineTool({
+    name: 'status',
+    mcpName: 'status',
+    description:
+      'What the user has open in Builder Studio: build, version, tab, picked block, selected parts (op names from the Parts tab), ' +
+      'the review in progress, running jobs and reviews waiting.',
+    shape: {},
+    async run(d) {
       return text(d.status())
+    }
+  }),
+  defineTool({
+    name: 'request_review',
+    mcpName: 'request_review',
+    description:
+      'Ask the user to review variants in Builder Studio. Blocks until they press Save and send (returns the saved ' +
+      'builds/<build>/review/round_N.json: pick, approved parts, notes, pins on blocks and sheets) or Decline (returns "declined"). ' +
+      'variants: file stems in builds/<build>/out/ (tower_A) or repo-relative .litematic paths. parts: names offered as "approve" chips.',
+    shape: {
+      build: z.string(),
+      question: z.string(),
+      variants: z.array(z.string()).min(1).max(4),
+      parts: z.array(z.string()).optional()
     },
-    async request_review(
-      { build, question, variants, parts }: Args<'request_review'>,
-      signal?: AbortSignal
-    ): Promise<Result> {
+    async run(d, { build, question, variants, parts }, signal) {
       const have = await d.versions(build)
       const paths = variants.map((v) =>
         v.includes('/') ? v : `builds/${build}/out/${v}.litematic`
@@ -94,15 +104,23 @@ export function handlers(d: McpDeps): {
       if (missing.length) throw new Error(`not in builds/${build}/out: ${missing.join(', ')}`)
       const saved = await d.ask({ build, question, variants: paths, parts: parts ?? [] }, signal)
       return text(saved ? { path: saved.path, round: saved.round } : 'declined')
-    },
-    async log_round({ build, markdown }: Args<'log_round'>): Promise<Result> {
+    }
+  }),
+  defineTool({
+    name: 'log_round',
+    description:
+      'Append a round gist to the end of the process log in builds/<build>/DESIGN.md. markdown starts with a "### " heading. ' +
+      'Refused if it would change the Status block.',
+    shape: { build: z.string(), markdown: z.string() },
+    requiresApproval: true,
+    async run(d, { build, markdown }) {
       if (!/^###\s/.test(markdown.trimStart()))
         throw new Error('markdown must start with a "### " heading')
       await d.logRound(build, markdown.trim())
       return text(`appended to builds/${build}/DESIGN.md`)
     }
-  }
-}
+  })
+]
 
 const INSTRUCTIONS =
   'Builder Studio is the desktop app where the user designs Minecraft builds (Python drawings exported as ' +
@@ -126,7 +144,6 @@ const loadSdk = (): NonNullable<typeof sdk> =>
   ]))
 
 function tools(McpServerClass: typeof McpServer, d: McpDeps, guide: () => string): McpServer {
-  const h = handlers(d)
   const s = new McpServerClass(
     { name: 'builder-studio', version: '0.3.0' },
     { instructions: INSTRUCTIONS }
@@ -140,13 +157,16 @@ function tools(McpServerClass: typeof McpServer, d: McpDeps, guide: () => string
     },
     async () => text(guide())
   )
-  s.registerTool('show', { description: DESCRIPTIONS.show, inputSchema: SHAPES.show }, h.show)
-  s.registerTool('sheet', { description: DESCRIPTIONS.sheet, inputSchema: SHAPES.sheet }, h.sheet)
-  s.registerTool('status', { description: DESCRIPTIONS.status }, h.status)
-  s.registerTool(
-    'request_review',
-    { description: DESCRIPTIONS.request_review, inputSchema: SHAPES.request_review },
-    async (args, extra) => {
+  for (const t of STUDIO_TOOLS) {
+    if (!t.mcpName) continue
+    const config = Object.keys(t.shape).length
+      ? { description: t.description, inputSchema: t.shape }
+      : { description: t.description }
+    if (t.name !== 'request_review') {
+      s.registerTool(t.mcpName, config, (args) => t.run(d, (args ?? {}) as Record<string, unknown>))
+      continue
+    }
+    s.registerTool(t.mcpName, config, async (args, extra) => {
       // progress pings keep clients that reset their timeout on progress waiting for the user
       const token = extra._meta?.progressToken
       let n = 0
@@ -165,12 +185,12 @@ function tools(McpServerClass: typeof McpServer, d: McpDeps, guide: () => string
           : undefined
       try {
         // shortcut: a client that hangs up leaves the request open in the app until the user answers it
-        return await h.request_review(args)
+        return await t.run(d, (args ?? {}) as Record<string, unknown>)
       } finally {
         clearInterval(ping)
       }
-    }
-  )
+    })
+  }
   return s
 }
 

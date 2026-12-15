@@ -1,9 +1,6 @@
-// Collection layouts, all sized by their own width: CardGrid (Gallery), Masonry (References) and
-// LaneColumns (Variants), which shares the width when lanes fit and scrolls with snap when they do not.
 import type { ComponentProps, ReactElement } from 'react'
 import { cn } from '@/shared/lib/utils'
 
-/** Auto-fill cards at least `min` wide (a CSS length). */
 export function CardGrid({
   min = '16rem',
   className,
@@ -19,7 +16,6 @@ export function CardGrid({
   )
 }
 
-/** Columns about `column` wide, items of any height; children should be `break-inside-avoid` blocks. */
 export function Masonry({
   column = '15rem',
   className,
@@ -35,7 +31,6 @@ export function Masonry({
   )
 }
 
-/** Side-by-side lanes at least `min` wide; on a narrow box each lane is most of the width and snaps. */
 export function LaneColumns({
   min = '18rem',
   className,

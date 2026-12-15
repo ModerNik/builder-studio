@@ -1,24 +1,11 @@
-// Development-only .env loader and settings overrides; never active in packaged builds.
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { parseEnv } from 'util'
-import {
-  MinecraftVersionSchema,
-  ProviderSchema,
-  SETUP_STEPS,
-  SettingsSchema,
-  UI_SCALES,
-  type Settings
-} from '@shared/api'
+import { MinecraftVersionSchema, ProviderSchema, SettingsSchema, type Settings } from '@shared/api'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 
 /** Highest-to-lowest precedence, matching Vite's development env lookup. */
-export const DEV_ENV_FILES = [
-  '.env.development.local',
-  '.env.development',
-  '.env.local',
-  '.env'
-] as const
+const DEV_ENV_FILES = ['.env.development.local', '.env.development', '.env.local', '.env'] as const
 
 type StringSettingKey = {
   [K in keyof Settings]-?: Settings[K] extends string ? K : never
@@ -47,10 +34,6 @@ const STRING_SETTINGS: ReadonlyArray<readonly [envKey: string, settingKey: Strin
   ['BS_OLLAMA_MODEL', 'ollamaModel']
 ]
 
-/**
- * Loads local .env* files from `dir` into `env` without overwriting keys already set in the shell
- * or in a higher-priority file.
- */
 export function loadDevEnv(dir: string, env: NodeJS.ProcessEnv = process.env): string[] {
   const loaded: string[] = []
   for (const name of DEV_ENV_FILES) {
@@ -83,10 +66,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/**
- * Applies non-empty `BS_*` development environment variables onto raw settings before Zod parsing.
- * Invalid values are ignored so a typo in `.env` never blocks startup.
- */
+/** Invalid values are ignored so a typo in `.env` never blocks startup. */
 export function applyDevEnvSettings(
   base: Record<string, unknown>,
   env: NodeJS.ProcessEnv = process.env
@@ -135,10 +115,11 @@ export function applyDevEnvSettings(
 
   const completed = parseBool(readValue(env, 'BS_SETUP_COMPLETED'))
   const stepRaw = readValue(env, 'BS_SETUP_STEP')
-  const step =
-    stepRaw !== undefined && (SETUP_STEPS as readonly string[]).includes(stepRaw)
-      ? stepRaw
+  const stepParsed =
+    stepRaw !== undefined
+      ? SettingsSchema.shape.setup.unwrap().shape.step.safeParse(stepRaw)
       : undefined
+  const step = stepParsed?.success ? stepParsed.data : undefined
   if (completed !== undefined || step !== undefined) {
     const existingSetup = isRecord(next.setup) ? next.setup : { step: 'welcome', completed: false }
     next.setup = {
@@ -152,15 +133,14 @@ export function applyDevEnvSettings(
     }
   }
 
+  const appearanceShape = SettingsSchema.shape.appearance.unwrap().shape
   const themeRaw = readValue(env, 'BS_THEME')
-  const theme =
-    themeRaw === 'dark' || themeRaw === 'light' || themeRaw === 'system' ? themeRaw : undefined
+  const themeParsed = themeRaw !== undefined ? appearanceShape.theme.safeParse(themeRaw) : undefined
+  const theme = themeParsed?.success ? themeParsed.data : undefined
   const scaleRaw = readValue(env, 'BS_SCALE')
-  const scaleNum = scaleRaw !== undefined ? Number(scaleRaw) : NaN
-  const scale =
-    Number.isFinite(scaleNum) && scaleNum >= UI_SCALES[0] && scaleNum <= UI_SCALES.at(-1)!
-      ? scaleNum
-      : undefined
+  const scaleParsed =
+    scaleRaw !== undefined ? appearanceShape.scale.safeParse(Number(scaleRaw)) : undefined
+  const scale = scaleParsed?.success ? scaleParsed.data : undefined
   if (theme !== undefined || scale !== undefined) {
     const existingAppearance = isRecord(next.appearance)
       ? next.appearance

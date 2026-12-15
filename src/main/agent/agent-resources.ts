@@ -2,7 +2,6 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import type { Settings } from '@shared/api'
 
-/** Load app-owned instructions without copying or overwriting workspace instructions. */
 export function agentResources(s: Settings): { instructions: string; critic: string } {
   const read = (path: string): string =>
     readFileSync(join(s.resources, path), 'utf8').replace(/\bdocs\/[\w./-]+/g, (path) =>

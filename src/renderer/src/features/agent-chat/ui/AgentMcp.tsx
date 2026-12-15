@@ -1,8 +1,3 @@
-// The Agent panel's MCP button & single-view quick-connect popover:
-// - Shows live companion MCP server address (127.0.0.1:7341/mcp) with instant copy
-// - Offers a build-aware copyable chat prompt for external AI agents
-// - Offers one-click client setup commands (Claude Code, Codex, Claude Desktop JSON)
-// - Lists the active embedded thread's live MCP servers from <workspace>/.mcp.json (plus built-in studio) with toggles
 import { useState, type ReactElement } from 'react'
 import { ExternalLink, Plug } from 'lucide-react'
 import { useNavigate } from '@tanstack/react-router'
@@ -33,7 +28,7 @@ const STATE: Record<string, JobState> = {
   failed: 'failed',
   'needs-auth': 'awaiting-approval',
   pending: 'queued',
-  disabled: 'cancelled'
+  disabled: 'canceled'
 }
 
 const POPOVER_CLIENTS: readonly McpClientId[] = ['claude', 'codex', 'desktop']
@@ -48,7 +43,7 @@ function CompactCopyBox({
   wrap?: boolean
 }): ReactElement {
   return (
-    <div className="flex min-w-0 items-start gap-1 rounded-md border border-border-subtle bg-surface-sunken p-1.5 pl-2.5">
+    <div className="flex min-w-0 items-start gap-1 rounded-lg border border-border-subtle bg-surface-sunken p-1 pl-2.5">
       <pre
         aria-label={label}
         tabIndex={0}
@@ -66,7 +61,6 @@ function CompactCopyBox({
   )
 }
 
-/** Domain-free single-view MCP popover content (reused by Agent panel and /kit). */
 export function McpPopoverContent({
   buildName,
   workspace,
@@ -94,7 +88,6 @@ export function McpPopoverContent({
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Header: live companion server URL */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           <StatusDot state="done" label="Companion MCP server running" />
@@ -106,7 +99,6 @@ export function McpPopoverContent({
         <CopyButton text={MCP_URL} label="Copy MCP server URL" size="xs" />
       </div>
 
-      {/* Copyable prompt for external agent chat */}
       <div className="flex flex-col gap-1">
         <span className="text-xs font-medium text-fg-secondary">
           Paste into your external agent chat
@@ -114,7 +106,6 @@ export function McpPopoverContent({
         <CompactCopyBox code={prompt} label="agent chat prompt" wrap />
       </div>
 
-      {/* Setup command switcher */}
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-medium text-fg-secondary">Connect client</span>
@@ -133,7 +124,7 @@ export function McpPopoverContent({
                   className={cn(
                     'focus-ring cursor-pointer rounded-sm px-1.5 py-0.5 text-2xs font-medium transition-colors duration-fast ease-standard',
                     active
-                      ? 'bg-accent-subtle text-accent-text'
+                      ? 'bg-primary-subtle text-primary-text'
                       : 'text-fg-muted can-hover:bg-surface-hover can-hover:text-fg'
                   )}
                 >
@@ -147,7 +138,6 @@ export function McpPopoverContent({
         <p className="text-2xs text-fg-muted">{activeClient.where}</p>
       </div>
 
-      {/* Embedded thread MCP servers */}
       <div className="flex flex-col gap-1.5 border-t border-border-strong/40 pt-2.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-medium text-fg-secondary">Embedded thread servers</span>
@@ -155,7 +145,7 @@ export function McpPopoverContent({
             <button
               type="button"
               onClick={onOpenSettings}
-              className="focus-ring inline-flex cursor-pointer items-center gap-1 rounded-sm text-2xs font-medium text-accent-text can-hover:underline"
+              className="focus-ring inline-flex cursor-pointer items-center gap-1 rounded-sm text-2xs font-medium text-primary-text can-hover:underline"
             >
               External agents <ExternalLink aria-hidden className="size-3" />
             </button>

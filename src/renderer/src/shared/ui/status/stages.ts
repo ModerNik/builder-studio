@@ -2,7 +2,6 @@ import type { JobState } from './state'
 
 export type Stage = { id: string; label: string }
 
-/** The draft job's stages in order, with the labels the activity bar shows (docs/building.md). */
 export const DRAFT_STAGES: Stage[] = [
   { id: 'generate', label: 'Generating blocks' },
   { id: 'lint', label: 'Checking blocks' },
@@ -14,17 +13,13 @@ export const DRAFT_STAGES: Stage[] = [
 export type SegmentState = 'done' | 'current' | 'failed' | 'pending'
 
 export type StageProgress = {
-  /** 0-based index of the current (or last reached) stage, -1 before the first. */
   index: number
   total: number
-  /** Finished stages over all stages, 0..1. */
   fraction: number
   segments: SegmentState[]
-  /** One line for the stage area: "Checking blocks", "Stopped at Checking blocks", … */
   label: string
 }
 
-/** Where a staged job is: which segments are done, which is current, and the line to show. */
 export function stageProgress(
   stages: Stage[],
   current: string | null | undefined,
@@ -48,7 +43,7 @@ export function stageProgress(
         ? at
           ? `Failed at ${at.label}`
           : 'Failed before it started'
-        : state === 'cancelled'
+        : state === 'canceled'
           ? at
             ? `Stopped at ${at.label}`
             : 'Stopped'

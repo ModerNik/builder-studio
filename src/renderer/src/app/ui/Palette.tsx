@@ -1,4 +1,3 @@
-// The command palette (Ctrl K): builds, the current build's actions and app commands.
 // Loaded on first open: cmdk and the store subscriptions below stay out of the boot path.
 import type { ReactElement } from 'react'
 import { useNavigate } from '@tanstack/react-router'
@@ -24,7 +23,7 @@ import {
   CommandList,
   CommandShortcut
 } from '@/shared/ui/primitives/command'
-import { useBuilds } from '@/entities/build/model/builds'
+import { buildDisplayName, useBuilds } from '@/entities/build/model/builds'
 import { cancelJob, useJobs } from '@/entities/job/model/jobs'
 import { useReview } from '@/entities/review/model/review'
 import { STATE_LABEL, buildState, useGalleryDialog } from '@/entities/build/model/gallery'
@@ -56,8 +55,7 @@ export default function Palette({
       .filter(([, d]) => d.requestId)
       .map(([b]) => b)
   )
-  const labelOf = (id: string): string => builds.find((b) => b.name === id)?.displayName ?? id
-  const currentLabel = current ? labelOf(current) : null
+  const currentLabel = current ? buildDisplayName(builds, current) : null
   const gallery = (open: 'new' | 'import'): void => {
     void navigate({ to: '/' })
     useGalleryDialog.setState({ open })
@@ -99,7 +97,7 @@ export default function Palette({
             {running.map((j) => (
               <CommandItem key={j.id} onSelect={go(() => cancelJob(j.id))}>
                 <Square aria-hidden="true" />
-                Stop build activity: {labelOf(j.spec.build)}
+                Stop build activity: {buildDisplayName(builds, j.spec.build)}
               </CommandItem>
             ))}
           </CommandGroup>
@@ -123,11 +121,11 @@ export default function Palette({
         <CommandGroup heading="Commands">
           <CommandItem onSelect={go(() => gallery('new'))}>
             <Plus aria-hidden="true" />
-            New build…
+            New build
           </CommandItem>
           <CommandItem onSelect={go(() => gallery('import'))}>
             <Download aria-hidden="true" />
-            Import builds…
+            Import builds
           </CommandItem>
           <CommandItem onSelect={go(() => void navigate({ to: '/settings' }))}>
             <SettingsIcon aria-hidden="true" />

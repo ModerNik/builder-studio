@@ -7,14 +7,10 @@ export const absolute = (p: string): boolean => /^[a-z]:[\\/]|^\\\\/i.test(p.tri
 export const isImportCopying = (state: ImportState): boolean =>
   state.busy && state.stage !== 'scanning'
 
-/** Only prefill a saved importSource suggestion when it is a valid absolute path. */
 export const defaultImportSource = (importSource?: string): string =>
   importSource && absolute(importSource) ? importSource : ''
 
-/**
- * Resolves the single error banner to show in the Import Builds dialog.
- * Never surfaces stale singleton `state.error` unless an import actually ran in this dialog session.
- */
+/** Never surfaces stale singleton `state.error` unless an import actually ran in this dialog session. */
 export function resolveImportError({
   failure,
   previewError,
@@ -34,11 +30,8 @@ export function resolveImportError({
 }
 
 export interface PreviewQueue<T> {
-  /** Cancels any active scan without losing track of its unwinding promise. */
   cancel: () => void
-  /** Cancels any active scan and waits for its unwinding promise to settle before running another workspace operation. */
   cancelAndWait: () => Promise<void>
-  /** Runs `fn` only after any previously cancelled scan has settled, ignoring stale results. */
   enqueue: (
     fn: () => Promise<T>,
     callbacks: {
@@ -51,7 +44,7 @@ export interface PreviewQueue<T> {
 }
 
 /**
- * Serializes workspace:preview calls so cancelling a running preview waits for main's
+ * Serializes workspace:preview calls so canceling a running preview waits for main's
  * workspaceOperation lock to release before launching the replacement preview.
  */
 export function createPreviewQueue<T>(onCancel: () => void): PreviewQueue<T> {

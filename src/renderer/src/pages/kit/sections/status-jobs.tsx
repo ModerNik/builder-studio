@@ -8,7 +8,6 @@ import { Cell, Grid, Narrow, Sub, Touch } from '../composites-demo'
 
 export const meta = { group: 'Status', title: 'Job progress' }
 
-/** A draft that walks its stages, so the live region, sweep and timer can be seen moving. */
 function LiveDraft(): ReactElement {
   const [run, setRun] = useState<{ stage: number; state: JobState; seconds: number }>({
     stage: 0,
@@ -36,7 +35,7 @@ function LiveDraft(): ReactElement {
         current={DRAFT_STAGES[run.stage].id}
         state={run.state}
         seconds={run.seconds}
-        onStop={() => setRun((r) => ({ ...r, state: 'cancelled' }))}
+        onStop={() => setRun((r) => ({ ...r, state: 'canceled' }))}
       />
       <Button
         size="xs"
@@ -88,7 +87,7 @@ export default function JobProgress(): ReactElement {
               title="Full build"
               stages={DRAFT_STAGES}
               current="hollow"
-              state="cancelled"
+              state="canceled"
               seconds={203}
             />
           </Cell>

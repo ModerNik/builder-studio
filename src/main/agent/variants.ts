@@ -1,7 +1,5 @@
-// Parallel variant sessions: A/B/C agents on one build at once, each its own agent service ("lane") on the selected
-// provider. Two agents must never edit the same files, so a lane writes only builds/<build>/<stem>_<L>.<ext> and runs
-// builds only with --name <name>_<L>; laneGuard (main/lanes.ts) enforces that on every tool call or approval request,
-// whatever the prompt said.
+// Parallel variant lanes must never edit the same files: laneGuard (lanes.ts) restricts each lane <L> to
+// builds/<build>/<stem>_<L>.<ext> and --name <name>_<L> on every tool call or approval request.
 import type { AgentState, Permit, PermissionAsk, Provider, VariantStart } from '@shared/api'
 import type { AgentDeps } from './agent'
 import type { Service } from './provider-agent'
@@ -18,10 +16,8 @@ export class VariantService {
 
   private lane(l: string): Service {
     let a = this.lanes.get(l)
-    // a lane made for another provider is replaced (provider changes need every lane off)
     if (!a || a.state.provider !== this.provider()) {
       a?.close()
-      // agent:msg -> variant:msg and so on, tagged with the lane
       const emit: AgentDeps['emit'] = (ch, data) =>
         this.broadcast(ch.replace('agent:', 'variant:'), { lane: l, data })
       a = this.make(l, emit)
@@ -36,7 +32,6 @@ export class VariantService {
       .map(([l]) => l)
   }
 
-  /** Forks `from` (the main panel's session) per lane, or starts fresh, and sends each lane its prompt. */
   async start(v: VariantStart): Promise<void> {
     const provider = this.provider()
     const lanes: string[] = v.lanes.map((x) => x.lane)

@@ -1,4 +1,3 @@
-// Settings › AI assistant: provider checks, Codex sign-in and the Anthropic API key.
 import { useState } from 'react'
 import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query'
 import type { ProviderDiagnostic } from '@shared/api'

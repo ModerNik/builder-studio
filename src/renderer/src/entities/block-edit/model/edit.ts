@@ -1,5 +1,3 @@
-// What every block tool works with: the tool ids, a cell read against the build as it is at that moment, the
-// changes a tool makes and the limits on them.
 import type { Cell } from '@/entities/viewer/model/inspection'
 import type { BlockReader } from '@/entities/viewer/ui/BuildViewer'
 import { cellKey } from './geometry'
@@ -36,9 +34,7 @@ export interface Box {
 
 // shortcut: Delete writes a removal for every cell in the box, air too; past this many cells it refuses.
 // Upgrade when the viewer can say which cells hold blocks.
-/** The most cells one edit changes: a selection erased, a stroke, a fill. */
 export const MAX_CELLS = 32 ** 3
-/** The largest Brush, Paint and Terrain size. */
 export const MAX_SIZE = 32
 
 export const SIDES: Cell[] = [

@@ -1,5 +1,3 @@
-// build://repo/<repo-relative path> serves workspace files; resource/cache mounts expose selected public files; mcpack://pack/ serves the jar-built pack.
-// Nothing else on disk is reachable from the renderer.
 import { existsSync } from 'fs'
 import { join } from 'path'
 import { net, protocol } from 'electron'
@@ -7,7 +5,7 @@ import { pathToFileURL } from 'url'
 import { WorldDimensionSchema } from '@shared/api'
 import { servedFile } from '../workspace/paths'
 import createWorldWorker from '../world/world-worker?nodeWorker'
-import { WorldWorkerPool } from '../world/world-worker-pool'
+import { toExactArrayBuffer, WorldWorkerPool } from '../world/world-worker-pool'
 import { cacheDir, resolved } from './settings'
 import { isMinecraftVersion } from '@shared/minecraft'
 import { fileRevision } from './locations'
@@ -23,7 +21,6 @@ function getWorldPool(): WorldWorkerPool {
   return worldPool
 }
 
-/** Terminate the background world reader worker threads on app exit. */
 export function disposeWorldPool(): void {
   worldPool?.dispose()
   worldPool = null
@@ -72,17 +69,6 @@ function hasValidLevelDat(worldPath: string): boolean {
   return true
 }
 
-function toResponseBody(bytes: Uint8Array): BodyInit {
-  if (
-    bytes.buffer instanceof ArrayBuffer &&
-    bytes.byteOffset === 0 &&
-    bytes.byteLength === bytes.buffer.byteLength
-  ) {
-    return bytes.buffer
-  }
-  return new Uint8Array(bytes)
-}
-
 function parseIntParam(raw: string | null): number | null {
   if (raw === null || !INT_PARAM_RE.test(raw)) return null
   const n = Number(raw)
@@ -118,28 +104,19 @@ export function handleProtocols(): void {
       }
       if (req.signal?.aborted) return new Response(null, { status: 499, headers: cors })
       const cache = cacheDir()
-      if (url.pathname === '/lowres') {
-        const rx = parseIntParam(url.searchParams.get('rx'))
-        const rz = parseIntParam(url.searchParams.get('rz'))
-        if (rx === null || rz === null) {
+      const isLowres = url.pathname === '/lowres'
+      if (isLowres || url.pathname === '/hires') {
+        const x = parseIntParam(url.searchParams.get(isLowres ? 'rx' : 'cx'))
+        const z = parseIntParam(url.searchParams.get(isLowres ? 'rz' : 'cz'))
+        if (x === null || z === null) {
           return new Response('bad params', { status: 400, headers: cors })
         }
-        const bytes = await getWorldPool().readLowres(world, dimRes.data, rx, rz, cache, req.signal)
+        const pool = getWorldPool()
+        const bytes = await (isLowres
+          ? pool.readLowres(world, dimRes.data, x, z, cache, req.signal)
+          : pool.readHires(world, dimRes.data, x, z, cache, req.signal))
         if (!bytes) return new Response(null, { status: 204, headers: cors })
-        return new Response(toResponseBody(bytes), {
-          status: 200,
-          headers: { ...cors, 'Content-Type': 'application/octet-stream' }
-        })
-      }
-      if (url.pathname === '/hires') {
-        const cx = parseIntParam(url.searchParams.get('cx'))
-        const cz = parseIntParam(url.searchParams.get('cz'))
-        if (cx === null || cz === null) {
-          return new Response('bad params', { status: 400, headers: cors })
-        }
-        const bytes = await getWorldPool().readHires(world, dimRes.data, cx, cz, cache, req.signal)
-        if (!bytes) return new Response(null, { status: 204, headers: cors })
-        return new Response(toResponseBody(bytes), {
+        return new Response(toExactArrayBuffer(bytes), {
           status: 200,
           headers: { ...cors, 'Content-Type': 'application/octet-stream' }
         })

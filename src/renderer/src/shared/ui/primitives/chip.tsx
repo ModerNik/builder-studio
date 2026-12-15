@@ -3,9 +3,8 @@ import { XIcon } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 
 const chipBase =
-  "inline-flex h-(--density-control-sm) max-w-full min-w-0 shrink-0 items-center gap-1 rounded-md border px-2 text-xs whitespace-nowrap transition-[color,background-color,border-color] duration-fast ease-standard [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5"
+  "inline-flex h-(--density-control-sm) max-w-full min-w-0 shrink-0 items-center gap-1 rounded-lg border px-2 text-xs whitespace-nowrap transition-[color,background-color,border-color] duration-fast ease-standard [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5"
 
-/** A filter or tag you can switch on and off (aria-pressed). */
 function Chip({
   className,
   selected = false,
@@ -19,7 +18,7 @@ function Chip({
       aria-pressed={selected}
       className={cn(
         chipBase,
-        'focus-ring cursor-pointer border-border-default text-fg-secondary can-hover:bg-surface-hover can-hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:border-accent-subtle-border aria-pressed:bg-accent-subtle aria-pressed:text-accent-text',
+        'focus-ring cursor-pointer border-border-default text-fg-secondary can-hover:bg-surface-hover can-hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:border-primary-subtle-border aria-pressed:bg-primary-subtle aria-pressed:text-primary-text',
         className
       )}
       {...props}
@@ -29,7 +28,6 @@ function Chip({
   )
 }
 
-/** A tag with a remove button, e.g. an attached file or a picked block. */
 function RemovableChip({
   className,
   children,
@@ -39,7 +37,6 @@ function RemovableChip({
   ...props
 }: React.ComponentProps<'span'> & {
   onRemove: () => void
-  /** The remove button's name; defaults to "Remove <text>" when children is a string. */
   removeLabel?: string
   disabled?: boolean
 }): React.ReactElement {

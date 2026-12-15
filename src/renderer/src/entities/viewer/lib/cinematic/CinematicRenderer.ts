@@ -1,6 +1,3 @@
-// CinematicRenderer: dedicated Three.js post-processing renderer for the Render Studio Lightbox.
-// Layers physical sky, sun shadows, emissive HDR bloom, reflective water, shadow-catcher cutouts,
-// N8AO, Tilt-Shift/Focus DoF, ACES color grading, and 2x SSAA high-res export over the shared Mesher.
 import * as THREE from 'three'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
@@ -10,6 +7,13 @@ import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js'
 import { N8AOPass } from 'n8ao'
 import { CameraManager, SchematicObject, type Projection } from '../render/renderer'
 import { fitDirectionalShadow } from '../render/look'
+import {
+  buildGameLights,
+  clearLights,
+  clipPlane,
+  sunDirection,
+  viewDir
+} from '../render/three-utils'
 import { Mesher, type BlockColorMap } from '../render/mesher'
 import { LIQUID, TRANSLUCENT, type Resources } from '../render/resources'
 import { readSchematic, type Vec3 } from '../render/schematic'
@@ -44,22 +48,6 @@ const SSAO_BASE = {
   isometric: { aoRadius: 0.32, distanceFalloff: 0.12, intensity: 0.85 }
 } as const
 
-function directionFromAngles(pitchDeg: number, yawDeg: number): THREE.Vector3 {
-  const p = THREE.MathUtils.degToRad(Math.min(pitchDeg, 89.95))
-  const y = THREE.MathUtils.degToRad(yawDeg)
-  return new THREE.Vector3(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p))
-}
-
-function sunDirection(azimuthDeg: number, elevationDeg: number): THREE.Vector3 {
-  const az = THREE.MathUtils.degToRad(azimuthDeg)
-  const el = THREE.MathUtils.degToRad(elevationDeg)
-  return new THREE.Vector3(
-    Math.sin(az) * Math.cos(el),
-    Math.sin(el),
-    -Math.cos(az) * Math.cos(el)
-  ).normalize()
-}
-
 export class CinematicRenderer {
   readonly gl: THREE.WebGLRenderer
   readonly scene = new THREE.Scene()
@@ -82,7 +70,7 @@ export class CinematicRenderer {
   private sheenWaterMaterial: THREE.MeshStandardMaterial | null = null
   private emissiveLayer: EmissiveLayer | null = null
   private box = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(1, 1, 1))
-  private centre = new THREE.Vector3()
+  private center = new THREE.Vector3()
   private radius = 1
   private currentLook: LookPresetSettings | null = null
   private clipY: number | null = null
@@ -188,18 +176,21 @@ export class CinematicRenderer {
     this.schedule()
   }
 
-  resize(): void {
-    const w = this.canvas.clientWidth || this.canvas.width
-    const h = this.canvas.clientHeight || this.canvas.height
-    if (!w || !h) return
-    const ratio = Math.min(window.devicePixelRatio || 1, 2)
+  private applySize(w: number, h: number, ratio: number): void {
     this.gl.setPixelRatio(ratio)
     this.gl.setSize(w, h, false)
     this.composer.setPixelRatio(ratio)
     this.composer.setSize(w, h)
     this.bloomPass.resolution.set(w * ratio, h * ratio)
     this.gradePass.uniforms.uResolution.value.set(w * ratio, h * ratio)
-    this.cameras.setAspect(w / h)
+    this.cameras.setAspect(w / Math.max(1, h))
+  }
+
+  resize(): void {
+    const w = this.canvas.clientWidth || this.canvas.width
+    const h = this.canvas.clientHeight || this.canvas.height
+    if (!w || !h) return
+    this.applySize(w, h, Math.min(window.devicePixelRatio || 1, 2))
     this.invalidate()
   }
 
@@ -256,14 +247,13 @@ export class CinematicRenderer {
       new THREE.Vector3(...obj.box.min).subScalar(0.5),
       new THREE.Vector3(...obj.box.max).addScalar(0.5)
     )
-    this.centre = this.box.getCenter(new THREE.Vector3())
+    this.center = this.box.getCenter(new THREE.Vector3())
     this.radius = Math.max(this.box.getSize(new THREE.Vector3()).length() / 2, 1)
     this.cameras.setBounds(this.box)
 
-    // Position the invisible shadow catcher right under the schematic floor
     const span = Math.max(this.radius * 8, 64)
     this.shadowCatcher.scale.set(span, span, 1)
-    this.shadowCatcher.position.set(this.centre.x, this.box.min.y - 0.002, this.centre.z)
+    this.shadowCatcher.position.set(this.center.x, this.box.min.y - 0.002, this.center.z)
 
     this.applyClip()
     if (this.currentLook) this.applyLook(this.currentLook)
@@ -290,8 +280,7 @@ export class CinematicRenderer {
   }
 
   private applyClip(): void {
-    const planes =
-      this.clipY !== null ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), this.clipY + 0.501)] : []
+    const planes = clipPlane(this.clipY)
     if (this.schematicObj) this.schematicObj.clippingPlanes = planes
     if (this.sheenWaterMaterial) this.sheenWaterMaterial.clippingPlanes = planes
     if (this.emissiveLayer) {
@@ -301,19 +290,13 @@ export class CinematicRenderer {
 
   framePreset(preset: StudioCameraPreset, projection?: Projection, fov?: number): void {
     const spec = STUDIO_CAMERA_PRESETS.find((v) => v.id === preset) ?? STUDIO_CAMERA_PRESETS[0]
-    if (fov !== undefined) {
-      this.cameras.perspective.fov = fov
-      this.cameras.perspective.updateProjectionMatrix()
-    }
-    this.cameras.frame(this.box, directionFromAngles(spec.pitch, spec.yaw), projection ?? spec.mode)
+    if (fov !== undefined) this.setFov(fov)
+    this.cameras.frame(this.box, viewDir(spec), projection ?? spec.mode)
     this.invalidate()
   }
 
   setProjection(projection: Projection, fov?: number): void {
-    if (fov !== undefined) {
-      this.cameras.perspective.fov = fov
-      this.cameras.perspective.updateProjectionMatrix()
-    }
+    if (fov !== undefined) this.setFov(fov)
     if (this.cameras.projection !== projection) {
       const dir = this.cameras.active.getWorldDirection(new THREE.Vector3()).negate()
       this.cameras.frame(this.box, dir, projection)
@@ -344,8 +327,7 @@ export class CinematicRenderer {
   setCameraState(state: CinematicCameraState): void {
     const size = this.gl.getSize(new THREE.Vector2())
     const aspect = size.x / Math.max(1, size.y)
-    this.cameras.perspective.fov = state.fov
-    this.cameras.perspective.updateProjectionMatrix()
+    this.setFov(state.fov)
     this.cameras.setProjection(state.projection)
     this.cameras.lookAt(new THREE.Vector3(...state.position), new THREE.Vector3(...state.target))
     if (state.projection === 'isometric') {
@@ -359,15 +341,13 @@ export class CinematicRenderer {
     this.invalidate()
   }
 
-  /** Apply all lighting, sky, water, emissive, AO, bloom, DoF, and color grading settings live. */
   applyLook(look: LookPresetSettings): void {
     this.currentLook = look
     const dir = sunDirection(look.sunAzimuth, look.sunElevation)
     const palette = skyPalette(look.sunElevation)
 
     // Rebuild scene lights; dispose frees the old sun's shadow map, which clear() would leave on the GPU
-    for (const l of this.lights.children) if (l instanceof THREE.Light) l.dispose()
-    this.lights.clear()
+    clearLights(this.lights)
     this.gl.shadowMap.needsUpdate = true
     this.gl.shadowMap.enabled = look.lightingMode === 'sun'
 
@@ -378,28 +358,19 @@ export class CinematicRenderer {
     ): THREE.DirectionalLight => {
       const l = new THREE.DirectionalLight(color, intensity * K)
       l.position.copy(pos)
-      l.target.position.copy(this.centre)
+      l.target.position.copy(this.center)
       return l
     }
 
     if (look.lightingMode === 'flat') {
       this.lights.add(new THREE.AmbientLight(0xffffff, K))
     } else if (look.lightingMode === 'game') {
-      const c = this.centre
-      this.lights.add(
-        new THREE.AmbientLight(0xffffff, 0.5 * K),
-        dirLight(0.5, new THREE.Vector3(c.x, c.y + 1, c.z)),
-        dirLight(0.3, new THREE.Vector3(c.x, c.y, c.z + 1)),
-        dirLight(0.3, new THREE.Vector3(c.x, c.y, c.z - 1)),
-        dirLight(0.1, new THREE.Vector3(c.x + 1, c.y, c.z)),
-        dirLight(0.1, new THREE.Vector3(c.x - 1, c.y, c.z))
-      )
+      this.lights.add(...buildGameLights(this.center))
     } else {
-      // Sun / Moon casting shadows + atmospheric sky/ground hemisphere fill + subtle cool rim
       const lightDir = dir.clone()
       if (lightDir.y < 0.08) lightDir.y = 0.25 // keep shadow-casting moonlight angled from above
       lightDir.normalize()
-      const sunPos = this.centre.clone().addScaledVector(lightDir, this.radius * 2.5)
+      const sunPos = this.center.clone().addScaledVector(lightDir, this.radius * 2.5)
       const sun = dirLight(
         0.68 * look.sunIntensity * palette.sunStrength,
         sunPos,
@@ -413,7 +384,7 @@ export class CinematicRenderer {
         palette.hemiGround.getHex(),
         (look.backdrop === 'sky' ? 0.56 : 0.62) * K
       )
-      const rimPos = this.centre
+      const rimPos = this.center
         .clone()
         .addScaledVector(lightDir.clone().negate().setY(0.35).normalize(), this.radius * 2)
       const rim = dirLight(0.16 * look.sunIntensity, rimPos, palette.hemiSky.getHex())
@@ -423,7 +394,6 @@ export class CinematicRenderer {
       if (child instanceof THREE.DirectionalLight) this.lights.add(child.target)
     }
 
-    // Localized warm/cool point lights around glowing block clusters
     this.emissiveLights.clear()
     if (look.emissiveLights && look.emissiveGlow > 0.05 && this.emissiveLayer?.clusters.length) {
       const dist = Math.max(14, this.radius * 0.65)
@@ -434,7 +404,6 @@ export class CinematicRenderer {
       }
     }
 
-    // Backdrop & Sky
     this.skyDome.mesh.visible = look.backdrop === 'sky'
     this.studioBackdrop.mesh.visible = look.backdrop === 'studio'
     if (look.backdrop === 'sky') {
@@ -449,14 +418,11 @@ export class CinematicRenderer {
       this.scene.background = null
     }
 
-    // Shadow catcher
     this.shadowCatcher.visible = look.groundShadow && look.lightingMode === 'sun'
     this.shadowCatcher.material.opacity = look.groundShadowOpacity
 
-    // Fog (applied dynamically in renderFrame for perspective camera)
     this.updateMaterials(look)
 
-    // Emissive HDR overlay
     if (this.emissiveLayer) {
       const active = look.emissiveGlow > 0.01 && look.lightingMode !== 'flat'
       this.emissiveLayer.group.visible = active
@@ -466,13 +432,11 @@ export class CinematicRenderer {
       })
     }
 
-    // Bloom
     this.bloomPass.enabled = look.bloomStrength > 0.005
     this.bloomPass.strength = look.bloomStrength
     this.bloomPass.radius = look.bloomRadius
     this.bloomPass.threshold = 1.02
 
-    // Color grading + Tilt-Shift / Focus DoF
     const u = this.gradePass.uniforms
     u.uToneMapping.value = look.toneMapping === 'aces' ? 1 : 0
     u.uExposure.value = look.exposure
@@ -528,7 +492,7 @@ export class CinematicRenderer {
       look.backdrop !== 'transparent' &&
       cam instanceof THREE.PerspectiveCamera
     ) {
-      const dist = cam.position.distanceTo(this.centre)
+      const dist = cam.position.distanceTo(this.center)
       const fogCol =
         look.backdrop === 'sky'
           ? skyPalette(look.sunElevation).fogColor
@@ -576,7 +540,6 @@ export class CinematicRenderer {
     this.composer.render()
   }
 
-  /** Capture the current view at arbitrary resolution with optional 2x SSAA, alpha preservation, and auto-crop. */
   captureCanvas(opts: {
     width: number
     height: number
@@ -603,13 +566,7 @@ export class CinematicRenderer {
     const ctx = raw.getContext('2d', { willReadFrequently: true })!
 
     try {
-      this.gl.setPixelRatio(1)
-      this.gl.setSize(rw, rh, false)
-      this.composer.setPixelRatio(1)
-      this.composer.setSize(rw, rh)
-      this.bloomPass.resolution.set(rw, rh)
-      this.gradePass.uniforms.uResolution.value.set(rw, rh)
-      this.cameras.setAspect(rw / rh)
+      this.applySize(rw, rh, 1)
 
       this.configurePassesForCamera()
       if (transparent) {
@@ -641,13 +598,7 @@ export class CinematicRenderer {
       }
     } finally {
       this.smaaPass.enabled = true
-      this.gl.setPixelRatio(prevRatio)
-      this.gl.setSize(prevSize.x, prevSize.y, false)
-      this.composer.setPixelRatio(prevRatio)
-      this.composer.setSize(prevSize.x, prevSize.y)
-      this.bloomPass.resolution.set(prevSize.x * prevRatio, prevSize.y * prevRatio)
-      this.gradePass.uniforms.uResolution.value.set(prevSize.x * prevRatio, prevSize.y * prevRatio)
-      this.cameras.setAspect(prevSize.x / Math.max(1, prevSize.y))
+      this.applySize(prevSize.x, prevSize.y, prevRatio)
       this.invalidate()
     }
 
@@ -656,7 +607,6 @@ export class CinematicRenderer {
     return out
   }
 
-  /** Render multiple named camera presets using the active cinematic look (restores live camera afterward). */
   captureAngles(
     views: StudioCameraPreset[],
     opts: { tileWidth: number; tileHeight: number; ssaa: 1 | 2; autoCrop: boolean; fov: number }

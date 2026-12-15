@@ -1,5 +1,3 @@
-// Minimal studio title bar (Header C): framed app mark + active build switcher on the left,
-// open drag area in the centre, and compact search + setup + global actions on the right.
 import type { ReactElement, ReactNode } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { Boxes, Check, ChevronDown, ChevronRight, Ellipsis, Search } from 'lucide-react'
@@ -13,7 +11,6 @@ import { chromeButton, focusRing, menuContent, menuItem } from '@/shared/ui/comm
 export interface Crumb {
   label: string
   onSelect?: () => void
-  /** A switcher: the crumb opens a menu of siblings (the build switcher). */
   menu?: {
     label: string
     items: { id: string; label: string }[]
@@ -92,14 +89,10 @@ export function TitleBar({
 }: {
   crumbs: Crumb[]
   onHome?: () => void
-  /** Opens the command palette (the app registers Ctrl K). */
   onSearch?: () => void
   searchLabel?: string
-  /** Setup or notice chip; moves into ⋯ on tablet and phone tiers. */
   setup?: ReactNode
-  /** App links (Labs, Documentation, Settings) at the right end. */
   actions?: ReactNode
-  /** Menu items for ⋯ on tablet and phone (setup notices, app links). */
   overflow?: ReactNode
 }): ReactElement {
   const { tier } = useWorkbench()
@@ -126,7 +119,7 @@ export function TitleBar({
           >
             <span
               className={cn(
-                'inline-flex h-[max(2rem,var(--density-control-sm))] w-[max(2rem,var(--density-control-sm))] shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-panel text-accent-text transition-colors duration-fast ease-standard',
+                'inline-flex h-[max(2rem,var(--density-control-sm))] w-[max(2rem,var(--density-control-sm))] shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-panel text-primary-text transition-colors duration-fast ease-standard',
                 'group-hover:border-border-default group-hover:bg-surface-hover'
               )}
             >
@@ -158,7 +151,7 @@ export function TitleBar({
         )}
       </div>
 
-      {/* Open centre drag region */}
+      {/* Open center drag region */}
       <div aria-hidden="true" className="min-w-2 flex-1" />
 
       <div className="workbench-title-actions flex shrink-0 items-center gap-2">
@@ -170,7 +163,7 @@ export function TitleBar({
               aria-keyshortcuts="Control+K"
               aria-label={searchLabel}
               className={cn(
-                'workbench-title-search-trigger inline-flex h-[max(2rem,var(--density-control-sm))] w-56 min-w-0 shrink items-center gap-2 rounded-md border border-border-default bg-surface-sunken px-2.5 text-fg-muted',
+                'workbench-title-search-trigger inline-flex h-[max(2rem,var(--density-control-sm))] w-56 min-w-0 shrink items-center gap-2 rounded-lg border border-border-default bg-surface-sunken px-2.5 text-fg-muted',
                 'transition-colors duration-fast ease-standard hover:border-border-strong hover:text-fg-secondary',
                 focusRing
               )}

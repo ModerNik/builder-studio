@@ -1,8 +1,3 @@
-// Variants (G6-4-VA, lanes side by side): one brief or feedback, A/B/C… agent sessions at once, each on
-// its own <part>_<L> files (main/lanes.ts holds them to it). Each lane is a narrow Agent panel built from the
-// kit's chat parts: header with letter, status, cost and Stop, the transcript and a compact composer. Up to
-// four lanes fit at 1440; more scroll sideways and the lane switcher jumps to them. Phone shows one lane.
-// Logic: lib/variants.ts (store), lib/lanes.ts (prompts, files, lane status).
 import { useState, type ReactElement } from 'react'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { Columns3, Paperclip, Send, Square } from 'lucide-react'
@@ -188,7 +183,6 @@ function Setup({
   const { starting, start: startRound } = useStartVariants(build, onStarted)
   const letters = LETTERS.slice(0, count)
   const okPart = /^[\w-]+$/.test(part)
-  // a ref deleted on the board drops out of what is sent
   const attached: Ref[] = refs.filter((r) => picked.includes(r.id))
 
   const start = (): Promise<void> =>
@@ -255,7 +249,7 @@ function Setup({
                         <img
                           src={buildUrl(refPath(build, r))}
                           alt=""
-                          className="size-8 rounded object-cover"
+                          className="size-8 rounded-sm object-cover"
                         />
                       ) : (
                         <span className="w-8 text-center text-sm text-fg-muted">{r.kind}</span>
@@ -323,7 +317,7 @@ function Setup({
           <legend className="pb-2 font-medium">Directions</legend>
           {letters.map((l, i) => (
             <label key={l} className="flex items-center gap-2">
-              <span className="w-6 font-mono font-medium text-accent-text">{l}</span>
+              <span className="w-6 font-mono font-medium text-primary-text">{l}</span>
               <Input
                 value={dirs[i]}
                 onChange={(e) => setDirs(dirs.map((d, j) => (j === i ? e.target.value : d)))}
@@ -376,10 +370,10 @@ function LaneColumn({
     <section
       id={`lane-${lane}`}
       aria-label={`Variant ${lane}`}
-      className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-surface-raised ${state === 'awaiting-approval' ? 'border-warning-subtle-border' : 'border-border-subtle'}`}
+      className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-surface-raised ${state === 'awaiting-approval' ? 'border-warning-subtle-border' : 'border-border-subtle'}`}
     >
       <div className="flex h-(--density-control) shrink-0 items-center gap-2 border-b border-border-subtle px-2">
-        <span className="font-mono font-medium text-accent-text">{lane}</span>
+        <span className="font-mono font-medium text-primary-text">{lane}</span>
         <span className="font-medium">Variant {lane}</span>
         <StatusBadge state={state}>
           {state === 'queued'

@@ -17,10 +17,6 @@ import { findLines, follow, isNearBottom, lineTone, splitMatches, unseen } from 
 // shortcut: renders every kept line; past ~5k lines it keeps the tail. Virtualise if job logs grow larger.
 const MAX_LINES = 5000
 
-/**
- * A job's log. While streaming it follows new lines; scrolling up pauses that and shows
- * "n new lines" to jump back. Search highlights matches and steps through them (Enter / Shift Enter).
- */
 export function LogViewer({
   lines,
   streaming = false,
@@ -30,9 +26,7 @@ export function LogViewer({
 }: {
   lines: readonly string[]
   streaming?: boolean
-  /** The log's accessible name: "Draft generation log". */
   label: string
-  /** A height class for the scroll area. */
   height?: string
   className?: string
 }): ReactElement {
@@ -71,7 +65,7 @@ export function LogViewer({
   return (
     <div
       className={cn(
-        'relative flex min-w-0 flex-col overflow-hidden rounded-lg border border-border-default bg-surface-sunken',
+        'relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border-default/80 bg-surface-sunken',
         className
       )}
       onKeyDown={(e) => {
@@ -216,7 +210,7 @@ export function LogViewer({
         <Button
           size="xs"
           variant="secondary"
-          className="absolute right-3 bottom-3 h-(--density-control-sm) shadow-md"
+          className="absolute right-2 bottom-2 h-(--density-control-sm) rounded-md shadow-md"
           onClick={() => dispatch({ type: 'jump' })}
         >
           <ArrowDown aria-hidden />

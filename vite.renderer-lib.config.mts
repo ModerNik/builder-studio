@@ -6,7 +6,6 @@ import { defineConfig } from 'vite'
 import { zipSync, strToU8 } from 'fflate'
 
 const OUT = resolve('out/bs-renderer')
-// everything the bundle inlines, with its licence text next to it
 const BUNDLED = ['three', 'deepslate', 'fflate', 'gl-matrix', 'n8ao', 'postprocessing']
 
 export default defineConfig({
@@ -22,13 +21,13 @@ export default defineConfig({
   },
   plugins: [
     {
-      name: 'licences',
+      name: 'licenses',
       closeBundle() {
         const text = BUNDLED.map((name) => {
           const dir = join('node_modules', name)
           const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
           const file = readdirSync(dir).find((f) => /^licen[cs]e/i.test(f))
-          if (!file) throw new Error(`${name} has no licence file`)
+          if (!file) throw new Error(`${name} has no license file`)
           return `${name} ${pkg.version} — ${pkg.license}\n\n${readFileSync(join(dir, file), 'utf8').trim()}\n`
         })
         const own = [

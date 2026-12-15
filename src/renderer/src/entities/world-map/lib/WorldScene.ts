@@ -1,9 +1,12 @@
-// BlueMap-inspired Three.js scene, fog-free atmosphere, lighting, smooth 3D/Iso/2D cameras,
-// demand-driven rAF scheduling, continuous paced streaming, and fast heightfield terrain picking.
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { WorldDimension } from '@shared/api'
 import type { Orientation } from '@/entities/viewer/model/axis-gizmo'
+import {
+  buildGameLights,
+  clearLights,
+  pointerToNdc
+} from '@/entities/viewer/lib/render/three-utils'
 import type { CameraMode, LightingMode, WorldCursor } from '../model/types'
 import { raymarchHeightfield } from './raymarch'
 import { WorldStreamer } from './WorldStreamer'
@@ -22,8 +25,8 @@ interface SkyPalette {
 
 function skyFor(dim: WorldDimension, lighting: LightingMode, dark: boolean): SkyPalette {
   if (lighting === 'game') {
-    const grey = dark ? 0x292929 : 0xe4e4e4
-    return { zenith: grey, horizon: grey, ground: grey }
+    const gray = dark ? 0x292929 : 0xe4e4e4
+    return { zenith: gray, horizon: gray, ground: gray }
   }
   if (dim === 'nether') {
     return { zenith: 0x260d10, horizon: 0x541f1c, ground: 0x220c0d }
@@ -36,7 +39,6 @@ function skyFor(dim: WorldDimension, lighting: LightingMode, dark: boolean): Sky
     : { zenith: 0x5c96db, horizon: 0xb7d7f7, ground: 0x99b3cc }
 }
 
-/** Smooth vertical sky-gradient dome that always tracks the camera (expanded radius for large builds). */
 function createSkyDome(): {
   mesh: THREE.Mesh
   uniforms: {
@@ -122,7 +124,6 @@ export class WorldScene {
   private orientationPending = false
   private lastQuat: Orientation = [Number.NaN, Number.NaN, Number.NaN, Number.NaN]
 
-  // Smooth fly-to animation target
   private anim: {
     startPos: THREE.Vector3
     endPos: THREE.Vector3
@@ -269,28 +270,18 @@ export class WorldScene {
     // Fog disabled across all scales and modes so large builds and distant horizons stay crisp
     this.scene.fog = null
 
-    this.lights.clear()
+    clearLights(this.lights)
     if (this.lighting === 'game') {
-      const dir = (intensity: number, x: number, y: number, z: number): THREE.DirectionalLight => {
-        const l = new THREE.DirectionalLight(0xffffff, intensity * K)
-        l.position.set(x, y, z)
-        l.matrixAutoUpdate = false
-        l.updateMatrix()
-        return l
-      }
-      const amb = new THREE.AmbientLight(0xffffff, 0.56 * K)
-      amb.matrixAutoUpdate = false
-      amb.updateMatrix()
       this.lights.add(
-        amb,
-        dir(0.44, 0, 1, 0),
-        dir(0.22, 0, 0, 1),
-        dir(0.22, 0, 0, -1),
-        dir(0.1, 1, 0, 0),
-        dir(0.1, -1, 0, 0)
+        ...buildGameLights(undefined, {
+          ambient: 0.56,
+          top: 0.44,
+          ns: 0.22,
+          ew: 0.1,
+          staticMatrix: true
+        })
       )
     } else {
-      // Warm directional sunlight + cool sky/ground fill
       const sunColor = this.dim === 'nether' ? 0xffb380 : this.dim === 'end' ? 0xd8c8ff : 0xfff5e4
       const skyColor = this.dim === 'nether' ? 0x994433 : this.dim === 'end' ? 0x6b5a99 : 0xcfe4ff
       const groundColor =
@@ -320,7 +311,6 @@ export class WorldScene {
     this.invalidate()
   }
 
-  /** Switch between 3D Perspective, Isometric, and Top-Down 2D camera modes smoothly. */
   setCameraMode(mode: CameraMode): void {
     if (this.cameraMode === mode) return
     const target = this.controls.target.clone()
@@ -367,7 +357,6 @@ export class WorldScene {
     this.invalidate()
   }
 
-  /** Smoothly fly the camera to look at (x, y, z). */
   flyTo(x: number, y: number, z: number, distance?: number): void {
     const endTarget = new THREE.Vector3(x, y, z)
     const dir = this.activeCamera.position.clone().sub(this.controls.target)
@@ -390,7 +379,6 @@ export class WorldScene {
     this.invalidate()
   }
 
-  /** Jump immediately without animation (on first world load). */
   snapTo(x: number, y: number, z: number, distance = 150): void {
     this.anim = null
     const target = new THREE.Vector3(x, y, z)
@@ -410,7 +398,6 @@ export class WorldScene {
     this.invalidate()
   }
 
-  /** Orbit camera around current target by (yaw, pitch) radians (for AxisGizmo drag). */
   orbitBy(yaw: number, pitch: number): void {
     if (this.cameraMode === 'top') return
     const offset = this.activeCamera.position.clone().sub(this.controls.target)
@@ -424,7 +411,6 @@ export class WorldScene {
     this.invalidate()
   }
 
-  /** Turn camera to look from direction `dir` (for AxisGizmo bubble clicks). */
   lookFrom(dir: [number, number, number]): void {
     if (dir[1] > 0.9) {
       this.setCameraMode('top')
@@ -454,16 +440,10 @@ export class WorldScene {
    * (clicks / drags), checks only hires chunks whose bounding sphere intersects the ray first.
    */
   pickTerrain(clientX: number, clientY: number, exactHires = false): WorldCursor | null {
-    const rect = this.gl.domElement.getBoundingClientRect()
-    if (!rect.width || !rect.height) return null
-    this.ndcScratch.set(
-      ((clientX - rect.left) / rect.width) * 2 - 1,
-      -((clientY - rect.top) / rect.height) * 2 + 1
-    )
+    if (!pointerToNdc(this.gl.domElement, clientX, clientY, this.ndcScratch)) return null
     this.raycaster.setFromCamera(this.ndcScratch, this.activeCamera)
     const ray = this.raycaster.ray
 
-    // 1. On click/drag, pre-filter hires chunks by bounding sphere before triangle testing (typically 1-4 chunks)
     if (exactHires && this.streamer.hiresGroup.children.length > 0) {
       const candidates: THREE.Object3D[] = []
       for (const chunkGroup of this.streamer.hiresGroup.children) {
@@ -486,7 +466,6 @@ export class WorldScene {
       }
     }
 
-    // 2. Analytical heightfield ray-march across loaded hires + lowres heightmaps (< 0.05 ms)
     const hit = raymarchHeightfield(
       [ray.origin.x, ray.origin.y, ray.origin.z],
       [ray.direction.x, ray.direction.y, ray.direction.z],
@@ -495,7 +474,6 @@ export class WorldScene {
     )
     if (hit) return hit
 
-    // 3. Fallback horizontal ground plane at current target Y
     const plane = new THREE.Plane(UP, -this.controls.target.y)
     const pt = new THREE.Vector3()
     if (ray.intersectPlane(plane, pt)) {

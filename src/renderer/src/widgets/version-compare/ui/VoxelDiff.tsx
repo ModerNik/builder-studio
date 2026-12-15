@@ -1,5 +1,3 @@
-// Voxel diff: the bridge's diff(a, b, tint) writes lime (added), red (removed) and yellow (changed) stained glass
-// into builds/<name>/out/.diff/<a>__<b>/, drawn over b in the same viewer, each kind toggled on its own.
 import { useState, type ReactElement } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Wrench } from 'lucide-react'
@@ -7,7 +5,11 @@ import { Button } from '@/shared/ui/primitives/button'
 import { EmptyState } from '@/shared/ui/feedback/EmptyState'
 import { LoadingState } from '@/shared/ui/feedback/LoadingState'
 import { ViewerStage, ViewerToolbar, ViewerToolbarButton } from '@/entities/viewer/ui/ViewerOverlay'
-import { ViewerErrorCard, ViewerLoadingCard } from '@/entities/viewer/ui/ViewerCards'
+import {
+  PackStatusCard,
+  ViewerErrorCard,
+  ViewerLoadingCard
+} from '@/entities/viewer/ui/ViewerCards'
 import { cn } from '@/shared/lib/utils'
 import { buildUrl } from '@/shared/lib/urls'
 import { useAvailability } from '@/entities/availability/model/availability'
@@ -73,23 +75,9 @@ export function VoxelDiff({
       />
     )
   if (!pack.data)
-    return pack.isLoading ? (
+    return (
       <ViewerStage>
-        <ViewerLoadingCard label={`Preparing Minecraft ${minecraftVersion} textures…`} />
-      </ViewerStage>
-    ) : (
-      <ViewerStage>
-        <ViewerErrorCard
-          title={`Minecraft ${minecraftVersion} textures could not be prepared`}
-          details={String(pack.error ?? '')}
-          actions={
-            <Button variant="outline" asChild>
-              <Link to="/settings" search={{ section: 'minecraft' }}>
-                Open Settings
-              </Link>
-            </Button>
-          }
-        />
+        <PackStatusCard version={minecraftVersion} loading={pack.isLoading} error={pack.error} />
       </ViewerStage>
     )
   return (

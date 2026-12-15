@@ -2,7 +2,6 @@ import type { McbEvent } from './api'
 
 const PREFIX = '@mcb '
 
-/** An `@mcb {json}` line as an event; null for human lines, or for event lines that don't parse. */
 export function parseEvent(line: string): McbEvent | null {
   if (!line.startsWith(PREFIX)) return null
   try {
@@ -13,7 +12,6 @@ export function parseEvent(line: string): McbEvent | null {
   }
 }
 
-/** Splits a stream into lines: feed() chunks, get back the whole lines (CRLF or LF); flush() the rest. */
 export function lineSplitter(): { feed(chunk: string): string[]; flush(): string[] } {
   let rest = ''
   return {

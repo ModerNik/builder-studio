@@ -10,7 +10,6 @@ const tabs = [
   { id: 'materials', label: 'Materials', icon: Palette }
 ]
 
-/** The Editor dock's tabs, its only header: labels when all four fit, their icons below that. */
 export function EditorTabs(): ReactElement {
   return (
     <div className="@container/editor w-full min-w-0">

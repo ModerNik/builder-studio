@@ -64,15 +64,12 @@ describe('WorldWorkerPool', () => {
     const p2 = pool.readHires('/saves/w', 'overworld', 1, 2, '/cache', ac.signal)
     const p3 = pool.readHires('/saves/w', 'overworld', 3, 4, '/cache')
 
-    // Only p1 is dispatched because maxPerWorker = 1; p2 and p3 are queued
     expect(threads).toHaveLength(1)
     expect(threads[0].requests).toHaveLength(1)
 
-    // Abort p2 while queued — it must never be dispatched to the worker
     ac.abort()
     await expect(p2).rejects.toThrow(/aborted/i)
 
-    // Complete p1 -> p3 should dispatch immediately, skipping aborted p2
     const payload = new Uint8Array([1, 2, 3, 4]).buffer
     threads[0].emitMessage({ id: threads[0].requests[0].id, ok: true, buffer: payload })
     const res1 = await p1
@@ -81,7 +78,6 @@ describe('WorldWorkerPool', () => {
     expect(threads[0].requests).toHaveLength(2)
     expect(threads[0].requests[1].x).toBe(3)
 
-    // Crash worker during p3, then ensure a follow-up request respawns a fresh worker
     threads[0].emitError(new Error('worker boom'))
     await expect(p3).rejects.toThrow('worker boom')
 
@@ -96,7 +92,7 @@ describe('WorldWorkerPool', () => {
 })
 
 describe('WorldWorkerPool lifecycle', () => {
-  it('keeps a slot busy until a cancelled request replies, and stops idle workers', async () => {
+  it('keeps a slot busy until a canceled request replies, and stops idle workers', async () => {
     vi.useFakeTimers()
     const threads: FakeThread[] = []
     const pool = new WorldWorkerPool({
@@ -113,7 +109,7 @@ describe('WorldWorkerPool lifecycle', () => {
     const p2 = pool.readLowres('/saves/w', 'overworld', 1, 0, '/cache')
     ac.abort()
     await expect(p1).rejects.toThrow(/aborted/i)
-    expect(threads[0].requests).toHaveLength(1) // p2 waits for the cancelled read to finish
+    expect(threads[0].requests).toHaveLength(1)
     threads[0].emitMessage({ id: threads[0].requests[0].id, ok: true, buffer: null })
     expect(threads[0].requests).toHaveLength(2)
     threads[0].emitMessage({ id: threads[0].requests[1].id, ok: true, buffer: null })
@@ -123,7 +119,7 @@ describe('WorldWorkerPool lifecycle', () => {
     expect(threads[0].terminated).toBe(false)
     vi.advanceTimersByTime(1)
     expect(threads[0].terminated).toBe(true)
-    threads[0].emitExit(1) // the retired worker's exit is not a crash
+    threads[0].emitExit(1)
 
     const p3 = pool.readLowres('/saves/w', 'overworld', 2, 0, '/cache')
     expect(threads).toHaveLength(2)

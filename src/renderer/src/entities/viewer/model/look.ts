@@ -1,4 +1,3 @@
-// Camera presets for the live view; the look itself lives in the renderer module, shared with the engine.
 export {
   applyLook,
   DEFAULT_LOOK,
@@ -6,6 +5,7 @@ export {
   type LookOptions,
   type Scene
 } from '../lib/render/look'
+export { viewDir } from '../lib/render/three-utils'
 
 /** Camera presets, as tools/render/render.py VIEWS. yaw 0 = +z, 90 = +x, 180 = -z, 270 = -x. */
 export const VIEWS = {

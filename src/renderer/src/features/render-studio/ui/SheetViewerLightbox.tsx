@@ -1,4 +1,3 @@
-// Zoomable lightbox for agent-pushed render sheets (MCP `sheet` / embedded `show_sheet`).
 import { useState, type ReactElement } from 'react'
 import { Copy, Image } from 'lucide-react'
 import { TransformComponent, TransformWrapper } from 'react-zoom-pan-pinch'
@@ -47,7 +46,7 @@ export function SheetViewerLightbox({
             </Button>
           )}
         </div>
-        <div className="relative flex min-h-0 flex-1 overflow-hidden rounded-md bg-surface-viewer">
+        <div className="relative flex min-h-0 flex-1 overflow-hidden rounded-lg bg-surface-viewer">
           {!src || failed === src ? (
             <div className="m-auto">
               <EmptyState icon={Image} title="Render sheet could not be loaded">

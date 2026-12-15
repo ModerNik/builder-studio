@@ -1,5 +1,3 @@
-// Diagnostics in Settings › Advanced: every requirement checked again, the features they unlock, and a
-// report to copy when asking for help.
 import { type ReactElement } from 'react'
 import { Button } from '@/shared/ui/primitives/button'
 import {
@@ -34,7 +32,6 @@ const requirementName = (name: Requirement): string => ISSUES[name].name
 const time = (at: number): string =>
   new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
-/** Diagnostics: requirements (missing first) beside the features they unlock. */
 export function AvailabilityChecks({
   repair
 }: {
@@ -97,7 +94,7 @@ export function AvailabilityChecks({
               </h3>
               <Checklist
                 label="Requirements"
-                className="rounded-lg border border-border-default bg-surface-raised px-4"
+                className="rounded-2xl border border-border-default/80 bg-surface-raised px-4"
               >
                 {ordered.map((name) => {
                   const item = data.requirements[name]

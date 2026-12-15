@@ -1,5 +1,3 @@
-// Shared companion MCP connection snippets and chat prompts, reused by Settings › External agents
-// and the Agent panel's MCP popover so commands never drift out of sync.
 import { MCP_URL } from '@shared/constants'
 
 export type McpClientId = 'claude' | 'codex' | 'codex-timeout' | 'desktop'
@@ -49,7 +47,6 @@ export const MCP_CLIENT_SNIPPETS: readonly McpClientSnippet[] = [
   }
 ]
 
-/** Ready-to-paste prompt telling an external AI agent chat how to connect and work on the open build. */
 export function buildAgentChatPrompt(buildName?: string | null): string {
   const target = buildName?.trim()
   if (target) {
@@ -58,7 +55,6 @@ export function buildAgentChatPrompt(buildName?: string | null): string {
   return `Use the builder-studio MCP server (${MCP_URL}). Call guide() first, then help me with my current build in Builder Studio.`
 }
 
-/** Workspace-relative or absolute path to the embedded agent's .mcp.json configuration file. */
 export function workspaceMcpPath(workspace?: string | null): string {
   if (!workspace) return '<workspace>/.mcp.json'
   const sep = workspace.includes('\\') ? '\\' : '/'

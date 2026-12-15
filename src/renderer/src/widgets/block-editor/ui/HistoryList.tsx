@@ -1,5 +1,3 @@
-// The edit log (DESIGN › History list): oldest first, the current row marked, undone rows struck through and
-// still clickable. A click undoes or redoes to that row; Start is the build as the Workspace opened it.
 import { useState, type ReactElement } from 'react'
 import {
   FolderOpen,
@@ -48,9 +46,7 @@ export function HistoryList({
   onJump: (cursor: number) => void
   onUndo: () => void
   onRedo: () => void
-  /** Cells the saved hand edits change. */
   handEdits: number
-  /** Whether the hand edits are saved, saving or failed to save. */
   save?: SaveState
   onDiscard: () => void
   build: string
@@ -176,9 +172,9 @@ function Row({
         aria-current={current ? 'step' : undefined}
         onClick={onClick}
         className={cn(
-          'relative flex min-h-(--density-row) w-full items-center gap-2 rounded-sm px-2 text-start text-sm',
+          'relative flex min-h-(--density-row) w-full items-center gap-2 rounded-md px-2 text-start text-sm',
           'can-hover:hover:bg-surface-hover [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-fg-secondary',
-          'aria-[current=step]:bg-surface-active aria-[current=step]:before:absolute aria-[current=step]:before:inset-y-1 aria-[current=step]:before:start-0 aria-[current=step]:before:w-0.5 aria-[current=step]:before:rounded-full aria-[current=step]:before:bg-accent-solid',
+          'aria-[current=step]:bg-surface-active aria-[current=step]:before:absolute aria-[current=step]:before:inset-y-1 aria-[current=step]:before:start-0 aria-[current=step]:before:w-0.5 aria-[current=step]:before:rounded-full aria-[current=step]:before:bg-primary-solid',
           undone && 'text-fg-muted line-through',
           focusRing
         )}

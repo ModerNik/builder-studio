@@ -1,6 +1,3 @@
-// A toolbar of groups (one tab stop, arrow keys inside). `wrap` lets groups flow onto more rows; `overflow`
-// keeps one row and moves the groups that do not fit, from the end, into a More menu, measured by the
-// toolbar's own width so it works the same in a dock, a sheet or a full window.
 import { Fragment, useRef, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { DropdownMenu, Toolbar as RToolbar } from 'radix-ui'
 import { Ellipsis } from 'lucide-react'
@@ -10,7 +7,6 @@ import { chromeButton, menuContent } from '@/shared/ui/common/styles'
 
 export interface ToolbarGroup {
   id: string
-  /** Names the group for screen readers and heads it in the More menu. */
   label: string
   content: ReactNode
   /** The group as `DropdownMenu.Item`s, shown in More when the group does not fit. */
@@ -53,7 +49,6 @@ export function Toolbar({
 }: {
   label: string
   groups: ToolbarGroup[]
-  /** Always shown at the far end (e.g. the primary action); never moves into More. */
   end?: ReactNode
   mode?: 'wrap' | 'overflow'
   className?: string

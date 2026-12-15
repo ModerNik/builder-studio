@@ -1,4 +1,3 @@
-// Settings: seven sections in a rail (a drill-in list on phone), one section at a time; only the pane scrolls.
 import type { ReactElement } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import {

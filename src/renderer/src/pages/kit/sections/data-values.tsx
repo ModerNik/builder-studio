@@ -11,7 +11,6 @@ import { Cell, Grid, Narrow, Sub } from '../composites-demo'
 
 export const meta = { group: 'Data display', title: 'Values and read-outs' }
 
-// measured block colours as the app reads them from block_colors.json (sample values)
 const BLOCKS: [string, string | null, number][] = [
   ['minecraft:stone_bricks', 'rgb(122,121,122)', 4210],
   ['minecraft:spruce_planks', 'rgb(115,85,49)', 1876],
@@ -75,7 +74,7 @@ export default function DataValues(): ReactElement {
       </Sub>
       <Sub
         title="BlockChip and Swatch"
-        note="A block's measured colour beside its short id; the full state is the tooltip. An unknown colour shows a dashed outline."
+        note="A block's measured color beside its short id; the full state is the tooltip. An unknown color shows a dashed outline."
       >
         <Grid min="18rem">
           <Cell label="Material list rows">
@@ -106,7 +105,7 @@ export default function DataValues(): ReactElement {
       </Sub>
       <Sub
         title="CoordinateReadout"
-        note="x / y / z with the axis colours; copy puts “x y z” on the clipboard in game order."
+        note="x / y / z with the axis colors; copy puts “x y z” on the clipboard in game order."
       >
         <Cell label="Paste position and a picked cell">
           <div className="flex flex-col gap-2">

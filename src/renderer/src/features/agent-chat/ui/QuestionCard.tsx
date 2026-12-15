@@ -1,4 +1,3 @@
-// Step-by-step interactive quiz card for model questions (Claude AskUserQuestion & Codex request_user_input).
 import { useId, useState, type ReactElement } from 'react'
 import { Check, MessageCircleQuestion } from 'lucide-react'
 import type { AgentQuestion } from '@shared/api'
@@ -108,13 +107,13 @@ export function QuestionCard({
     <section
       aria-labelledby={titleId}
       className={cn(
-        'flex min-w-0 flex-col gap-2.5 rounded-lg border border-accent-subtle-border bg-surface-raised p-3',
+        'flex min-w-0 flex-col gap-2.5 rounded-2xl border border-primary-subtle-border bg-surface-raised p-2',
         className
       )}
     >
       <div className="flex min-w-0 items-center justify-between gap-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-          <MessageCircleQuestion aria-hidden className="size-4 shrink-0 text-accent-text" />
+          <MessageCircleQuestion aria-hidden className="size-4 shrink-0 text-primary-text" />
           {multiStep ? (
             <div role="tablist" aria-label="Questions" className="flex min-w-0 flex-wrap gap-1">
               {questions.map((q, i) => {
@@ -131,9 +130,9 @@ export function QuestionCard({
                       setHoveredPreview(null)
                     }}
                     className={cn(
-                      'focus-ring inline-flex h-6 max-w-full cursor-pointer items-center gap-1 rounded-sm border px-2 text-xs font-medium transition-[color,background-color,border-color] duration-fast ease-standard',
+                      'focus-ring inline-flex h-6 max-w-full cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium transition-[color,background-color,border-color] duration-fast ease-standard',
                       active
-                        ? 'border-accent-subtle-border bg-accent-subtle text-accent-text'
+                        ? 'border-primary-subtle-border bg-primary-subtle text-primary-text'
                         : 'border-border-default text-fg-secondary can-hover:bg-surface-hover can-hover:text-fg'
                     )}
                   >
@@ -172,32 +171,33 @@ export function QuestionCard({
         >
           {current.options.map((opt) => {
             const isPicked = picked.includes(opt.label)
+            const cardClass = cn(
+              'flex min-h-(--density-row) min-w-0 cursor-pointer items-start gap-2.5 rounded-md border p-2 transition-[border-color,background-color] duration-fast ease-standard',
+              isPicked
+                ? 'border-primary-solid bg-primary-subtle'
+                : 'border-border-default bg-surface-panel can-hover:border-border-strong can-hover:bg-surface-hover'
+            )
+            const previewHandlers = {
+              onMouseEnter: () => opt.preview && setHoveredPreview(opt.preview),
+              onMouseLeave: () => setHoveredPreview(null)
+            }
+            const body = (
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-base font-medium wrap-anywhere text-fg">{opt.label}</span>
+                {opt.description && (
+                  <span className="text-sm wrap-anywhere text-fg-secondary">{opt.description}</span>
+                )}
+              </span>
+            )
             if (current.multiSelect) {
               return (
-                <label
-                  key={opt.label}
-                  onMouseEnter={() => opt.preview && setHoveredPreview(opt.preview)}
-                  onMouseLeave={() => setHoveredPreview(null)}
-                  className={cn(
-                    'flex min-h-(--density-row) min-w-0 cursor-pointer items-start gap-2.5 rounded-md border p-2 transition-[border-color,background-color] duration-fast ease-standard',
-                    isPicked
-                      ? 'border-accent-solid bg-accent-subtle'
-                      : 'border-border-default bg-surface-panel can-hover:border-border-strong can-hover:bg-surface-hover'
-                  )}
-                >
+                <label key={opt.label} {...previewHandlers} className={cardClass}>
                   <Checkbox
                     checked={isPicked}
                     onCheckedChange={() => toggleMulti(opt.label)}
                     className="mt-0.5"
                   />
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="text-base font-medium wrap-anywhere text-fg">{opt.label}</span>
-                    {opt.description && (
-                      <span className="text-sm wrap-anywhere text-fg-secondary">
-                        {opt.description}
-                      </span>
-                    )}
-                  </span>
+                  {body}
                 </label>
               )
             }
@@ -208,33 +208,20 @@ export function QuestionCard({
                 role="radio"
                 aria-checked={isPicked}
                 onClick={() => pickSingle(opt.label)}
-                onMouseEnter={() => opt.preview && setHoveredPreview(opt.preview)}
-                onMouseLeave={() => setHoveredPreview(null)}
+                {...previewHandlers}
                 onFocus={() => opt.preview && setHoveredPreview(opt.preview)}
-                className={cn(
-                  'focus-ring flex min-h-(--density-row) w-full min-w-0 cursor-pointer items-start gap-2.5 rounded-md border p-2 text-left transition-[border-color,background-color] duration-fast ease-standard',
-                  isPicked
-                    ? 'border-accent-solid bg-accent-subtle'
-                    : 'border-border-default bg-surface-panel can-hover:border-border-strong can-hover:bg-surface-hover'
-                )}
+                className={cn('focus-ring w-full text-left', cardClass)}
               >
                 <span
                   aria-hidden
                   className={cn(
                     'mt-1 flex size-4 shrink-0 items-center justify-center rounded-full border bg-surface-sunken',
-                    isPicked ? 'border-accent-solid' : 'border-border-strong'
+                    isPicked ? 'border-primary-solid' : 'border-border-strong'
                   )}
                 >
-                  {isPicked && <span className="size-2 rounded-full bg-accent-solid" />}
+                  {isPicked && <span className="size-2 rounded-full bg-primary-solid" />}
                 </span>
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-base font-medium wrap-anywhere text-fg">{opt.label}</span>
-                  {opt.description && (
-                    <span className="text-sm wrap-anywhere text-fg-secondary">
-                      {opt.description}
-                    </span>
-                  )}
-                </span>
+                {body}
               </button>
             )
           })}

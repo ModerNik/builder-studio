@@ -172,7 +172,6 @@ describe('world-mesher winding and greedy optimization', () => {
     })
 
     const res = meshHires(2, new Uint8Array(encoded).buffer)
-    // 6 faces * 2 triangles = 12 triangles
     expect(assertOutwardWinding(res.buckets[0], 'hires opaque')).toBe(12)
 
     // Solid 3x3x3 cube at x=2..4, y=1..3, z=2..4: center block (3,2,3) is fully enclosed -> 6 * 9 = 54 faces = 108 tris
@@ -197,7 +196,7 @@ describe('world-mesher winding and greedy optimization', () => {
     expect(assertOutwardWinding(cubeRes.buckets[0], 'hires 3x3x3 cube')).toBe(108)
   })
 
-  it('culls faces between neighbouring leaf blocks of any kind (fast leaves)', () => {
+  it('culls faces between neighboring leaf blocks of any kind (fast leaves)', () => {
     // 3x3x3 leaves mixing two leaf types: only the 54 outer faces remain, inner shared faces are culled
     const blocks = new Uint16Array(16 * 5 * 16)
     for (let y = 1; y <= 3; y++) {
@@ -257,7 +256,6 @@ describe('world-mesher winding and greedy optimization', () => {
     const height = 2
     const blocks = new Uint16Array(16 * height * 16)
     const surfaceY = new Int16Array(256).fill(NO_HEIGHT)
-    // Fill an entire 16x16 sheet of water at ly=1
     for (let z = 0; z < 16; z++) {
       for (let x = 0; x < 16; x++) {
         blocks[(1 << 8) | (z << 4) | x] = 1

@@ -1,9 +1,7 @@
-// The Design log's reads, writes, file reveal, and sheet clipboard copy.
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { queryClient, studio } from '@/shared/api/studio'
-import { fetchImageBytes } from '@/shared/lib/image-clipboard'
-import { errorText } from '@/entities/build/model/workspace'
+import { copyImageToClipboard, errorText } from '@/entities/build/model/workspace'
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- the screen reads both queries
 export function useDesignLog(name: string) {
@@ -35,12 +33,5 @@ export async function revealDesign(name: string): Promise<void> {
   }
 }
 
-export async function copySheetImage(src: string): Promise<void> {
-  try {
-    const bytes = await fetchImageBytes(src)
-    await studio.render.copyImage(bytes)
-    toast.success('Sheet copied to clipboard')
-  } catch (e) {
-    toast.error(errorText(e))
-  }
-}
+export const copySheetImage = (src: string): Promise<void> =>
+  copyImageToClipboard(src, 'Sheet copied to clipboard')

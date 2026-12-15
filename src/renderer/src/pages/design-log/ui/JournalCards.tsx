@@ -1,5 +1,3 @@
-// Presentational cards for the Structured Build Journal: Status summary, Brief/Decisions sections,
-// collapsible Review round cards with clickable sheets and clean pin rows, and Export cards.
 import type { ReactElement } from 'react'
 import {
   Check,
@@ -29,7 +27,7 @@ export function StatusSummaryCard({ rows }: { rows: StatusRow[] }): ReactElement
     <section
       id="section-status"
       aria-labelledby="status-heading"
-      className="scroll-mt-4 rounded-lg border border-border-default bg-surface-raised p-4 focus:outline-none"
+      className="scroll-mt-4 rounded-2xl border border-border-default/80 bg-surface-raised p-4 focus:outline-none"
     >
       <div className="mb-3 flex items-baseline justify-between gap-2">
         <h2 id="status-heading" className="text-sm font-semibold text-fg">
@@ -69,7 +67,7 @@ export function BriefPromptCard({ onWrite }: { onWrite: () => void }): ReactElem
   return (
     <section
       aria-label="Brief"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-border-default bg-surface-panel px-4 py-3"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-border-default bg-surface-panel px-4 py-3"
     >
       <div className="flex min-w-0 items-center gap-2.5">
         <FileText aria-hidden className="size-4 shrink-0 text-fg-muted" />
@@ -92,7 +90,7 @@ export function SectionCard({ section }: { section: JournalSection }): ReactElem
     <section
       id={section.id}
       aria-labelledby={`${section.id}-title`}
-      className="scroll-mt-4 rounded-lg border border-border-default bg-surface-raised p-4 focus:outline-none sm:p-5"
+      className="scroll-mt-4 rounded-2xl border border-border-default/80 bg-surface-raised p-4 focus:outline-none sm:p-5"
     >
       <div className="mb-3 flex items-baseline justify-between gap-2">
         <h2 id={`${section.id}-title`} className="text-md font-semibold text-fg">
@@ -132,7 +130,7 @@ export function RoundCard({
     <article
       id={entry.id}
       aria-labelledby={`${entry.id}-title`}
-      className="scroll-mt-4 overflow-hidden rounded-lg border border-border-default bg-surface-raised focus:outline-none"
+      className="scroll-mt-4 overflow-hidden rounded-2xl border border-border-default/80 bg-surface-raised focus:outline-none"
     >
       <Collapsible open={open} onOpenChange={onOpenChange}>
         <CollapsibleTrigger asChild>
@@ -233,7 +231,7 @@ export function RoundCard({
                         className="flex flex-col gap-0.5 px-3 py-2 text-sm"
                       >
                         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                          <span className="font-mono text-xs font-medium text-accent-text tabular-nums">
+                          <span className="font-mono text-xs font-medium text-primary-text tabular-nums">
                             #{pin.n}
                           </span>
                           <span className="font-mono text-xs text-fg-muted">
@@ -261,56 +259,30 @@ export function RoundCard({
   )
 }
 
-export function ExportCard({
+export function JournalEntryCard({
   entry
 }: {
-  entry: Extract<JournalEntry, { kind: 'export' }>
+  entry: Extract<JournalEntry, { kind: 'export' | 'note' }>
 }): ReactElement {
   const dateLabel = entry.date ? formatShortDate(entry.date) : null
+  const isExport = entry.kind === 'export'
   return (
     <article
       id={entry.id}
       aria-labelledby={`${entry.id}-title`}
-      className="scroll-mt-4 rounded-lg border border-border-default bg-surface-raised p-4 focus:outline-none"
+      className="scroll-mt-4 rounded-2xl border border-border-default/80 bg-surface-raised p-4 focus:outline-none"
     >
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span
-          aria-hidden
-          className="flex size-6 shrink-0 items-center justify-center rounded-md bg-success-subtle text-success-text"
-        >
-          <Rocket className="size-3.5" />
-        </span>
-        <h3 id={`${entry.id}-title`} className="min-w-0 flex-1 text-base font-medium text-fg">
-          {entry.title}
-        </h3>
-        {entry.archived && <Badge variant="outline">Archived</Badge>}
-        {dateLabel && (
-          <span className="shrink-0 font-mono text-xs text-fg-muted tabular-nums">{dateLabel}</span>
+      <div className={cn('flex flex-wrap items-center gap-2', isExport ? 'mb-3' : 'mb-2')}>
+        {isExport ? (
+          <span
+            aria-hidden
+            className="flex size-6 shrink-0 items-center justify-center rounded-md bg-success-subtle text-success-text"
+          >
+            <Rocket className="size-3.5" />
+          </span>
+        ) : (
+          <StickyNote aria-hidden className="size-4 shrink-0 text-fg-muted" />
         )}
-      </div>
-      {entry.body && (
-        <Prose variant="log" className="max-w-none">
-          {entry.body}
-        </Prose>
-      )}
-    </article>
-  )
-}
-
-export function JournalNoteCard({
-  entry
-}: {
-  entry: Extract<JournalEntry, { kind: 'note' }>
-}): ReactElement {
-  const dateLabel = entry.date ? formatShortDate(entry.date) : null
-  return (
-    <article
-      id={entry.id}
-      aria-labelledby={`${entry.id}-title`}
-      className="scroll-mt-4 rounded-lg border border-border-default bg-surface-raised p-4 focus:outline-none"
-    >
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <StickyNote aria-hidden className="size-4 shrink-0 text-fg-muted" />
         <h3 id={`${entry.id}-title`} className="min-w-0 flex-1 text-base font-medium text-fg">
           {entry.title}
         </h3>

@@ -1,10 +1,8 @@
-// Settings › Minecraft: pure helpers for visible and addable game-file versions.
 import type { Settings } from '@shared/api'
 import { MINECRAFT_VERSIONS } from '@shared/minecraft'
 
 export type MinecraftFilesMap = NonNullable<Settings['minecraftFiles']>
 
-/** Versions shown in Settings › Minecraft: the default target plus explicitly configured overrides, newest first. */
 export function visibleMinecraftVersions(
   target: string,
   configured: MinecraftFilesMap | undefined
@@ -14,13 +12,12 @@ export function visibleMinecraftVersions(
   )
 }
 
-/** Supported versions not yet listed, in chronological order (MinecraftVersionSelect reverses them). */
+/** Chronological order because MinecraftVersionSelect reverses the list. */
 export function addableMinecraftVersions(visible: readonly string[]): string[] {
   const shown = new Set(visible)
   return MINECRAFT_VERSIONS.filter((version) => !shown.has(version))
 }
 
-/** Preselected version when opening Add version: newest detected installation not yet listed, else newest addable. */
 export function defaultAddVersion(
   addable: readonly string[],
   installed: readonly { version: string; jar: string }[]
@@ -32,7 +29,6 @@ export function defaultAddVersion(
   return addable.at(-1) ?? ''
 }
 
-/** Adds or replaces a version's file overrides, trimming whitespace and omitting blank fields. */
 export function withVersionFiles(
   configured: MinecraftFilesMap | undefined,
   version: string,
@@ -46,7 +42,6 @@ export function withVersionFiles(
   return { ...configured, [version]: entry }
 }
 
-/** Removes a version's explicit override entry from minecraftFiles. */
 export function withoutVersionFiles(
   configured: MinecraftFilesMap | undefined,
   version: string

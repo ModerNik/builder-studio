@@ -1,4 +1,3 @@
-// Proto options per build, remembered between runs (a per-machine convenience, so localStorage).
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { studio } from '@/shared/api/studio'
@@ -35,7 +34,7 @@ export const useRunOptions = create<Store>()(
   )
 )
 
-/** Start a build job. Full writes outside the repo (the schematics folder), so it asks first, and it builds
+/** Full writes outside the repo (the schematics folder), so it asks first, and it builds
  *  the whole thing under the build's own name: the proto's name and window don't apply. */
 export async function runJob(
   build: string,

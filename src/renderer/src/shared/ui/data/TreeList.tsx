@@ -5,17 +5,11 @@ import { treeKey, visibleRows, type TreeNode } from './tree'
 
 export type TreeItem = TreeNode & {
   icon?: LucideIcon
-  /** Right-aligned extra: a count, a status, a line number. */
   meta?: ReactNode
-  /** Second, muted line: a code line, a description. */
   detail?: string
   children?: TreeItem[]
 }
 
-/**
- * A nested list with expand, select and full keyboard use (the ARIA tree pattern): arrows move and
- * open, Home/End jump, Enter selects, Space or Ctrl/Shift-click adds to the selection.
- */
 export function TreeList({
   items,
   label,
@@ -25,10 +19,8 @@ export function TreeList({
   className
 }: {
   items: TreeItem[]
-  /** Accessible name of the tree: "Parts of v3". */
   label: string
   selected?: string[]
-  /** add: Space, Ctrl or Shift was held, so the id toggles in the selection instead of replacing it. */
   onSelect?: (id: string, add: boolean) => void
   defaultExpanded?: string[]
   className?: string
@@ -97,7 +89,7 @@ export function TreeList({
               'group flex min-h-(--density-row) cursor-default items-center gap-1.5 rounded-md pr-2 select-none',
               'transition-colors duration-(--dur-fast) hover:bg-surface-hover',
               'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
-              isSelected && 'bg-accent-subtle text-fg hover:bg-accent-subtle'
+              isSelected && 'bg-primary-subtle text-fg hover:bg-primary-subtle'
             )}
           >
             {hasChildren ? (
@@ -124,7 +116,7 @@ export function TreeList({
                 aria-hidden
                 className={cn(
                   'size-3.5 shrink-0',
-                  isSelected ? 'text-accent-text' : 'text-fg-muted'
+                  isSelected ? 'text-primary-text' : 'text-fg-muted'
                 )}
               />
             )}

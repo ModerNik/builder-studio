@@ -79,7 +79,6 @@ function DropdownMenuItem({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Item> & {
   inset?: boolean
-  /** destructive: danger text, for Delete and Discard. */
   variant?: 'default' | 'destructive'
 }): React.ReactElement {
   return (
@@ -108,7 +107,7 @@ function DropdownMenuCheckboxItem({
     >
       <span className={menuIndicator}>
         <DropdownMenuPrimitive.ItemIndicator>
-          <CheckIcon className="text-accent-text!" />
+          <CheckIcon className="text-primary-text!" />
         </DropdownMenuPrimitive.ItemIndicator>
       </span>
       {children}
@@ -133,9 +132,9 @@ function DropdownMenuRadioItem({
       <span className={menuIndicator}>
         <DropdownMenuPrimitive.ItemIndicator>
           {check ? (
-            <CheckIcon className="text-accent-text!" />
+            <CheckIcon className="text-primary-text!" />
           ) : (
-            <CircleIcon className="size-2 fill-current text-accent-text!" />
+            <CircleIcon className="size-2 fill-current text-primary-text!" />
           )}
         </DropdownMenuPrimitive.ItemIndicator>
       </span>
@@ -174,7 +173,6 @@ function DropdownMenuSeparator({
   )
 }
 
-/** The shortcut at the end of a row, e.g. "Ctrl+D". Decorative: the app binds keys elsewhere. */
 function DropdownMenuShortcut({
   className,
   ...props

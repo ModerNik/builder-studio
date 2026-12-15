@@ -3,7 +3,7 @@ import { useShortcuts } from '@/shared/lib/shortcuts'
 import { usePerfHud } from '../model/perf'
 import { PerfHudPanel } from './PerfHudPanel'
 
-/** Dev-only floating performance HUD, toggled with Ctrl+Shift+P. Shell lazy-loads it in development only. */
+/** Shell lazy-loads this in development only. */
 export default function PerfHud(): ReactElement | null {
   const [open, setOpen] = useState(false)
   const groups = usePerfHud(open)

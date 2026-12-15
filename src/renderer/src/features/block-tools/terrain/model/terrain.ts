@@ -1,6 +1,3 @@
-// Terrain (DESIGN › Tool options): a heightmap brush. Each column in a round footprint has a top block; Raise
-// and Lower move it up or down by the strength (less toward the edge), Smooth moves it toward its neighbours'
-// mean and Flatten toward the height where the stroke started. Raised cells copy the column's top block.
 import type { Cell } from '@/entities/viewer/model/inspection'
 import type { Change, Read } from '@/entities/block-edit/model/edit'
 import { cellKey } from '@/entities/block-edit/model/geometry'
@@ -14,13 +11,12 @@ export interface TerrainOptions {
 /** How far above and below the pointer a column's top is looked for. */
 const REACH = 16
 
-/** One pass of the terrain brush centred on the column of `at`; `from` is where the stroke started. */
+/** One pass of the terrain brush centered on the column of `at`; `from` is where the stroke started. */
 export function terrainAt(o: TerrainOptions, at: Cell, read: Read, from: Cell = at): Change[] {
   const r = o.size / 2
   const span = Math.ceil(r)
   const lo = at[1] - REACH
   const tops = new Map<string, number | null>()
-  // the column's highest block within reach of the pointer, or null where there is none
   const topOf = (x: number, z: number): number | null => {
     const k = cellKey([x, z])
     if (!tops.has(k)) {
@@ -38,7 +34,7 @@ export function terrainAt(o: TerrainOptions, at: Cell, read: Read, from: Cell = 
       const [x, z] = [at[0] + dx, at[2] + dz]
       const top = topOf(x, z)
       if (top === null) continue
-      // full strength at the centre, at least one block out to the edge
+      // full strength at the center, at least one block out to the edge
       const amount = Math.max(1, Math.round(o.strength * (1 - (d / (r + 1)) ** 2)))
       const goal =
         o.mode === 'raise'
@@ -54,7 +50,6 @@ export function terrainAt(o: TerrainOptions, at: Cell, read: Read, from: Cell = 
   return out
 }
 
-/** The mean top of a column and its eight neighbours that have one. */
 function meanTop(
   x: number,
   z: number,

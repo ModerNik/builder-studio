@@ -1,11 +1,27 @@
+import { randomUUID } from 'crypto'
 import { dirname, isAbsolute, relative, resolve, sep } from 'path'
 import { existsSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
 
-/** tmp + rename, so a reader (the agent, the watcher) never sees half a file. */
-export function writeAtomic(file: string, content: string | Uint8Array): void {
-  const tmp = `${file}.${process.pid}.tmp`
-  writeFileSync(tmp, content)
+/** Repo-relative `.litematic` draft/version path; captures [build, stem]. */
+export const VERSION_PATH = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/([\w.-]+)\.litematic$/
+
+export const isMissing = (e: unknown): boolean => (e as NodeJS.ErrnoException)?.code === 'ENOENT'
+
+export const ignoreMissing =
+  <T>(fallback: T) =>
+  (e: unknown): T => {
+    if (isMissing(e)) return fallback
+    throw e
+  }
+
+export function writeAtomic(
+  file: string,
+  content: string | Uint8Array,
+  options?: { mode?: number }
+): void {
+  const tmp = `${file}.${process.pid}.${randomUUID()}.tmp`
   try {
+    writeFileSync(tmp, content, { ...options, flag: 'wx' })
     renameSync(tmp, file)
   } catch (e) {
     rmSync(tmp, { force: true })
@@ -58,7 +74,6 @@ export function servedFile(url: string, roots: FileRoots): string | null {
   return null
 }
 
-/** `rel` resolved under `root`, or null when it would escape it (`..`, absolute paths, other drives). */
 export function under(root: string, rel: string): string | null {
   if (!root || rel.split(/[\\/]/).includes('..') || isAbsolute(rel) || /^[a-zA-Z]:/.test(rel))
     return null
@@ -67,11 +82,16 @@ export function under(root: string, rel: string): string | null {
   return r && !r.startsWith('..' + sep) && r !== '..' && !isAbsolute(r) ? full : null
 }
 
+export function nearestExistingAncestor(path: string): string {
+  let existing = path
+  while (!existsSync(existing) && dirname(existing) !== existing) existing = dirname(existing)
+  return existing
+}
+
 /** Resolve existing ancestors too, so Windows short-path aliases cannot bypass root comparisons. */
 export function canonicalPath(path: string): string {
   const full = resolve(path)
-  let existing = full
-  while (!existsSync(existing) && dirname(existing) !== existing) existing = dirname(existing)
+  const existing = nearestExistingAncestor(full)
   return resolve(realpathSync.native(existing), relative(existing, full))
 }
 
@@ -79,10 +99,8 @@ export function canonicalPath(path: string): string {
 export function toolPath(root: string, rel: string): string {
   const file = under(root, rel)
   if (!file) throw new Error('Application tool path must stay inside the workspace')
-  let existing = file
-  while (!existsSync(existing) && dirname(existing) !== existing) existing = dirname(existing)
   const realRoot = realpathSync(root)
-  const real = realpathSync(existing)
+  const real = realpathSync(nearestExistingAncestor(file))
   if (real !== realRoot && !under(realRoot, relative(realRoot, real)))
     throw new Error('Application tool path escapes the workspace through a link')
   return file

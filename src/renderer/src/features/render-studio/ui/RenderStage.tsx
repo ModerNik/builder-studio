@@ -1,4 +1,3 @@
-// Chrome-free live WebGL stage for Render Studio: hosts CinematicRenderer, WYSIWYG aspect frame, guides, and camera bar.
 import {
   forwardRef,
   useEffect,
@@ -10,13 +9,7 @@ import {
   type ReactElement
 } from 'react'
 import { Pyramid, RefreshCw, RotateCcw } from 'lucide-react'
-import {
-  acquireResources,
-  loadResources,
-  releaseResources,
-  type BlockColorMap,
-  type Resources
-} from '@/entities/viewer/lib/render'
+import { acquirePack, fetchBlockColors, releasePack } from '@/entities/viewer/lib/pack'
 import { CinematicRenderer } from '@/entities/viewer/lib/cinematic/CinematicRenderer'
 import {
   STUDIO_CAMERA_PRESETS,
@@ -25,13 +18,28 @@ import {
   type StudioSettings
 } from '@/entities/viewer/lib/cinematic/presets'
 import { composeContactSheet } from '@/entities/viewer/lib/cinematic/compose'
-import { resourceUrl } from '@/shared/lib/urls'
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/primitives/button'
 import { Tip } from '@/shared/ui/common/Tip'
-import { ViewerErrorCard, ViewerLoadingCard } from '@/entities/viewer/ui/ViewerCards'
+import {
+  PackStatusCard,
+  ViewerErrorCard,
+  ViewerLoadingCard
+} from '@/entities/viewer/ui/ViewerCards'
 import { ViewerOverlay } from '@/entities/viewer/ui/ViewerOverlay'
 import './render-studio.css'
+
+export interface CaptureSheetOptions {
+  views: StudioCameraPreset[]
+  width: number
+  tileWidth?: number
+  ssaa: 1 | 2
+  autoCrop: boolean
+  labels: boolean
+  fov: number
+  transparent: boolean
+  bgColor: string
+}
 
 export interface RenderStageHandle {
   captureSingle: (
@@ -40,30 +48,34 @@ export interface RenderStageHandle {
     ssaa: 1 | 2,
     autoCrop: boolean
   ) => HTMLCanvasElement | null
-  captureSheet: (opts: {
-    views: StudioCameraPreset[]
-    width: number
-    ssaa: 1 | 2
-    autoCrop: boolean
-    labels: boolean
-    fov: number
-    transparent: boolean
-    bgColor: string
-  }) => {
+  captureSheet: (opts: CaptureSheetOptions) => {
     sheet: HTMLCanvasElement
     tiles: { id: StudioCameraPreset; label: string; canvas: HTMLCanvasElement }[]
   } | null
-  framePreset: (preset: StudioCameraPreset) => void
-  resetCamera: () => void
 }
 
-async function fetchBlockColors(): Promise<BlockColorMap | null> {
-  try {
-    const r = await fetch(resourceUrl('lib/mcb/data/block_colors.json'))
-    return r.ok ? ((await r.json()) as { colors: BlockColorMap }).colors : null
-  } catch {
-    return null
-  }
+function renderContactSheet(
+  renderer: CinematicRenderer,
+  opts: CaptureSheetOptions
+): {
+  sheet: HTMLCanvasElement
+  tiles: { id: StudioCameraPreset; label: string; canvas: HTMLCanvasElement }[]
+} {
+  const tileW =
+    opts.tileWidth ?? Math.max(480, Math.round(opts.width / (opts.views.length <= 4 ? 2 : 3)))
+  const tiles = renderer.captureAngles(opts.views, {
+    tileWidth: tileW,
+    tileHeight: Math.round((tileW * 3) / 4),
+    ssaa: opts.ssaa,
+    autoCrop: opts.autoCrop,
+    fov: opts.fov
+  })
+  const sheet = composeContactSheet(tiles, {
+    width: opts.width,
+    background: opts.transparent ? null : opts.bgColor,
+    labels: opts.labels
+  })
+  return { sheet, tiles }
 }
 
 const QUICK_VIEWS: StudioCameraPreset[] = ['iso_se', 'iso_ne', 'iso_nw', 'iso_sw', 'top', 'eye_s']
@@ -131,7 +143,6 @@ export const RenderStage = forwardRef<
   const [sheetBusy, setSheetBusy] = useState(false)
   const pointerStart = useRef<{ x: number; y: number } | null>(null)
 
-  // Observe outer stage dimensions to compute the exact WYSIWYG aspect-ratio viewport frame
   useEffect(() => {
     const stage = stageRef.current
     if (!stage) return
@@ -157,7 +168,6 @@ export const RenderStage = forwardRef<
     return () => ro.disconnect()
   }, [])
 
-  // Mount one CinematicRenderer per pack
   useEffect(() => {
     if (!packUrl || !holderRef.current) return
     const holder = holderRef.current
@@ -167,13 +177,7 @@ export const RenderStage = forwardRef<
     let disposed = false
     let cleanup = (): void => {}
 
-    const load = async (): Promise<Resources> => {
-      const res = await fetch(packUrl)
-      if (!res.ok) throw new Error(`texture pack: ${res.status}`)
-      return loadResources(await res.arrayBuffer())
-    }
-
-    void acquireResources(`pack:${packUrl}`, load)
+    void acquirePack(packUrl)
       .catch(() => null)
       .then(async (res) => {
         const colors = res ? null : await fetchBlockColors()
@@ -202,12 +206,11 @@ export const RenderStage = forwardRef<
         sheetRafRef.current = null
       }
       cleanup()
-      releaseResources(`pack:${packUrl}`)
+      releasePack(packUrl)
       canvas.remove()
     }
   }, [packUrl])
 
-  // Load schematic + optional hand edits
   const activeEdits = settings.includeEdits ? edits : EMPTY_EDITS
   useEffect(() => {
     const renderer = rendererRef.current
@@ -254,28 +257,24 @@ export const RenderStage = forwardRef<
     }
   }, [ready, sourceUrl, activeEdits])
 
-  // Live look updates
   useEffect(() => {
     const renderer = rendererRef.current
     if (!ready || !renderer || !loaded) return
     renderer.applyLook(settings)
   }, [ready, loaded, settings])
 
-  // Live projection & FOV updates
   useEffect(() => {
     const renderer = rendererRef.current
     if (!ready || !renderer || !loaded) return
     renderer.setProjection(settings.projection, settings.fov)
   }, [ready, loaded, settings.projection, settings.fov])
 
-  // Live cutaway updates
   useEffect(() => {
     const renderer = rendererRef.current
     if (!ready || !renderer || !loaded) return
     renderer.setClipY(clipY)
   }, [ready, loaded, clipY])
 
-  // Refresh live contact-sheet preview when switching to Sheet mode or changing angles/look/cutaway
   const refreshSheetPreview = (): void => {
     const renderer = rendererRef.current
     if (!renderer || !loaded || !settings.sheetViews.length) return
@@ -286,17 +285,16 @@ export const RenderStage = forwardRef<
       if (rendererRef.current !== renderer) return
       try {
         const cur = latest.current.settings
-        const tiles = renderer.captureAngles(cur.sheetViews, {
+        const { sheet } = renderContactSheet(renderer, {
+          views: cur.sheetViews,
+          width: 1440,
           tileWidth: 640,
-          tileHeight: 480,
           ssaa: 1,
           autoCrop: cur.autoCrop,
-          fov: cur.fov
-        })
-        const sheet = composeContactSheet(tiles, {
-          width: 1440,
-          background: cur.backdrop === 'transparent' ? null : cur.bgColor,
-          labels: cur.sheetLabels
+          labels: cur.sheetLabels,
+          fov: cur.fov,
+          transparent: cur.backdrop === 'transparent',
+          bgColor: cur.bgColor
         })
         setSheetPreviewUrl(sheet.toDataURL('image/png'))
       } finally {
@@ -329,36 +327,12 @@ export const RenderStage = forwardRef<
       captureSheet: (opts) => {
         const renderer = rendererRef.current
         if (!renderer || !loaded || !opts.views.length) return null
-        const tileW = Math.max(480, Math.round(opts.width / (opts.views.length <= 4 ? 2 : 3)))
-        const tileH = Math.round((tileW * 3) / 4)
-        const tiles = renderer.captureAngles(opts.views, {
-          tileWidth: tileW,
-          tileHeight: tileH,
-          ssaa: opts.ssaa,
-          autoCrop: opts.autoCrop,
-          fov: opts.fov
-        })
-        const sheet = composeContactSheet(tiles, {
-          width: opts.width,
-          background: opts.transparent ? null : opts.bgColor,
-          labels: opts.labels
-        })
-        return { sheet, tiles }
-      },
-      framePreset: (preset) => {
-        const renderer = rendererRef.current
-        if (!renderer) return
-        setActivePreset(preset)
-        renderer.framePreset(preset, settings.projection, settings.fov)
-      },
-      resetCamera: () => {
-        rendererRef.current?.framePreset(activePreset, settings.projection, settings.fov)
+        return renderContactSheet(renderer, opts)
       }
     }),
-    [loaded, activePreset, settings.projection, settings.fov]
+    [loaded]
   )
 
-  // Compute exact WYSIWYG viewport frame for fixed aspect ratios so live view and export match 1:1
   const targetRatio = aspectNumber(settings.aspect)
   let frameBox: { width: number; height: number } | null = null
   if (targetRatio && settings.shotMode === 'single') {
@@ -395,7 +369,7 @@ export const RenderStage = forwardRef<
       ref={stageRef}
       className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-surface-viewer select-none"
     >
-      {/* Live WebGL viewport frame (sized 1:1 to target aspect when locked; stays mounted in Sheet mode) */}
+      {/* Stays mounted in Sheet mode so WebGL stays alive for contact-sheet captures */}
       <div
         style={frameBox ? { width: frameBox.width, height: frameBox.height } : undefined}
         className={cn(
@@ -412,7 +386,6 @@ export const RenderStage = forwardRef<
           className={cn('size-full', settings.dofMode !== 'off' && 'cursor-crosshair')}
         />
 
-        {/* Composition guides overlaid 1:1 on the live export frame */}
         {settings.shotMode === 'single' && loaded > 0 && settings.guides !== 'none' && (
           <svg
             aria-hidden="true"
@@ -437,27 +410,24 @@ export const RenderStage = forwardRef<
         )}
       </div>
 
-      {/* Pack / schematic loading & error states */}
-      {!packUrl && packLoading && (
-        <ViewerLoadingCard label={`Preparing Minecraft ${minecraftVersion} textures…`} />
-      )}
-      {!packUrl && !packLoading ? (
-        <ViewerErrorCard
-          title={`Minecraft ${minecraftVersion} textures could not be prepared`}
-          details={packError ? String(packError) : undefined}
+      {!packUrl && (
+        <PackStatusCard
+          version={minecraftVersion}
+          loading={packLoading}
+          error={packError}
+          showSettingsLink={false}
         />
-      ) : null}
+      )}
       {loadingLabel && <ViewerLoadingCard label={loadingLabel} />}
       {loadError && <ViewerErrorCard title="Build could not be loaded" details={loadError} />}
 
-      {/* Contact sheet live preview */}
       {settings.shotMode === 'sheet' && (
         <div className="absolute inset-0 z-10 flex size-full flex-col items-center justify-center overflow-auto p-4">
           {sheetPreviewUrl ? (
             <img
               src={sheetPreviewUrl}
               alt="Multi-angle contact sheet preview"
-              className="max-h-full max-w-full rounded-md border border-border-subtle object-contain shadow-md"
+              className="max-h-full max-w-full rounded-lg border border-border-subtle object-contain shadow-md"
               draggable={false}
             />
           ) : (
@@ -477,7 +447,6 @@ export const RenderStage = forwardRef<
         </div>
       )}
 
-      {/* Floating camera preset pill bar (Single shot only) */}
       {settings.shotMode === 'single' && loaded > 0 && (
         <div className="pointer-events-none absolute inset-x-3 bottom-3 z-floating flex flex-wrap items-center justify-center gap-1.5 *:pointer-events-auto">
           <ViewerOverlay className="flex flex-wrap items-center gap-1 px-1.5 py-1">
@@ -500,11 +469,7 @@ export const RenderStage = forwardRef<
             })}
             <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border-default" />
             <Tip
-              label={
-                settings.projection === 'perspective'
-                  ? 'Switch to isometric'
-                  : 'Switch to 3D'
-              }
+              label={settings.projection === 'perspective' ? 'Switch to isometric' : 'Switch to 3D'}
             >
               <Button
                 size="xs"

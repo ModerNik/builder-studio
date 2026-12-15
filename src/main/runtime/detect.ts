@@ -1,17 +1,15 @@
-// What each empty settings path field resolves to on this machine. File checks only; nothing is started.
+// File checks only; nothing is spawned during detection.
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
 import { homedir } from 'os'
-import { delimiter, dirname, isAbsolute, join } from 'path'
+import { dirname, isAbsolute, join } from 'path'
 import type { Detected, Settings } from '@shared/api'
 import { MC_VERSION } from '../app/locations'
 import { MINECRAFT_VERSIONS } from '@shared/minecraft'
-import { installedGit } from './runtime'
+import { installedGit, pathDirs } from './runtime'
 import { savesDirs } from '../workspace/site'
 
 const exe = (name: string): string => (process.platform === 'win32' ? `${name}.exe` : name)
 const usable = (p: string | undefined | false): p is string => !!p && isAbsolute(p) && existsSync(p)
-const pathDirs = (): string[] =>
-  (process.env.PATH ?? '').split(delimiter).map((d) => d.replace(/^"|"$/g, ''))
 
 const packages: Record<string, string> = {
   claude: '@anthropic-ai/claude-code',
@@ -34,7 +32,6 @@ export function shimPackage(shim: string, pkg: string): string | null {
   return null
 }
 
-/** PATH entries first (what a terminal runs), then the npm shim a PATH entry holds. */
 function onPath(name: string, fromPackage: (pkg: string) => string | undefined): string | null {
   for (const dir of pathDirs()) {
     const file = join(dir, exe(name))
@@ -76,7 +73,6 @@ export function findClaude(): string | null {
   )
 }
 
-/** The codex.exe the npm package vendors through its per-platform optional dependency. */
 const npmCodex = (pkg: string): string | undefined => {
   const triple = `${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}-pc-windows-msvc`
   const platform = join('@openai', `codex-${process.platform}-${process.arch}`, 'vendor', triple)
@@ -122,7 +118,6 @@ export function findGitBash(managedGit = ''): string | null {
   )
 }
 
-/** Look for the exact client version, with the vanilla launcher preferred when both have it. */
 export function findJar(appData: string, version = MC_VERSION): string | null {
   const jars: string[] = []
   const versions = join(appData, 'ModrinthApp', 'meta', 'versions')
@@ -147,7 +142,6 @@ export function minecraftInstallations(appData: string): { version: string; jar:
   })
 }
 
-/** `resolve` fills defaults the way the app does; only fields the user left empty are detected. */
 export function detected(
   s: Settings,
   resolve: (s: Settings) => Settings,

@@ -18,7 +18,6 @@ function Lines({ n, last = '60%' }: { n: number; last?: string }): ReactElement 
 }
 
 const LAYOUTS = {
-  /** Rows of a list: parts, sessions, settings. */
   list: (rows: number) => (
     <div className="flex flex-col divide-y divide-border-subtle">
       {Array.from({ length: rows }, (_, i) => (
@@ -31,18 +30,16 @@ const LAYOUTS = {
       ))}
     </div>
   ),
-  /** Gallery tiles: a preview area and two lines. */
   cards: (rows: number) => (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex flex-col gap-2 rounded-lg border border-border-subtle p-2">
+        <div key={i} className="flex flex-col gap-2 rounded-2xl border border-border-subtle p-2">
           <span className={cn(bone, 'aspect-video w-full rounded-md')} />
           <Lines n={2} />
         </div>
       ))}
     </div>
   ),
-  /** A heading, a block of text and a key/value table. */
   detail: (rows: number) => (
     <div className="flex flex-col gap-4">
       <span className={cn(bone, 'h-4 w-1/3')} />
@@ -57,10 +54,9 @@ const LAYOUTS = {
       </div>
     </div>
   ),
-  /** The assistant transcript: a user bubble, a reply and tool rows. */
   transcript: (rows: number) => (
     <div className="flex flex-col gap-3">
-      <span className={cn(bone, 'ml-auto h-8 w-1/2 rounded-lg')} />
+      <span className={cn(bone, 'ml-auto h-8 w-1/2 rounded-2xl')} />
       <Lines n={3} />
       {Array.from({ length: Math.max(1, rows - 3) }, (_, i) => (
         <span key={i} className={cn(bone, 'h-2.5')} style={{ width: `${35 + ((i * 13) % 25)}%` }} />
@@ -69,10 +65,6 @@ const LAYOUTS = {
   )
 }
 
-/**
- * A skeleton of the content that is coming, named for screen readers; after `longAfter` ms it adds
- * a line saying it is still working and why it can take a while.
- */
 export function LoadingState({
   label,
   layout = 'list',
@@ -81,12 +73,10 @@ export function LoadingState({
   longMessage,
   className
 }: {
-  /** What is loading, as a sentence: "Loading builds". */
   label: string
   layout?: keyof typeof LAYOUTS
   rows?: number
   longAfter?: number
-  /** Shown after a long wait: what is slow and what the user can do. */
   longMessage?: string
   className?: string
 }): ReactElement {

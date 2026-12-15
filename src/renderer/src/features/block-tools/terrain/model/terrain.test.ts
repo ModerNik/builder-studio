@@ -5,7 +5,6 @@ import { cellKey } from '@/entities/block-edit/model/geometry'
 import { terrainAt } from './terrain'
 
 const GRASS = 'minecraft:grass_block'
-/** Ground whose top is at `heights[x]` (y = 0 where unset), grass all the way down to y = -4. */
 const ground =
   (heights: Record<number, number> = {}): Read =>
   (c: Cell) =>
@@ -33,7 +32,7 @@ describe('terrainAt', () => {
     expect(raised(0, 0)).toBe(4)
     expect(raised(3, 0)).toBe(2)
     expect(raised(0, -3)).toBe(2)
-    expect(raised(3, 3)).toBe(0) // outside the round footprint
+    expect(raised(3, 3)).toBe(0)
   })
 
   it('flattens toward the height where the stroke started, by up to the strength', () => {
@@ -44,11 +43,11 @@ describe('terrainAt', () => {
     ])
   })
 
-  it('smooths a spike toward its neighbours', () => {
+  it('smooths a spike toward its neighbors', () => {
     const spike = ground({ 0: 3 })
     // the mean of the 3×3 tops around it is 3/9 ≈ 0, so it comes down by the strength
     expect(terrainAt({ ...one, mode: 'smooth' }, [0, 3, 0], spike)).toHaveLength(2)
-    expect(terrainAt({ ...one, mode: 'smooth' }, [5, 0, 0], spike)).toEqual([]) // already level
+    expect(terrainAt({ ...one, mode: 'smooth' }, [5, 0, 0], spike)).toEqual([])
   })
 
   it('skips columns with no ground within reach', () => {

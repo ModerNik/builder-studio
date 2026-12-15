@@ -22,7 +22,6 @@ function PopoverClose(props: React.ComponentProps<typeof PopoverPrimitive.Close>
   return <PopoverPrimitive.Close data-slot="popover-close" {...props} />
 }
 
-/** Non-modal floating panel: Esc and outside click close it, focus returns to the trigger. */
 function PopoverContent({
   className,
   align = 'center',
@@ -37,7 +36,7 @@ function PopoverContent({
         sideOffset={sideOffset}
         collisionPadding={8}
         className={cn(
-          'motion-pop z-popover w-72 max-w-[calc(100vw-1rem)] origin-(--radix-popover-content-transform-origin) rounded-lg border border-border-default bg-surface-overlay p-4 text-fg shadow-md outline-hidden',
+          'motion-pop z-popover w-72 max-w-[calc(100vw-1rem)] origin-(--radix-popover-content-transform-origin) rounded-2xl border border-border-default bg-surface-overlay p-4 text-fg shadow-md outline-hidden',
           className
         )}
         {...props}

@@ -9,13 +9,12 @@ import '@/shared/ui/common/composites.css'
 import { stageProgress, type SegmentState, type Stage } from './stages'
 
 const SEGMENT: Record<SegmentState, string> = {
-  done: 'bg-accent-solid',
-  current: 'stage-sweep bg-accent-subtle-border',
+  done: 'bg-primary-solid',
+  current: 'stage-sweep bg-primary-subtle-border',
   failed: 'bg-danger-solid',
   pending: 'bg-surface-active'
 }
 
-/** The staged bar alone: one segment per stage. */
 export function StageBar({
   stages,
   current,
@@ -26,7 +25,6 @@ export function StageBar({
   stages: Stage[]
   current?: string | null
   state: JobState
-  /** The job's name, as the progress bar's accessible name. */
   label: string
   className?: string
 }): ReactElement {
@@ -55,10 +53,6 @@ export function StageBar({
   )
 }
 
-/**
- * A staged job: the current stage's label, step n of N, elapsed time, a segmented bar and Stop.
- * The label line is a polite live region, so stage changes are announced; the timer is not.
- */
 export function JobStageIndicator({
   title,
   stages,
@@ -68,12 +62,10 @@ export function JobStageIndicator({
   onStop,
   className
 }: {
-  /** The job's name: "Draft generation", "Full build". */
   title: string
   stages: Stage[]
   current?: string | null
   state: JobState
-  /** Elapsed (running) or total (finished) seconds. */
   seconds?: number
   onStop?: () => void
   className?: string

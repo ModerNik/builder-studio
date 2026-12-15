@@ -1,6 +1,5 @@
 export type PickerOption = { value: string; label: string }
 
-/** Maps an effort value to its 0-based slider stop index (defaults to 0 if not found). */
 export function effortIndexOf(
   efforts: readonly PickerOption[],
   effort: string | undefined

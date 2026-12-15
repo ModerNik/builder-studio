@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto'
 import { copyFile, lstat, mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'fs/promises'
 import { basename, dirname, extname, join, parse } from 'path'
 import {
-  NewBuildNameSchema,
+  ProjectNameSchema,
   SchematicInfoSchema,
   SchematicInspectionSchema,
   type BlockCoordinates,
@@ -12,7 +12,7 @@ import {
   type Settings
 } from '@shared/api'
 import { buildDir } from './projects'
-import { under } from './paths'
+import { ignoreMissing, under } from './paths'
 import { command } from '../runtime/runtime'
 import { createBuild, noLinks } from './workspace'
 
@@ -54,12 +54,9 @@ export async function requireSchematicEngine(s: Settings, env: NodeJS.ProcessEnv
 export async function hasSchematicParts(workspace: string, build: string): Promise<boolean> {
   const dir = under(workspace, `builds/${build}/data/schematics`)
   if (!dir) return false
-  return (
-    await readdir(dir).catch((e: NodeJS.ErrnoException) => {
-      if (e.code !== 'ENOENT') throw e
-      return []
-    })
-  ).some((name) => /^\d{6}$/.test(name))
+  return (await readdir(dir).catch(ignoreMissing([] as string[]))).some((name) =>
+    /^\d{6}$/.test(name)
+  )
 }
 
 export class SchematicImports {
@@ -271,7 +268,7 @@ export class SchematicImports {
           replace: input.replace ?? []
         }
         if (!stage.build) {
-          const name = NewBuildNameSchema.parse(input.name)
+          const name = ProjectNameSchema.parse(input.name)
           meta.position = [0, 0, 0]
           meta.replace = []
           await writeFile(join(stage.stage, 'part.json'), JSON.stringify(meta))
@@ -303,7 +300,6 @@ export class SchematicImports {
         if (kept.reduce((count, row) => count + row.count, 0) >= fresh.blocks)
           throw new Error('Move the schematic or let it win an overlap so it adds blocks')
         const part = await this.publishPart(stage, stage.build, meta)
-        // the draft's version name: "tower-part2" for the second part, from tower.schem
         // a leading - or . would read as a CLI flag or a hidden file
         const stem =
           meta.name
@@ -320,7 +316,6 @@ export class SchematicImports {
     }
   }
 
-  /** Publishes the next numbered part folder and returns its number ("000002"). */
   private async publishPart(stage: Staged, build: string, meta: object): Promise<string> {
     const dir = join(buildDir(stage.settings.workspace, build), ...PARTS)
     await noLinks(dir)
@@ -330,10 +325,7 @@ export class SchematicImports {
           if (!entry.isDirectory()) throw new Error('The schematic destination must be a folder')
           return true
         })
-        .catch((e: NodeJS.ErrnoException) => {
-          if (e.code !== 'ENOENT') throw e
-          return false
-        })
+        .catch(ignoreMissing(false))
     const hasDir = await exists(dir)
     const hasData = hasDir || (await exists(dirname(dir)))
     const entries = hasDir ? await readdir(dir) : []

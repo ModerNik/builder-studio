@@ -1,5 +1,4 @@
-// Composed cards for link and note references on the References board.
-import { useState, type ReactElement } from 'react'
+import { useState, type ReactElement, type ReactNode } from 'react'
 import { Check, Globe, MessageSquarePlus, Pencil, Trash2 } from 'lucide-react'
 import type { Ref, RefUpdate } from '@shared/api'
 import { cn } from '@/shared/lib/utils'
@@ -11,7 +10,95 @@ import { Link } from '@/shared/ui/primitives/link'
 import { Textarea } from '@/shared/ui/primitives/textarea'
 import { CopyButton } from '@/shared/ui/common/CopyButton'
 import { IconAction } from '@/shared/ui/common/Tip'
-import { asLink, formatLinkDisplay, formatShortDate } from '@/entities/ref/model/refs'
+import { formatLinkDisplay, formatShortDate } from '@/entities/ref/model/refs'
+import { INVALID_LINK_MESSAGE, normalizeLinkUrl } from '../model/actions'
+
+const refCardClass = (attached: boolean, extra: string): string =>
+  cn(
+    'group/ref flex rounded-2xl border bg-surface-raised transition-[border-color] duration-fast ease-standard',
+    attached
+      ? 'border-primary-solid ring-1 ring-primary-solid/30'
+      : 'border-border-default can-hover:hover:border-border-strong',
+    extra
+  )
+
+const IN_CHAT_BADGE = (
+  <Badge variant="accent">
+    <Check aria-hidden />
+    In chat
+  </Badge>
+)
+
+function EditCardFrame(p: {
+  gap?: string
+  saving: boolean
+  canSave: boolean
+  onCancel: () => void
+  onSave: () => void
+  children: ReactNode
+}): ReactElement {
+  return (
+    <article
+      className={cn(
+        'flex flex-col rounded-2xl border border-border-strong bg-surface-raised p-3',
+        p.gap ?? 'gap-3'
+      )}
+    >
+      {p.children}
+      <div className="flex justify-end gap-2">
+        <Button type="button" size="sm" variant="ghost" onClick={p.onCancel}>
+          Cancel
+        </Button>
+        <Button type="button" size="sm" disabled={p.saving || !p.canSave} onClick={p.onSave}>
+          {p.saving ? 'Saving…' : 'Save'}
+        </Button>
+      </div>
+    </article>
+  )
+}
+
+function RefCardActions(p: {
+  attached: boolean
+  subject: string
+  copyText?: string
+  onToggleAttach: () => void
+  onEdit: () => void
+  onDelete: () => void
+  shrink?: boolean
+}): ReactElement {
+  return (
+    <div
+      className={cn(
+        'flex items-center gap-0.5 opacity-0 transition-opacity duration-fast group-focus-within/ref:opacity-100 group-hover/ref:opacity-100 pointer-coarse:opacity-100',
+        p.shrink && 'shrink-0'
+      )}
+    >
+      <IconAction
+        icon={p.attached ? Check : MessageSquarePlus}
+        label={p.attached ? `Remove ${p.subject} from chat` : `Attach ${p.subject} to chat`}
+        tip={p.attached ? 'Remove from chat' : 'Attach to chat'}
+        size="xs"
+        className={p.attached ? 'text-primary-text' : undefined}
+        onClick={p.onToggleAttach}
+      />
+      {p.copyText && <CopyButton text={p.copyText} label={`Copy ${p.subject}`} size="xs" />}
+      <IconAction
+        icon={Pencil}
+        label={`Edit ${p.subject}`}
+        tip="Edit"
+        size="xs"
+        onClick={p.onEdit}
+      />
+      <IconAction
+        icon={Trash2}
+        label={`Delete ${p.subject}`}
+        tip="Delete"
+        size="xs"
+        onClick={p.onDelete}
+      />
+    </div>
+  )
+}
 
 export function LinkCard({
   refItem,
@@ -40,11 +127,9 @@ export function LinkCard({
   }
 
   const save = async (): Promise<void> => {
-    const raw = url.trim()
-    const normalized = raw && !/^https?:\/\//i.test(raw) ? `https://${raw}` : raw
-    const valid = asLink(normalized)
+    const valid = normalizeLinkUrl(url)
     if (!valid) {
-      setError('Enter a valid http:// or https:// web address.')
+      setError(INVALID_LINK_MESSAGE)
       return
     }
     setSaving(true)
@@ -58,7 +143,12 @@ export function LinkCard({
 
   if (editing) {
     return (
-      <article className="flex flex-col gap-3 rounded-lg border border-border-strong bg-surface-raised p-3">
+      <EditCardFrame
+        saving={saving}
+        canSave={!!url.trim()}
+        onCancel={() => setEditing(false)}
+        onSave={() => void save()}
+      >
         <Field label="Link URL" error={error ?? undefined}>
           <Input
             autoFocus
@@ -84,33 +174,13 @@ export function LinkCard({
             }}
           />
         </Field>
-        <div className="flex justify-end gap-2">
-          <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={saving || !url.trim()}
-            onClick={() => void save()}
-          >
-            {saving ? 'Saving…' : 'Save'}
-          </Button>
-        </div>
-      </article>
+      </EditCardFrame>
     )
   }
 
   const { host, path } = formatLinkDisplay(refItem.url ?? '')
   return (
-    <article
-      className={cn(
-        'group/ref flex items-start gap-3 rounded-lg border bg-surface-raised px-3.5 py-3 transition-[border-color] duration-fast ease-standard',
-        attached
-          ? 'border-accent-solid ring-1 ring-accent-solid/30'
-          : 'border-border-default can-hover:hover:border-border-strong'
-      )}
-    >
+    <article className={refCardClass(attached, 'items-start gap-3 px-3.5 py-3')}>
       <span
         aria-hidden
         className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-surface-sunken text-fg-muted"
@@ -126,35 +196,20 @@ export function LinkCard({
           >
             {host}
           </Link>
-          {attached && (
-            <Badge variant="accent">
-              <Check aria-hidden />
-              In chat
-            </Badge>
-          )}
+          {attached && IN_CHAT_BADGE}
         </div>
         {path && <p className="truncate font-mono text-xs text-fg-muted">{path}</p>}
         {refItem.note.trim() && <p className="text-sm text-fg-secondary">{refItem.note.trim()}</p>}
       </div>
-      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-fast group-focus-within/ref:opacity-100 group-hover/ref:opacity-100 pointer-coarse:opacity-100">
-        <IconAction
-          icon={attached ? Check : MessageSquarePlus}
-          label={attached ? `Remove ${host} from chat` : `Attach ${host} to chat`}
-          tip={attached ? 'Remove from chat' : 'Attach to chat'}
-          size="xs"
-          className={attached ? 'text-accent-text' : undefined}
-          onClick={onToggleAttach}
-        />
-        {refItem.url && <CopyButton text={refItem.url} label={`Copy ${host}`} size="xs" />}
-        <IconAction icon={Pencil} label={`Edit ${host}`} tip="Edit" size="xs" onClick={openEdit} />
-        <IconAction
-          icon={Trash2}
-          label={`Delete ${host}`}
-          tip="Delete"
-          size="xs"
-          onClick={onDelete}
-        />
-      </div>
+      <RefCardActions
+        attached={attached}
+        subject={host}
+        copyText={refItem.url}
+        onToggleAttach={onToggleAttach}
+        onEdit={openEdit}
+        onDelete={onDelete}
+        shrink
+      />
     </article>
   )
 }
@@ -181,11 +236,15 @@ export function NoteCard({
     setEditing(true)
   }
 
+  const cancelEdit = (): void => {
+    setDraft(refItem.note)
+    setEditing(false)
+  }
+
   const save = async (): Promise<void> => {
     const trimmed = draft.trim()
     if (!trimmed) {
-      setDraft(refItem.note)
-      setEditing(false)
+      cancelEdit()
       return
     }
     if (trimmed === refItem.note.trim()) {
@@ -203,7 +262,13 @@ export function NoteCard({
 
   if (editing) {
     return (
-      <article className="flex flex-col gap-2.5 rounded-lg border border-border-strong bg-surface-raised p-3">
+      <EditCardFrame
+        gap="gap-2.5"
+        saving={saving}
+        canSave={!!draft.trim()}
+        onCancel={cancelEdit}
+        onSave={() => void save()}
+      >
         <Textarea
           autoFocus
           aria-label="Edit note"
@@ -212,49 +277,20 @@ export function NoteCard({
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
-              setDraft(refItem.note)
-              setEditing(false)
+              cancelEdit()
             } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
               e.preventDefault()
               void save()
             }
           }}
         />
-        <div className="flex justify-end gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              setDraft(refItem.note)
-              setEditing(false)
-            }}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={saving || !draft.trim()}
-            onClick={() => void save()}
-          >
-            {saving ? 'Saving…' : 'Save'}
-          </Button>
-        </div>
-      </article>
+      </EditCardFrame>
     )
   }
 
   const dateLabel = formatShortDate(refItem.added)
   return (
-    <article
-      className={cn(
-        'group/ref flex flex-col justify-between gap-3 rounded-lg border bg-surface-raised p-3.5 transition-[border-color] duration-fast ease-standard',
-        attached
-          ? 'border-accent-solid ring-1 ring-accent-solid/30'
-          : 'border-border-default can-hover:hover:border-border-strong'
-      )}
-    >
+    <article className={refCardClass(attached, 'flex-col justify-between gap-3 p-3.5')}>
       <button
         type="button"
         onClick={openEdit}
@@ -266,26 +302,16 @@ export function NoteCard({
       <div className="flex items-center justify-between gap-2 pt-1">
         <div className="flex items-center gap-2">
           <span className="text-xs text-fg-muted">{dateLabel}</span>
-          {attached && (
-            <Badge variant="accent">
-              <Check aria-hidden />
-              In chat
-            </Badge>
-          )}
+          {attached && IN_CHAT_BADGE}
         </div>
-        <div className="flex items-center gap-0.5 opacity-0 transition-opacity duration-fast group-focus-within/ref:opacity-100 group-hover/ref:opacity-100 pointer-coarse:opacity-100">
-          <IconAction
-            icon={attached ? Check : MessageSquarePlus}
-            label={attached ? 'Remove note from chat' : 'Attach note to chat'}
-            tip={attached ? 'Remove from chat' : 'Attach to chat'}
-            size="xs"
-            className={attached ? 'text-accent-text' : undefined}
-            onClick={onToggleAttach}
-          />
-          <CopyButton text={refItem.note} label="Copy note" size="xs" />
-          <IconAction icon={Pencil} label="Edit note" tip="Edit" size="xs" onClick={openEdit} />
-          <IconAction icon={Trash2} label="Delete note" tip="Delete" size="xs" onClick={onDelete} />
-        </div>
+        <RefCardActions
+          attached={attached}
+          subject="note"
+          copyText={refItem.note}
+          onToggleAttach={onToggleAttach}
+          onEdit={openEdit}
+          onDelete={onDelete}
+        />
       </div>
     </article>
   )

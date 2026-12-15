@@ -60,7 +60,7 @@ it('resolves an npm claude.cmd on PATH to the native binary, skipping the instal
     npmShim('node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe')
   )
   const pkg = join(prefix, 'node_modules', '@anthropic-ai', 'claude-code')
-  file(join(pkg, 'bin', exe('claude')), 500) // postinstall never ran
+  file(join(pkg, 'bin', exe('claude')), 500)
   const native = file(
     join(pkg, 'node_modules', '@anthropic-ai', `claude-code-${platform}`, exe('claude')),
     1_000_001
@@ -79,7 +79,7 @@ it('finds Codex through an npm shim, then the newest Codex app install', () => {
   const bin = join(root, 'local', 'OpenAI', 'Codex', 'bin')
   const older = file(join(bin, 'a', exe('codex')))
   const newer = file(join(bin, 'b', exe('codex')))
-  file(join(bin, 'c', 'rg.exe')) // helper-only folder, newest of all
+  file(join(bin, 'c', 'rg.exe'))
   utimesSync(older, new Date(2026, 0, 1), new Date(2026, 0, 1))
   expect(findCodex()).toBe(newer)
   const prefix = join(root, 'path')

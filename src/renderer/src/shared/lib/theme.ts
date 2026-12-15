@@ -1,4 +1,3 @@
-// The light/dark class on <html>, and token colours for code that needs a JS colour (three.js, canvas).
 // Main sets nativeTheme.themeSource from Settings → Appearance, so prefers-color-scheme is the user's choice;
 // public/theme.js applies it before first paint, this keeps it in step afterwards.
 import { useSyncExternalStore } from 'react'
@@ -16,7 +15,6 @@ const subscribe = (onChange: () => void): (() => void) => {
 const current = (): 'dark' | 'light' =>
   document.documentElement.classList.contains('dark') ? 'dark' : 'light'
 
-/** The theme on screen; re-renders when it changes. */
 export const useResolvedTheme = (): 'dark' | 'light' => useSyncExternalStore(subscribe, current)
 
 let pixel: CanvasRenderingContext2D | null = null

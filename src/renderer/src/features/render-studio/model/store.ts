@@ -1,4 +1,3 @@
-// Render Studio Lightbox and Sheet Viewer Lightbox state stores (persisted user studio preferences).
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import {

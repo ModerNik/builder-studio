@@ -17,11 +17,6 @@ export const ALERT_ICON: Record<AlertTone, LucideIcon> = {
 // and Dismiss level with the first line of text, also when an action on that row pushes the text down.
 const FIRST_LINE = 'flex min-h-[1lh] shrink-0 items-center'
 
-/**
- * A message about a whole view or panel. callout sits in the content as a tinted box; banner runs edge to
- * edge across the top of a page or dock. Warnings and dangers are announced at once (role alert),
- * info and success politely.
- */
 export function Alert({
   tone = 'info',
   title,
@@ -50,7 +45,7 @@ export function Alert({
         'flex items-baseline gap-2.5 text-fg',
         t.bg,
         variant === 'callout'
-          ? cn('rounded-lg border px-3 py-2.5', t.border)
+          ? cn('rounded-2xl border px-3 py-2.5', t.border)
           : cn('border-b px-4 py-2', t.border),
         className
       )}
@@ -76,7 +71,6 @@ export function Alert({
   )
 }
 
-/** A one-line status beside a control or under a field: icon and text in the tone's colour. */
 export function InlineNotice({
   tone = 'info',
   children,

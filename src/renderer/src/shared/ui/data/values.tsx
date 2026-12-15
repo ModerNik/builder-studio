@@ -1,4 +1,3 @@
-// Small read-outs of exact things: key/value lists, stats, block chips and swatches, coordinates, file paths.
 import type { ReactElement, ReactNode } from 'react'
 import { FolderOpen } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
@@ -8,7 +7,6 @@ import { splitState } from './blocks'
 
 export type KeyValue = { label: string; value: ReactNode; mono?: boolean; copy?: string }
 
-/** Terms and values as a description list; label and value stack when the container is narrow. */
 export function KeyValueList({
   items,
   className
@@ -40,7 +38,6 @@ export function KeyValueList({
   )
 }
 
-/** A number and what it counts. Numbers line up (tabular), the unit is quieter than the value. */
 export function Stat({
   label,
   value,
@@ -76,7 +73,6 @@ export function Stat({
   )
 }
 
-/** A block's colour; `color` comes from the measured block colours, missing means unknown (dashed outline). */
 export function Swatch({
   color,
   size = 'sm',
@@ -95,13 +91,12 @@ export function Swatch({
         !color && 'border-dashed border-fg-muted',
         className
       )}
-      // block colours are data, not chrome, so they come in as values
+      // block colors are data, not chrome, so they come in as values
       style={{ background: color ?? 'transparent' }}
     />
   )
 }
 
-/** A block: swatch, short id in mono, optionally its properties and a count. The full state is the tooltip. */
 export function BlockChip({
   state,
   color,
@@ -144,7 +139,6 @@ const AXES = [
   ['z', 'text-axis-z']
 ] as const
 
-/** x / y / z in mono with the axis colours, and a copy button that copies "x y z" (game command order). */
 export function CoordinateReadout({
   value,
   label,
@@ -174,20 +168,14 @@ export function CoordinateReadout({
   )
 }
 
-/**
- * A file path the UI points at: the folder truncates first so the file name stays readable;
- * copy, and Show in folder when the app can reveal it.
- */
 export function FileRef({
   path,
   onReveal,
   onOpen,
   className
 }: {
-  /** Workspace-relative or absolute path, with / or \ separators. */
   path: string
   onReveal?: () => void
-  /** Makes the name a button, e.g. to show a version in the viewer. */
   onOpen?: () => void
   className?: string
 }): ReactElement {

@@ -1,10 +1,6 @@
 import * as React from 'react'
 import { cn } from '@/shared/lib/utils'
 
-/**
- * Plain table parts. The wrapper scrolls; give it a max height for a sticky header (TableHeader sticky).
- * Rows are --density-row tall; dense drops them to the small control height.
- */
 function Table({
   className,
   dense = false,
@@ -17,7 +13,7 @@ function Table({
   return (
     <div
       data-slot="table-container"
-      className={cn('relative w-full overflow-auto rounded-md', containerClassName)}
+      className={cn('relative w-full overflow-auto rounded-lg', containerClassName)}
     >
       <table
         data-slot="table"
@@ -66,7 +62,7 @@ function TableRow({ className, ...props }: React.ComponentProps<'tr'>): React.Re
     <tr
       data-slot="table-row"
       className={cn(
-        'border-b border-border-subtle transition-colors duration-fast hover:bg-surface-hover/60 aria-selected:bg-accent-subtle data-[state=selected]:bg-accent-subtle',
+        'border-b border-border-subtle transition-colors duration-fast hover:bg-surface-hover/60 aria-selected:bg-primary-subtle data-[state=selected]:bg-primary-subtle',
         className
       )}
       {...props}

@@ -11,6 +11,7 @@ import {
   downloadArtifact,
   extract,
   installedGit,
+  packCheck,
   packagedSource,
   releaseSource,
   RuntimeService,
@@ -30,12 +31,57 @@ vi.mock('../../../runtime/sources.json', async () => ({
   }
 }))
 
+// A tiny valid resource ZIP: pack.mcmeta and a one-pixel Minecraft texture.
+const VALID_PACK_ZIP =
+  'UEsDBBQAAAAIAE5kX11r8dvcLgAAADAAAAALAAAAcGFjay5tY21ldGGrVipITM5WsqoG0/Fp+UW5iSVKVpbmOkopqcXJRZkFJZn5eUpWSiWpxSVKtbUAUEsDBBQAAAAIAE5kX10zMwpxRAAAAEQAAAApAAAAYXNzZXRzL21pbmVjcmFmdC90ZXh0dXJlcy9ibG9jay9zdG9uZS5wbmfrDPBz5+WS4mJgYOD19HAJYmBgYARhDhYGBoatMjxMDAwM3J4ujiEVt5JTfvAzMLIyMqpLPE5jYGBg8HT1c1nnlNAEAFBLAQIUABQAAAAIAE5kX11r8dvcLgAAADAAAAALAAAAAAAAAAAAAACAAQAAAABwYWNrLm1jbWV0YVBLAQIUABQAAAAIAE5kX10zMwpxRAAAAEQAAAApAAAAAAAAAAAAAACAAVcAAABhc3NldHMvbWluZWNyYWZ0L3RleHR1cmVzL2Jsb2NrL3N0b25lLnBuZ1BLBQYAAAAAAgACAJAAAADiAAAAAAA='
+
 const roots: string[] = []
 afterEach(async () => {
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
   for (const path of roots.splice(0)) await rm(path, { recursive: true, force: true })
 })
+
+function makeArtifact(
+  text: string,
+  asset = 'builder-runtime-test.zip'
+): {
+  content: Buffer<ArrayBuffer>
+  info: { version: string; asset: string; bytes: number; sha256: string }
+} {
+  const content = Buffer.from(text)
+  return {
+    content,
+    info: {
+      version: '1',
+      asset,
+      bytes: content.length,
+      sha256: createHash('sha256').update(content).digest('hex')
+    }
+  }
+}
+
+function mockReleaseFetch(
+  manifest: Manifest,
+  assetName: string,
+  content: Buffer<ArrayBuffer>,
+  manifestUrl = 'https://example.test/manifest',
+  assetUrl = 'https://example.test/engine'
+): ReturnType<typeof vi.fn<typeof fetch>> {
+  return vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json({
+        assets: [
+          { name: 'runtime-manifest.json', url: manifestUrl },
+          { name: assetName, url: assetUrl }
+        ]
+      })
+    )
+    .mockResolvedValueOnce(Response.json(manifest))
+    .mockResolvedValueOnce(new Response(content))
+}
+
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- retain inferred mock signatures for failure injection
 async function setup() {
   const root = await mkdtemp(join(tmpdir(), 'studio runtime среда '))
@@ -48,12 +94,7 @@ async function setup() {
     workspace: root,
     runtime: old,
     runtimeHome: home,
-    cache: join(root, 'cache'),
-    python: '',
-    pack: '',
-    jar: '',
-    claude: '',
-    schematics: ''
+    cache: join(root, 'cache')
   })
   const artifact = { version: 'test-1', asset: 'test.zip', bytes: 5, sha256: 'a'.repeat(64) }
   const manifest: Manifest = {
@@ -140,7 +181,7 @@ describe('runtime activation', () => {
       expect(await readdir(f.home)).toEqual(['old'])
       expect(await readdir(join(f.saved.cache, 'downloads'))).toEqual([])
       expect(f.service.state).toMatchObject({ busy: false, stage: 'failed' })
-      await f.service.install('engine') // retry after failure
+      await f.service.install('engine')
       expect(f.saved.previousRuntime).toBe(f.old)
     }
   )
@@ -166,7 +207,7 @@ describe('runtime activation', () => {
     await rejected
     expect(f.saved.runtime).toBe(f.old)
     expect(await readdir(f.home)).toEqual(['old'])
-    expect(f.service.state.stage).toBe('cancelled')
+    expect(f.service.state.stage).toBe('canceled')
     await f.service.install('engine')
   })
 
@@ -202,7 +243,7 @@ describe('runtime activation', () => {
     expect(existsSync(first)).toBe(false)
   })
 
-  it('rejects rollback when its smoke check fails', async () => {
+  it('rejects rollback when its smoke check fails and retains known working fallback on damaged current runtime', async () => {
     const f = await setup()
     await f.service.install('engine')
     const active = f.saved.runtime
@@ -210,11 +251,7 @@ describe('runtime activation', () => {
     await expect(f.service.install('rollback')).rejects.toThrow('broken previous')
     expect(f.saved.runtime).toBe(active)
     expect(f.saved.previousRuntime).toBe(f.old)
-  })
 
-  it('retains the known working fallback when repairing a broken current runtime', async () => {
-    const f = await setup()
-    await f.service.install('engine')
     f.deps.validate
       .mockImplementationOnce(async () => {})
       .mockRejectedValueOnce(new Error('current runtime is damaged'))
@@ -226,35 +263,23 @@ describe('runtime activation', () => {
 describe('download integrity', () => {
   it('uses the exact public app release and API asset URLs without credentials', async () => {
     const f = await setup()
-    const manifest = await f.deps.manifest()
-    const content = Buffer.from('runtime archive')
-    manifest.engine = {
-      ...manifest.engine,
-      bytes: content.length,
-      sha256: createHash('sha256').update(content).digest('hex')
-    }
-    const request = vi
-      .fn()
-      .mockResolvedValueOnce(
-        Response.json({
-          assets: [
-            { name: 'runtime-manifest.json', url: 'https://api.github.com/manifest' },
-            { name: manifest.engine.asset, url: 'https://api.github.com/archive' }
-          ]
-        })
-      )
-      .mockResolvedValueOnce(Response.json(manifest))
-      .mockResolvedValueOnce(new Response(content))
+    const { content, info: engine } = makeArtifact('runtime archive', 'test.zip')
+    const manifest = { ...(await f.deps.manifest()), engine }
+    const request = mockReleaseFetch(
+      manifest,
+      engine.asset,
+      content,
+      'https://api.github.com/manifest',
+      'https://api.github.com/archive'
+    )
     const source = releaseSource('1.0.3', request)
     const signal = new AbortController().signal
-    const info = await source.manifest(signal)
-    await source.asset(info.engine, join(f.root, 'api.zip'), signal, vi.fn())
+    const loaded = await source.manifest(signal)
+    await source.asset(loaded.engine, join(f.root, 'api.zip'), signal, vi.fn())
     expect(request.mock.calls[0][0]).toContain('/releases/tags/v1.0.3')
-    expect(request.mock.calls[1][1].headers).toMatchObject({
-      Accept: 'application/octet-stream'
-    })
+    expect(request.mock.calls[1][1]?.headers).toMatchObject({ Accept: 'application/octet-stream' })
     for (const [, options] of request.mock.calls)
-      expect(new Headers(options.headers).has('Authorization')).toBe(false)
+      expect(new Headers(options?.headers).has('Authorization')).toBe(false)
     expect(request.mock.calls[2][0]).toBe('https://api.github.com/archive')
     expect(await readFile(join(f.root, 'api.zip'))).toEqual(content)
   })
@@ -280,7 +305,7 @@ describe('download integrity', () => {
 
   it('reports releases without runtime assets and HTTP failures for retry', async () => {
     const request = vi
-      .fn()
+      .fn<typeof fetch>()
       .mockResolvedValueOnce(new Response('', { status: 404 }))
       .mockResolvedValueOnce(Response.json({ assets: [] }))
     const source = releaseSource('1.0.3', request)
@@ -288,6 +313,7 @@ describe('download integrity', () => {
     await expect(source.manifest(signal)).rejects.toThrow('HTTP 404')
     await expect(source.manifest(signal)).rejects.toThrow('no managed runtime')
   })
+
   it('stops a partial streaming download on cancellation', async () => {
     const f = await setup()
     const controller = new AbortController()
@@ -303,27 +329,17 @@ describe('download integrity', () => {
     await expect(
       downloadArtifact(
         'https://example.test/runtime',
-        {
-          version: '1',
-          asset: 'r.zip',
-          bytes: 10,
-          sha256: '0'.repeat(64)
-        },
+        { version: '1', asset: 'r.zip', bytes: 10, sha256: '0'.repeat(64) },
         join(f.root, 'partial.zip'),
         controller.signal,
         () => controller.abort()
       )
     ).rejects.toThrow(/abort/i)
   })
+
   it('verifies digest and exact byte count and rejects checksum, truncated and oversized downloads', async () => {
     const f = await setup()
-    const content = Buffer.from('runtime archive')
-    const spec = {
-      version: '1',
-      asset: 'r.zip',
-      bytes: content.length,
-      sha256: createHash('sha256').update(content).digest('hex')
-    }
+    const { content, info: spec } = makeArtifact('runtime archive', 'r.zip')
     const progress = vi.fn()
     for (const [name, data, info, error] of [
       ['valid', content, spec, null],
@@ -368,12 +384,27 @@ it('terminates timed-out subprocesses and reports cancellation', async () => {
   const run = command(process.execPath, ['-e', 'setInterval(()=>{}, 1000)'], {
     signal: controller.signal
   })
-  const result = expect(run).rejects.toThrow('cancelled')
+  const result = expect(run).rejects.toThrow('canceled')
   controller.abort()
   await result
 })
 
-describe.skipIf(process.platform !== 'win32')('Windows archive extraction', () => {
+describe.skipIf(process.platform !== 'win32')('Windows archive extraction & pack checks', () => {
+  it('validates an existing pack without Python and rejects a damaged ZIP', async () => {
+    const f = await setup()
+    const pack = join(f.root, 'pack.zip')
+    await writeFile(pack, Buffer.from(VALID_PACK_ZIP, 'base64'))
+    const s = SettingsSchema.parse({
+      workspace: f.root,
+      resources: f.root,
+      python: join(f.root, 'no-python.exe'),
+      pack
+    })
+    await expect(packCheck(s)).resolves.toBe(pack)
+    await writeFile(pack, 'damaged ZIP')
+    await expect(packCheck(s)).rejects.toThrow()
+  }, 15000)
+
   it('extracts ordinary paths and rejects traversal, ADS, links, reserved names and case collisions before writing', async () => {
     const f = await setup()
     const fixtures = [
@@ -420,13 +451,7 @@ describe.skipIf(process.platform !== 'win32')('Windows archive extraction', () =
 describe('installer delivery', () => {
   it('verifies included archives offline and never falls back to the network on corruption', async () => {
     const f = await setup()
-    const content = Buffer.from('bundled engine')
-    const info = {
-      version: '1',
-      asset: 'builder-runtime-test.zip',
-      bytes: content.length,
-      sha256: createHash('sha256').update(content).digest('hex')
-    }
+    const { content, info } = makeArtifact('bundled engine')
     const manifest = { ...(await f.deps.manifest()), engine: info }
     await writeFile(join(f.root, 'runtime-manifest.json'), JSON.stringify(manifest))
     await writeFile(join(f.root, 'delivery.json'), JSON.stringify({ mode: 'bundled' }))
@@ -449,29 +474,13 @@ describe('installer delivery', () => {
 
   it('uses the installer pin for anonymous downloads and explains inaccessible releases', async () => {
     const f = await setup()
-    const content = Buffer.from('downloaded engine')
-    const info = {
-      version: '1',
-      asset: 'builder-runtime-test.zip',
-      bytes: content.length,
-      sha256: createHash('sha256').update(content).digest('hex')
-    }
+    const { content, info } = makeArtifact('downloaded engine')
     const manifest = { ...(await f.deps.manifest()), engine: info }
     await writeFile(join(f.root, 'delivery.json'), JSON.stringify({ mode: 'download' }))
     await writeFile(join(f.root, 'runtime-manifest.json'), JSON.stringify(manifest))
-    const request = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(
-        Response.json({
-          assets: [
-            { name: 'runtime-manifest.json', url: 'https://example.test/manifest' },
-            { name: info.asset, url: 'https://example.test/engine' }
-          ]
-        })
-      )
-      .mockResolvedValueOnce(Response.json(manifest))
-      .mockResolvedValueOnce(new Response(content))
-      .mockResolvedValueOnce(new Response('', { status: 404 }))
+    const request = mockReleaseFetch(manifest, info.asset, content).mockResolvedValueOnce(
+      new Response('', { status: 404 })
+    )
     const source = packagedSource(f.root, manifest.appVersion, request)
     const signal = new AbortController().signal
     await source.asset(info, join(f.root, 'downloaded.zip'), signal, vi.fn())

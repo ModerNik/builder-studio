@@ -1,9 +1,4 @@
-// Interactive BlueMap-style 3D World Map viewport: dual-LOD streaming, smooth 3D/Iso/2D camera,
-// isolated AxisGizmo & stream status overlays (0 parent re-renders while moving), Scout Terrain
-// area selection, and Place Build live 3D schematic placement.
 import {
-  memo,
-  useCallback,
   useEffect,
   useRef,
   useState,
@@ -12,15 +7,11 @@ import {
   type ReactElement,
   type ReactNode
 } from 'react'
-import {
-  acquireResources,
-  loadResources,
-  releaseResources,
-  type Resources
-} from '@/entities/viewer/lib/render'
+import { acquirePack, releasePack } from '@/entities/viewer/lib/pack'
+import type { Resources } from '@/entities/viewer/lib/render'
 import { AxisGizmo } from '@/entities/viewer/ui/AxisGizmo'
 import { ViewerOverlay, ViewerStage, ViewerStatusToast } from '@/entities/viewer/ui/ViewerOverlay'
-import { viewAngles, type ViewName } from '@/entities/viewer/model/look'
+import { viewAngles, viewDir, type ViewName } from '@/entities/viewer/model/look'
 import type { Orientation } from '@/entities/viewer/model/axis-gizmo'
 import { useResolvedTheme } from '@/shared/lib/theme'
 import { cn } from '@/shared/lib/utils'
@@ -94,7 +85,7 @@ interface StreamBadgeState {
 }
 
 /** Isolated AxisGizmo leaf: orbiting the camera only re-renders this tiny 96x96 SVG, never the viewport or toolbar. */
-const WorldAxisGizmo = memo(function WorldAxisGizmo({
+function WorldAxisGizmo({
   emitter,
   onViewChange,
   onOrbit,
@@ -116,10 +107,10 @@ const WorldAxisGizmo = memo(function WorldAxisGizmo({
       className="absolute top-(--viewer-inset) right-(--viewer-inset) z-floating"
     />
   )
-})
+}
 
 /** Isolated stream status indicator: tile fetches/mounts never trigger parent WorldMapViewport re-renders. */
-const StreamStatusBadge = memo(function StreamStatusBadge({
+function StreamStatusBadge({
   emitter
 }: {
   emitter: MiniEmitter<StreamBadgeState>
@@ -141,7 +132,7 @@ const StreamStatusBadge = memo(function StreamStatusBadge({
     )
   }
   return null
-})
+}
 
 function boxesOverlap(a: Box2D, b: Box2D): boolean {
   const [ax1, az1, ax2, az2] = normalizeBox(a)
@@ -157,33 +148,26 @@ function sameGroundStats(a: GroundStats | null, b: GroundStats | null): boolean 
 
 interface Props {
   source: WorldDataSource | null
-  /** Optional mcpack:// URL for textured 3D voxel chunks and build preview. */
   pack?: string | null
   cameraMode: CameraMode
   onCameraModeChange?: (mode: CameraMode) => void
   lighting: LightingMode
   mode: PlacementMode
-  /** Scout Terrain area box [x1, z1, x2, z2]. */
   areaBox: Box2D | null
   onAreaBoxChange?: (box: Box2D) => void
-  /** Place Build exact origin [x, y, z]. */
   origin: Vec3
   onOriginChange?: (origin: Vec3) => void
   rotation: RotationDeg
   onRotate?: (delta: 90 | -90) => void
   margin: number
-  /** Optional build:// URL of the build's .litematic to preview on the 3D terrain. */
   buildSrc?: string | null
   /** Optional local build layer ceiling (0..height-1); null shows every layer. */
   clipY?: number | null
   onBuildSize?: (size: Vec3 | null) => void
   /** Change `seq` to fly/snap the camera to a world point. */
   flyTo?: FlyTarget | null
-  /** Reports ground stats over the active footprint as terrain tiles stream in. */
   onGroundStats?: (stats: GroundStats | null) => void
-  /** Exposes a live terrain height lookup function to the parent screen (for Snap to ground). */
   onHeightLookup?: (fn: (x: number, z: number) => number | null) => void
-  /** Floating overlays (e.g., top map bar) rendered inside the stage. */
   children?: ReactNode
   className?: string
 }
@@ -265,7 +249,6 @@ export function WorldMapViewport({
     }
   })
 
-  // Drag state: corner resize, Shift-drag new area box, or click-to-place detection
   const dragRef = useRef<
     | { kind: 'click'; startX: number; startY: number; travel: number }
     | { kind: 'draw'; anchorX: number; anchorZ: number }
@@ -273,7 +256,21 @@ export function WorldMapViewport({
     | null
   >(null)
 
-  // Mount Three.js scene, streamer, and placement overlay once
+  const activeStatsBox = (): Box2D | null => {
+    const p = propsRef.current
+    return p.mode === 'build' ? buildBoxFromOrigin(p.origin, p.buildSize, p.rotation) : p.areaBox
+  }
+
+  const recomputeStats = (box: Box2D | null = activeStatsBox()): GroundStats | null => {
+    const streamer = streamerRef.current
+    const next = box && streamer ? computeGroundStats(box, (x, z) => streamer.heightAt(x, z)) : null
+    if (!sameGroundStats(lastGroundRef.current, next)) {
+      lastGroundRef.current = next
+      propsRef.current.onGroundStats?.(next)
+    }
+    return next
+  }
+
   useEffect(() => {
     const el = mountRef.current
     if (!el) return
@@ -281,15 +278,10 @@ export function WorldMapViewport({
     let scene: WorldScene | null = null
     let statsTimer: ReturnType<typeof setTimeout> | null = null
     const scheduleStats = (bounds?: Box2D): void => {
-      const p = propsRef.current
-      if (!p.onGroundStats) return
-      const box =
-        p.mode === 'build' ? buildBoxFromOrigin(p.origin, p.buildSize, p.rotation) : p.areaBox
+      if (!propsRef.current.onGroundStats) return
+      const box = activeStatsBox()
       if (!box) {
-        if (lastGroundRef.current !== null) {
-          lastGroundRef.current = null
-          p.onGroundStats(null)
-        }
+        recomputeStats(null)
         return
       }
       if (bounds && !boxesOverlap(bounds, box)) return
@@ -337,17 +329,6 @@ export function WorldMapViewport({
     const ro = new ResizeObserver(() => scene?.resize())
     ro.observe(el)
 
-    function recomputeStats(): void {
-      const p = propsRef.current
-      if (!p.onGroundStats) return
-      const box =
-        p.mode === 'build' ? buildBoxFromOrigin(p.origin, p.buildSize, p.rotation) : p.areaBox
-      const next = box ? computeGroundStats(box, (x, z) => streamer.heightAt(x, z)) : null
-      if (sameGroundStats(lastGroundRef.current, next)) return
-      lastGroundRef.current = next
-      p.onGroundStats(next)
-    }
-
     return () => {
       if (statsTimer !== null) clearTimeout(statsTimer)
       if (groundTimerRef.current !== null) clearTimeout(groundTimerRef.current)
@@ -368,15 +349,13 @@ export function WorldMapViewport({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- lifecycle bound to mount node
   }, [])
 
-  // Sync world data source
   useEffect(() => {
     streamerRef.current?.setSource(source)
   }, [source])
 
-  // Load Minecraft texture pack resources once per pack URL
   useEffect(() => {
     let active = true
-    let acquiredKey: string | null = null
+    let acquiredPack: string | null = null
     void (async () => {
       const colors = await loadWorldColors()
       if (!active) return
@@ -384,16 +363,12 @@ export function WorldMapViewport({
       if (pack) {
         try {
           // same key as the build viewer, Render Studio and block icons: one parsed pack for all of them
-          const loaded = await acquireResources(`pack:${pack}`, async () => {
-            const r = await fetch(pack)
-            if (!r.ok) throw new Error('pack fetch failed')
-            return loadResources(await r.arrayBuffer())
-          })
+          const loaded = await acquirePack(pack)
           if (!active) {
-            releaseResources(`pack:${pack}`)
+            releasePack(pack)
             return
           }
-          acquiredKey = `pack:${pack}`
+          acquiredPack = pack
           res = loaded
         } catch {
           res = null
@@ -405,38 +380,33 @@ export function WorldMapViewport({
     })()
     return () => {
       active = false
-      if (acquiredKey) releaseResources(acquiredKey)
+      if (acquiredPack) releasePack(acquiredPack)
     }
   }, [pack])
 
-  // Sync atmosphere & theme colors
   useEffect(() => {
     const dim = source?.dimension ?? 'overworld'
     sceneRef.current?.setAtmosphere(dim, lighting, dark)
     overlayRef.current?.applyAxisColors()
   }, [source?.dimension, lighting, dark])
 
-  // Sync camera mode
   useEffect(() => {
     sceneRef.current?.setCameraMode(cameraMode)
     overlayRef.current?.syncCamera()
   }, [cameraMode])
 
-  // Sync flyTo / snapTo camera commands
   useEffect(() => {
     if (!flyTo || !sceneRef.current) return
     if (flyTo.snap) sceneRef.current.snapTo(flyTo.x, flyTo.y, flyTo.z, flyTo.distance)
     else sceneRef.current.flyTo(flyTo.x, flyTo.y, flyTo.z, flyTo.distance)
   }, [flyTo])
 
-  // Sync build .litematic preview
   useEffect(() => {
     void overlayRef.current?.setBuildSrc(mode === 'build' ? buildSrc : null)
   }, [mode, buildSrc])
 
-  // Sync placement overlay geometry & ground stats (debounce expensive ground sampling during box drags)
+  // Debounce expensive ground sampling during box drags
   useEffect(() => {
-    const streamer = streamerRef.current
     const statsBox = mode === 'build' ? buildBoxFromOrigin(origin, buildSize, rotation) : areaBox
     const draggingBox = dragRef.current?.kind === 'draw' || dragRef.current?.kind === 'corner'
 
@@ -446,25 +416,11 @@ export function WorldMapViewport({
         clearTimeout(groundTimerRef.current)
         groundTimerRef.current = null
       }
-      ground =
-        statsBox && streamer
-          ? computeGroundStats(statsBox, (x, z) => streamer.heightAt(x, z))
-          : null
-      if (!sameGroundStats(lastGroundRef.current, ground)) {
-        lastGroundRef.current = ground
-        onGroundStats?.(ground)
-      }
-    } else if (groundTimerRef.current === null && statsBox && streamer) {
+      ground = recomputeStats(statsBox)
+    } else if (groundTimerRef.current === null && statsBox && streamerRef.current) {
       groundTimerRef.current = setTimeout(() => {
         groundTimerRef.current = null
-        const p = propsRef.current
-        const box =
-          p.mode === 'build' ? buildBoxFromOrigin(p.origin, p.buildSize, p.rotation) : p.areaBox
-        const next = box ? computeGroundStats(box, (x, z) => streamer.heightAt(x, z)) : null
-        if (!sameGroundStats(lastGroundRef.current, next)) {
-          lastGroundRef.current = next
-          p.onGroundStats?.(next)
-        }
+        recomputeStats()
       }, 150)
     }
 
@@ -477,6 +433,7 @@ export function WorldMapViewport({
       groundY: ground?.median ?? null,
       clipY
     })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputeStats only reads refs
   }, [mode, areaBox, origin, rotation, margin, buildSize, clipY, onGroundStats])
 
   const setCursorReadout = (hit: WorldCursor | null): void => {
@@ -486,13 +443,13 @@ export function WorldMapViewport({
     if (el.textContent !== next) el.textContent = next
   }
 
-  const announce = useCallback((msg: string): void => setToast({ msg, at: Date.now() }), [])
+  const announce = (msg: string): void => setToast({ msg, at: Date.now() })
 
-  const handleGizmoOrbit = useCallback((yaw: number, pitch: number): void => {
+  const handleGizmoOrbit = (yaw: number, pitch: number): void => {
     sceneRef.current?.orbitBy(yaw, pitch)
-  }, [])
+  }
 
-  const handleGizmoView = useCallback((view: ViewName): void => {
+  const handleGizmoView = (view: ViewName): void => {
     const scene = sceneRef.current
     if (!scene || view === 'orbit') return
     if (view === 'top') {
@@ -502,11 +459,9 @@ export function WorldMapViewport({
       return
     }
     if (propsRef.current.cameraMode === 'top') propsRef.current.onCameraModeChange?.('3d')
-    const { pitch, yaw } = viewAngles(view)
-    const p = (pitch * Math.PI) / 180
-    const y = (yaw * Math.PI) / 180
-    scene.lookFrom([Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)])
-  }, [])
+    const d = viewDir(viewAngles(view))
+    scene.lookFrom([d.x, d.y, d.z])
+  }
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>): void => {
     if (e.button !== 0 || overlayRef.current?.isDragging) return
@@ -514,7 +469,6 @@ export function WorldMapViewport({
     const overlay = overlayRef.current
     if (!scene || !overlay) return
 
-    // 1. In Area mode, check corner handle resize drag first
     if (mode === 'area' && areaBox) {
       const corner = overlay.pickCornerHandle(e.clientX, e.clientY)
       if (corner >= 0) {
@@ -533,7 +487,6 @@ export function WorldMapViewport({
       }
     }
 
-    // 2. Shift + Left-drag in Area mode draws a new footprint box directly on the 3D terrain
     if (mode === 'area' && e.shiftKey) {
       const hit = scene.pickTerrain(e.clientX, e.clientY, true)
       if (hit) {
@@ -545,7 +498,6 @@ export function WorldMapViewport({
       }
     }
 
-    // 3. Otherwise allow OrbitControls, tracking pointer travel for click-to-place
     dragRef.current = { kind: 'click', startX: e.clientX, startY: e.clientY, travel: 0 }
   }
 
@@ -579,7 +531,6 @@ export function WorldMapViewport({
       return
     }
 
-    // Skip hover picking while orbiting/panning with mouse buttons held
     if (e.buttons !== 0 || overlayRef.current?.isDragging) return
 
     // Coalesce hover coordinate updates to one heightfield lookup per animation frame (zero React re-renders)
@@ -609,16 +560,8 @@ export function WorldMapViewport({
       const pending = pendingDragBoxRef.current
       pendingDragBoxRef.current = null
       if (pending) propsRef.current.onAreaBoxChange?.(pending)
-      // Flush final ground stats once drag completes
-      const streamer = streamerRef.current
       const box = pending ?? propsRef.current.areaBox
-      if (box && streamer) {
-        const next = computeGroundStats(box, (x, z) => streamer.heightAt(x, z))
-        if (!sameGroundStats(lastGroundRef.current, next)) {
-          lastGroundRef.current = next
-          propsRef.current.onGroundStats?.(next)
-        }
-      }
+      if (box) recomputeStats(box)
       return
     }
 
@@ -722,7 +665,6 @@ export function WorldMapViewport({
 
       {children}
 
-      {/* Top-end Axis Gizmo (isolated leaf component) */}
       <WorldAxisGizmo
         emitter={orientationEmitter}
         onViewChange={handleGizmoView}
@@ -730,7 +672,6 @@ export function WorldMapViewport({
         onAnnounce={announce}
       />
 
-      {/* Bottom-start live coordinate readout */}
       <ViewerOverlay className="pointer-events-none absolute bottom-(--viewer-inset) left-(--viewer-inset) z-floating flex items-center gap-2.5 px-2.5 py-1 font-mono text-xs tabular-nums">
         <span ref={cursorTextRef} className="text-fg-secondary">
           —

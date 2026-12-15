@@ -1,7 +1,7 @@
-// The Variants screen's store: one transcript, ask list and state per lane, fed by main's variant:* events.
 import { create } from 'zustand'
 import type { AgentState, PermissionAsk } from '@shared/api'
 import { studio } from '@/shared/api/studio'
+import { errorMessage } from '@/shared/ui/feedback/errors'
 import { reduce, type Item } from './transcript'
 
 export interface Lane {
@@ -72,8 +72,10 @@ export function addUser(lane: string, text: string): void {
 }
 
 export function addError(lane: string, e: unknown): void {
-  const text = String(e).replace(/^Error: (Error invoking remote method '[^']+': )?(Error: )?/, '')
   patch(lane, (l) => ({
-    items: [...l.items, { kind: 'note', id: `err:${Date.now()}`, text, error: true }]
+    items: [
+      ...l.items,
+      { kind: 'note', id: `err:${Date.now()}`, text: errorMessage(e), error: true }
+    ]
   }))
 }

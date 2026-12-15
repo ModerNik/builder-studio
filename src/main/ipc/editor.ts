@@ -6,7 +6,6 @@ import { readEdits, saveEdits } from '../workspace/edits'
 import type { IpcContext } from '../index'
 import type { Handle } from './guard'
 
-/** The block editor: the blocks of a version and a build's hand edits. */
 export function registerEditor(_ctx: IpcContext, handle: Handle): void {
   // the parsed catalog of every version is ~19 MB of heap: keep only the blocks of the version last asked for
   let last: { key: string; blocks: ReturnType<typeof blocksOf> } | null = null

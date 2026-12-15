@@ -36,10 +36,6 @@ const ICON: Record<ToolKind, LucideIcon> = {
 
 export type ToolStatus = 'running' | 'done' | 'error'
 
-/**
- * One tool call as a quiet row: icon, verb, gist, +/− line counts and its state. Clicking it opens what
- * it was given and what came back. Running shows a spinner, an error a red mark and "failed" for readers.
- */
 export function ToolCallRow({
   name,
   input,
@@ -47,12 +43,10 @@ export function ToolCallRow({
   defaultOpen = false,
   children
 }: {
-  /** The tool's name as the provider reports it: Edit, Bash, mcp__studio__status. */
   name: string
   input: Record<string, unknown>
   status: ToolStatus
   defaultOpen?: boolean
-  /** The details: a diff, the input, the result. */
   children?: ReactNode
 }): ReactElement {
   const [open, setOpen] = useState(defaultOpen)
@@ -114,7 +108,7 @@ export function ToolCallRow({
       {children && open && (
         <div
           id={id}
-          className="mt-1 ml-5 flex min-w-0 flex-col gap-2 rounded-lg border border-border-subtle bg-surface-raised p-2"
+          className="mt-1 ml-5 flex min-w-0 flex-col gap-2 rounded-2xl border border-border-subtle bg-surface-raised p-2"
         >
           {children}
         </div>
@@ -123,7 +117,6 @@ export function ToolCallRow({
   )
 }
 
-/** A tool's raw output, capped so a huge result never floods the panel. */
 export function ToolResult({
   text,
   error = false
@@ -144,10 +137,6 @@ export function ToolResult({
   )
 }
 
-/**
- * A `build.py` run the assistant made: its tool row, then the result line (seconds, or where it stopped),
- * lint, and Show / Sheet to open what it wrote.
- */
 export function JobCard({
   command,
   status,
@@ -162,10 +151,8 @@ export function JobCard({
   command: string
   status: ToolStatus
   seconds?: number
-  /** The stage label it stopped at, when it did not finish. */
   stoppedAt?: string
   lintProblems?: number
-  /** The .litematic it wrote. */
   wrote?: string
   onShow?: () => void
   onSheet?: () => void
@@ -174,7 +161,7 @@ export function JobCard({
   return (
     <div
       aria-busy={status === 'running' || undefined}
-      className="min-w-0 rounded-lg border border-accent-subtle-border bg-accent-subtle/40 p-1"
+      className="min-w-0 rounded-2xl border border-primary-subtle-border bg-primary-subtle/40 p-1.5"
     >
       <ToolCallRow name="Bash" input={{ command }} status={status}>
         {children}
@@ -223,7 +210,6 @@ export function JobCard({
   )
 }
 
-/** A subagent call: its row stays open and its own steps nest inside on a rail. */
 export function SubagentCard({
   type,
   description,
@@ -234,7 +220,6 @@ export function SubagentCard({
   type: string
   description: string
   status: ToolStatus
-  /** The subagent's own transcript items. */
   children: ReactNode
   result?: ReactNode
 }): ReactElement {
@@ -245,7 +230,7 @@ export function SubagentCard({
       status={status}
       defaultOpen
     >
-      <div className="flex min-w-0 flex-col gap-1 border-l border-accent-subtle-border pl-2">
+      <div className="flex min-w-0 flex-col gap-1 border-l border-primary-subtle-border pl-2">
         {children}
       </div>
       {result}

@@ -1,10 +1,8 @@
-// Build site placement metadata (builds/<name>/data/site.json) and safe build.py ORIGIN updates.
 import { existsSync } from 'fs'
 import { mkdir, readFile } from 'fs/promises'
 import { dirname } from 'path'
 import { SitePlacementSchema, type SitePlacement } from '@shared/api'
-import { toolPath } from '../workspace/paths'
-import { writeAtomic } from '../workspace/review'
+import { toolPath, writeAtomic } from '../workspace/paths'
 
 const SITE_META_REL = (build: string): string => `builds/${build}/data/site.json`
 const BUILD_PY_REL = (build: string): string => `builds/${build}/build.py`
@@ -37,7 +35,6 @@ export async function saveSiteMeta(
 // Matches a top-level ORIGIN = (x, y, z) assignment while preserving any trailing inline comment.
 const ORIGIN_LINE_RE = /^([ \t]*ORIGIN[ \t]*=[ \t]*)\([^)\r\n]*\)([ \t]*(?:#[^\r\n]*)?)$/m
 
-/** Update the top-level ORIGIN = (x, y, z) line in builds/<build>/build.py if present. */
 export async function updateBuildOrigin(
   workspace: string,
   build: string,

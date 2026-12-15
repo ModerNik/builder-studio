@@ -12,16 +12,10 @@ type NumberFieldProps = Omit<
   Limits & {
     value: number | null
     onValueChange: (value: number | null) => void
-    /** Shown after the number, e.g. "blocks" or "px". */
     unit?: string
-    /** Hides the stepper buttons (keys still step). */
     hideStepper?: boolean
   }
 
-/**
- * A number with a stepper: Arrow keys step, Shift+Arrow and Page keys step ×10, Home/End jump to min/max.
- * Typing is free; the value commits on blur or Enter, clamped. Empty commits null.
- */
 function NumberField({
   value,
   onValueChange,

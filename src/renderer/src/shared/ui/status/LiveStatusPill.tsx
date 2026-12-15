@@ -3,10 +3,6 @@ import { cn } from '@/shared/lib/utils'
 import { STATE, type JobState } from './state'
 import { StatusDot } from './StatusDot'
 
-/**
- * What is live right now (engine, assistant, a job) as a pill for a toolbar or a dock header.
- * It is a polite live region, so a change of label is announced; with onClick it becomes a button.
- */
 export function LiveStatusPill({
   state,
   label,
@@ -16,7 +12,6 @@ export function LiveStatusPill({
 }: {
   state: JobState
   label: string
-  /** Mono, tabular extra: an elapsed time, a count. */
   detail?: ReactNode
   onClick?: () => void
   className?: string
@@ -37,7 +32,7 @@ export function LiveStatusPill({
   )
   const cls = cn(
     'inline-flex h-5 max-w-full min-w-0 items-center gap-1.5 rounded-full border border-border-subtle px-2 text-xs whitespace-nowrap',
-    live ? 'border-accent-subtle-border bg-accent-subtle text-accent-text' : STATE[state].fg,
+    live ? 'border-primary-subtle-border bg-primary-subtle text-primary-text' : STATE[state].fg,
     onClick &&
       'cursor-pointer transition-colors duration-(--dur-fast) hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
     className

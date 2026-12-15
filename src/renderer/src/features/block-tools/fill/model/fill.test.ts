@@ -16,7 +16,6 @@ const world =
 const opts = { mode: 'connected', limit: 'build', keep: false } as const
 
 describe('fillAt', () => {
-  // a row of stone, dirt, stone, stone along x
   const row = world({ '0,0,0': STONE, '1,0,0': DIRT, '2,0,0': STONE, '3,0,0': STONE })
   const all = box([0, 0, 0], [3, 0, 0])
 
@@ -52,7 +51,6 @@ describe('fillAt', () => {
   })
 
   it('Air fills the air reached from the clicked face, inside the limit', () => {
-    // a cup: stone floor at y = 0 and walls at x = 0 and x = 3, open on top
     const cup: Read = (c) => (c[1] === 0 || c[0] === 0 || c[0] === 3 ? STONE : null)
     const cells = fillAt(
       { ...opts, mode: 'air' },

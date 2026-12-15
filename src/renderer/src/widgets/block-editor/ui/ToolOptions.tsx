@@ -1,4 +1,3 @@
-// The active tool's settings in the Edit tab (DESIGN › Tool options): each tool's panel from its own slice.
 import type { ReactElement } from 'react'
 import type { ToolId } from '@/entities/block-edit/model/edit'
 import { BrushPanel } from '@/features/block-tools/brush/ui/BrushPanel'
@@ -21,7 +20,6 @@ export function ToolOptions({
   tool: ToolId
   options: Options
   onChange: OptionsChange
-  /** Transform's selection and what is waiting to be applied. */
   transform?: TransformState
 }): ReactElement | null {
   switch (tool) {

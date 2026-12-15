@@ -1,7 +1,3 @@
-// Labs (G6-4-LB, tool cards on page tabs): tools for looking things up while designing. Palette puts each
-// tool in its own card (Ramp first and full width, Nearest and Blend side by side, Styles folded under them)
-// with results as palette strips on viewer grey; Kit catalog is docs/catalog.md beside tools/catalog.py's scene
-// sheets; Prefabs is assets/index.json as copyable tiles. Everything is read-only.
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { ChevronDown, FlaskConical, PackageSearch } from 'lucide-react'
@@ -11,7 +7,7 @@ import { Button } from '@/shared/ui/primitives/button'
 import { Input } from '@/shared/ui/primitives/input'
 import { Checkbox } from '@/shared/ui/primitives/checkbox'
 import { NumberField } from '@/shared/ui/primitives/number-field'
-import { ColourField } from '@/shared/ui/primitives/colour-field'
+import { ColorField } from '@/shared/ui/primitives/color-field'
 import { Skeleton } from '@/shared/ui/primitives/skeleton'
 import {
   Card,
@@ -111,7 +107,6 @@ const words = (s: string): string[] =>
 const copy = (s: string): void =>
   void navigator.clipboard.writeText(s).then(() => toast.success(`Copied ${s}`))
 
-/** Blocks as a palette strip with their measured colours; a tile click copies the name. */
 function Strip({
   blocks,
   L,
@@ -187,7 +182,7 @@ const failed = (q: { error: unknown }): ReactNode =>
   q.error ? <InlineNotice tone="danger">{errorText(q.error)}</InlineNotice> : null
 const pending = (on: boolean): ReactNode =>
   on ? (
-    <div className="flex gap-1 rounded-lg bg-surface-viewer p-2" aria-busy="true">
+    <div className="flex gap-1 rounded-2xl bg-surface-viewer p-2" aria-busy="true">
       {[0, 1, 2, 3, 4].map((i) => (
         <Skeleton key={i} className="h-24 w-16" />
       ))}
@@ -267,7 +262,7 @@ function Palette(): ReactElement {
       <div className="grid gap-6 lg:grid-cols-2">
         <Tool title="Nearest" description="Blocks closest to a color or to another block.">
           <div className="flex flex-wrap items-center gap-2">
-            <ColourField value={hex} onChange={setHex} />
+            <ColorField value={hex} onChange={setHex} />
             <span className="text-sm text-fg-muted">or</span>
             <Input
               aria-label="Block"
@@ -455,7 +450,7 @@ function Catalog(): ReactElement {
               <InlineNotice>
                 No scene sheets yet. Render them with the configured Python:
               </InlineNotice>
-              <div className="flex items-center gap-1 rounded-md border border-border-subtle bg-surface-sunken ps-3">
+              <div className="flex items-center gap-1 rounded-lg border border-border-subtle bg-surface-sunken ps-3">
                 <code className="flex-1 font-mono text-sm">{CATALOG_CMD}</code>
                 <CopyButton text={CATALOG_CMD} label="Copy command" />
               </div>

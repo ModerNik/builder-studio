@@ -1,4 +1,3 @@
-// Run after npm run build:win; inspect local artifacts without launching or publishing them.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -69,12 +68,13 @@ for (const file of [
 ])
   assert(entries.includes(file), `Missing ASAR entry: ${file}`)
 
-function files(dir: string): string[] {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const file = path.join(dir, entry.name)
-    return entry.isDirectory() ? files(file) : [file]
-  })
-}
+const globFiles = (
+  dir: string,
+  pattern: string[] = ['**/*', '.*/**/*', '**/.*/**/*', '**/.*']
+): string[] =>
+  [...new Set(fs.globSync(pattern, { cwd: dir }))]
+    .map((file) => path.join(dir, file))
+    .filter((file) => fs.statSync(file).isFile())
 let resourceCount = 0
 for (const mapping of config.extraResources) {
   const source = path.join(root, mapping.from)
@@ -84,14 +84,11 @@ for (const mapping of config.extraResources) {
     resourceCount++
     continue
   }
-  const expected = fs
-    .globSync(mapping.filter ?? ['**/*', '.*/**/*'], { cwd: source })
-    .map((file) => path.join(source, file))
-    .filter((file) => fs.statSync(file).isFile())
+  const expected = globFiles(source, mapping.filter ?? ['**/*', '.*/**/*'])
   const relative = (base: string, list: string[]): string[] =>
     list.map((file) => path.relative(base, file)).sort()
   assert.deepEqual(
-    relative(target, files(target)),
+    relative(target, globFiles(target)),
     relative(source, expected),
     `Resource inventory: ${mapping.to}`
   )
@@ -138,7 +135,7 @@ for (const file of [
   assert(fs.existsSync(path.join(resources, 'engine', file)), file)
 for (const file of ['bs-renderer.js', 'LICENSES.txt', 'SOURCE.zip'])
   assert(fs.existsSync(path.join(resources, 'engine/tools/render/vendor/bs-renderer', file)), file)
-for (const file of files(path.join(resources, 'engine')))
+for (const file of globFiles(path.join(resources, 'engine')))
   assert(
     !/schematic-renderer|nucleation|litemapy/i.test(file),
     `Obsolete runtime resource: ${file}`
@@ -164,14 +161,6 @@ for (const file of [
   'legal/GEOS-SOURCES.md'
 ])
   assert(fs.existsSync(path.join(resources, 'engine', file)), file)
-// Official public builds must never contain embedded GitHub credentials or update tokens.
-const builtMain = asar
-  .extractFile(path.join(resources, 'app.asar'), path.join('out', 'main', 'index.js'))
-  .toString('utf8')
-assert(
-  !/MAIN_VITE_BS_UPDATE_TOKEN|github_pat_|gh[pousr]_[A-Za-z0-9]{20,}/.test(builtMain),
-  'Embedded repository credential'
-)
 const manifest = JSON.parse(
   fs.readFileSync(path.join(root, 'out/runtime/runtime-manifest.json'), 'utf8')
 )
@@ -207,7 +196,7 @@ for (const entry of entries.filter((name) => /^\/out\/.*\.(js|html|json)$/.test(
     .extractFile(path.join(resources, 'app.asar'), path.normalize(entry.slice(1)))
     .toString('utf8')
   assert(
-    !/github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}/.test(data),
+    !/MAIN_VITE_BS_UPDATE_TOKEN|github_pat_|gh[pousr]_[A-Za-z0-9]{20,}/.test(data),
     `Credential in ${entry}`
   )
 }

@@ -1,5 +1,3 @@
-// A screen's header: back link, title, meta, an optional field and actions. It wraps rather than squeezes,
-// so a field (Review's round question) keeps a usable width and drops to its own row when room runs out.
 import type { ReactElement, ReactNode } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
@@ -17,10 +15,8 @@ export function PageHeader({
 }: {
   title: ReactNode
   description?: ReactNode
-  /** Small facts beside the title: the build name, a "waiting" chip. */
   meta?: ReactNode
   back?: { label: string; onClick: () => void }
-  /** A field that belongs in the header, e.g. the round's question. At least 20rem wide, or on its own row. */
   field?: ReactNode
   actions?: ReactNode
   level?: 1 | 2

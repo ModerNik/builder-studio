@@ -1,6 +1,3 @@
-// The embedded agent's permission rules. The CLI asks (canUseTool) for what its own settings don't allow; the
-// app answers from the user's "Always" rules per build, kept in settings.json as `Tool` or `Tool(prefix)`.
-// Some calls never get an Always: git push, deletes outside builds/*/out/, and anything outside the repo.
 import { isAbsolute, posix, relative, resolve } from 'path'
 
 const FILE_TOOLS = new Set([
@@ -30,7 +27,6 @@ const filePath = (input: Record<string, unknown>): string | undefined => {
 const fromPosixDrive = (p: string): string =>
   p.replace(/^\/([a-zA-Z])(?=\/|$)/, (_, d: string) => `${d.toUpperCase()}:`)
 
-/** Whether `p` (absolute, or relative to the repo) lies inside the repo. */
 export function insideRepo(repo: string, p: string): boolean {
   const r = relative(resolve(repo), resolve(repo, fromPosixDrive(p)))
   return !r.startsWith('..') && !isAbsolute(r)
@@ -57,7 +53,6 @@ export function guard(tool: string, input: Record<string, unknown>, repo: string
     )
       return 'a path outside the workspace'
   }
-  // every delete must name only files under builds/*/out/
   for (const part of cmd.split(/&&|\|\||[;|\n]/)) {
     const m = DELETE_VERB.exec(part)
     if (!m) continue
@@ -72,7 +67,6 @@ export function guard(tool: string, input: Record<string, unknown>, repo: string
   return null
 }
 
-/** The rule "Always" would store for this call, or null when no safe prefix exists. */
 export function suggestRule(
   tool: string,
   input: Record<string, unknown>,
@@ -102,7 +96,6 @@ export function suggestRule(
   return tool
 }
 
-/** Whether a stored rule covers this call. Never true for a guarded call. */
 export function ruleAllows(
   rule: string,
   tool: string,

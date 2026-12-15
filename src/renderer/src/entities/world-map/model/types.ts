@@ -26,7 +26,6 @@ export interface StreamStats {
   error?: string | null
 }
 
-/** Source of binary LOD-1 region tiles and LOD-0 voxel chunks (real world:// protocol or procedural /kit source). */
 export interface WorldDataSource {
   key: string
   dimension: WorldDimension

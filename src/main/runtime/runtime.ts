@@ -1,9 +1,8 @@
-// Immutable runtime directories: settings switch only after the candidate passes validation.
 import { execFile } from 'child_process'
 import { createHash, randomUUID } from 'crypto'
 import { createReadStream, createWriteStream, existsSync } from 'fs'
 import { mkdir, mkdtemp, readdir, readFile, rename, rm } from 'fs/promises'
-import { join, delimiter, isAbsolute, resolve } from 'path'
+import { delimiter, join, isAbsolute, resolve } from 'path'
 import { Readable, Transform } from 'stream'
 import { pipeline } from 'stream/promises'
 import { z } from 'zod'
@@ -16,6 +15,7 @@ import type {
 } from '@shared/api'
 import { DEFAULT_MINECRAFT_VERSION, MINECRAFT_VERSIONS } from '@shared/minecraft'
 import { runtimeEnv } from '../app/locations'
+import { killTree } from '../engine/kill-tree'
 import enginePin from '../../../runtime/engine.json'
 import runtimeSources from '../../../runtime/sources.json'
 
@@ -66,17 +66,13 @@ export function command(
       (err, stdout, stderr) => {
         options.signal?.removeEventListener('abort', stop)
         clearTimeout(timer)
-        if (options.signal?.aborted) reject(new Error('Installation cancelled'))
+        if (options.signal?.aborted) reject(new Error('Installation canceled'))
         else if (timedOut) reject(new Error(`${file}: operation timed out`))
         else if (err) reject(new Error(`${file}: ${stderr || err.message}`))
         else resolve(stdout.trim())
       }
     )
-    const stop = (): void => {
-      if (process.platform === 'win32' && proc.pid)
-        execFile('taskkill.exe', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true })
-      else proc.kill()
-    }
+    const stop = (): void => killTree(proc)
     const timer = setTimeout(() => {
       timedOut = true
       stop()
@@ -86,9 +82,13 @@ export function command(
   })
 }
 
+export function pathDirs(): string[] {
+  return (process.env.PATH ?? '').split(delimiter).map((d) => d.replace(/^"|"$/g, ''))
+}
+
 export function installedGit(managed = ''): string {
-  for (const dir of (process.env.PATH || '').split(delimiter)) {
-    const path = join(dir.replace(/^"|"$/g, ''), process.platform === 'win32' ? 'git.exe' : 'git')
+  for (const dir of pathDirs()) {
+    const path = join(dir, process.platform === 'win32' ? 'git.exe' : 'git')
     if (isAbsolute(path) && existsSync(path)) return path
   }
   return managed && existsSync(managed) ? managed : ''
@@ -159,13 +159,26 @@ async function verifiedCopy(
       cb(null, chunk)
     }
   })
-  // fetch's web stream and Node's stream definitions differ between TS library versions.
   await pipeline(source, check, createWriteStream(target, { flags: 'wx' }), { signal })
   if (received !== info.bytes || hash.digest('hex') !== info.sha256)
     throw new Error('Runtime checksum or size mismatch; retry the download')
 }
 
-export async function smoke(s: Settings, signal?: AbortSignal): Promise<void> {
+function engineVerifyCode(strict: boolean): string {
+  return (
+    'import json,sys,pathlib,numpy,scipy,PIL,noise,shapely,matplotlib,playwright,mcb,schematica; from tools import new_build; ' +
+    (strict
+      ? 'assert sys.version_info[:3]==(3,14,7); ' +
+        'assert all(pathlib.Path(m.__file__).resolve().is_relative_to(pathlib.Path(sys.executable).parent.resolve()) for m in (mcb,schematica,new_build,numpy,scipy,PIL,noise,shapely,matplotlib,playwright)); '
+      : '') +
+    'from schematica.blocks.catalog import versions; ' +
+    'assert set(versions()) == set(json.loads(sys.argv[1])), "Minecraft version catalog does not match Builder Studio"; ' +
+    'from mcb.bridge import ping,check_setup; assert ping()["protocol"]==1; assert check_setup()["blocks"]["ok"]' +
+    (strict ? '; print(json.dumps(ping()))' : '')
+  )
+}
+
+async function smoke(s: Settings, signal?: AbortSignal): Promise<void> {
   const receipt = JSON.parse(await readFile(join(s.runtime, 'runtime.json'), 'utf8'))
   if (
     receipt.engine?.identity !== enginePin.identity ||
@@ -183,18 +196,7 @@ export async function smoke(s: Settings, signal?: AbortSignal): Promise<void> {
   env.SCHEMATICA_MINECRAFT_DATA = join(s.resources, '.claude/skills/schematica/minecraft_data')
   const output = await command(
     s.python,
-    [
-      '-s',
-      '-c',
-      'import json,sys,pathlib,numpy,scipy,PIL,noise,shapely,matplotlib,playwright,mcb,schematica; from tools import new_build; ' +
-        'assert sys.version_info[:3]==(3,14,7); ' +
-        'assert all(pathlib.Path(m.__file__).resolve().is_relative_to(pathlib.Path(sys.executable).parent.resolve()) for m in (mcb,schematica,new_build,numpy,scipy,PIL,noise,shapely,matplotlib,playwright)); ' +
-        'from schematica.blocks.catalog import versions; ' +
-        'assert set(versions()) == set(json.loads(sys.argv[1])), "Minecraft version catalog does not match Builder Studio"; ' +
-        'from mcb.bridge import ping,check_setup; assert ping()["protocol"]==1; ' +
-        'assert check_setup()["blocks"]["ok"]; print(json.dumps(ping()))',
-      JSON.stringify(MINECRAFT_VERSIONS)
-    ],
+    ['-s', '-c', engineVerifyCode(true), JSON.stringify(MINECRAFT_VERSIONS)],
     { cwd: s.runtime, env, signal }
   )
   if (JSON.parse(output).python !== '3.14.7') throw new Error('Unsupported Python runtime')
@@ -217,7 +219,6 @@ export async function smoke(s: Settings, signal?: AbortSignal): Promise<void> {
     throw new Error('Runtime bridge smoke check failed')
 }
 
-/** Each install creates a new `${action}-*` directory; drop the ones settings no longer point at. */
 async function prune(home: string, action: string, keep: (string | undefined)[]): Promise<void> {
   const kept = new Set(keep.filter((p): p is string => !!p).map((p) => resolve(p).toLowerCase()))
   for (const name of await readdir(home)) {
@@ -381,8 +382,8 @@ export class RuntimeService {
       this.update({
         busy: true,
         action,
-        stage: signal.aborted ? 'cancelled' : 'failed',
-        error: signal.aborted ? 'Installation cancelled; retry when ready' : String(e)
+        stage: signal.aborted ? 'canceled' : 'failed',
+        error: signal.aborted ? 'Installation canceled; retry when ready' : String(e)
       })
       throw e
     } finally {
@@ -427,15 +428,7 @@ export async function engineCheck(
   if (s.python === join(s.runtime, 'python.exe')) return smoke(s, signal)
   await command(
     s.python,
-    [
-      '-s',
-      '-c',
-      'import json,sys,numpy,scipy,PIL,noise,shapely,matplotlib,playwright,mcb,schematica; from tools import new_build; ' +
-        'from schematica.blocks.catalog import versions; ' +
-        'assert set(versions()) == set(json.loads(sys.argv[1])), "Minecraft version catalog does not match Builder Studio"; ' +
-        'from mcb.bridge import ping,check_setup; assert ping()["protocol"]==1; assert check_setup()["blocks"]["ok"]',
-      JSON.stringify(MINECRAFT_VERSIONS)
-    ],
+    ['-s', '-c', engineVerifyCode(false), JSON.stringify(MINECRAFT_VERSIONS)],
     { cwd: s.resources, env, signal, timeout: 30000 }
   )
 }

@@ -153,23 +153,20 @@ test('splitForEdit and mergeFromEdit hide Status from the editor and preserve it
 test('parseDesignDocument strips boilerplate, empty placeholders, and merges saved review JSON', () => {
   const doc = parseDesignDocument(FULL_DOC, [SAVED_ROUND_1])
   expect(doc.title).toBe('Stone Watchtower')
-  expect(doc.intro).toBe('') // legacy Workflow boilerplate stripped
+  expect(doc.intro).toBe('')
   expect(doc.status).toHaveLength(3)
   expect(doc.status[1]).toMatchObject({
     label: 'Approved parts',
     parts: ['foundation', 'lower wall']
   })
 
-  // Brief strips unfilled `- Paste spot:` placeholder
   expect(doc.brief?.empty).toBe(false)
   expect(doc.brief?.date).toBe('2026-11-01')
   expect(doc.brief?.body).toContain('Cliffside lookout')
   expect(doc.brief?.body).not.toContain('Paste spot:')
 
-  // Empty `## 2. References` section is omitted; `## 3. Decisions` is kept
   expect(doc.sections.map((s) => s.title)).toEqual(['Decisions'])
 
-  // Process log entries: Round 1 merged with JSON (no duplicate gist bullets) + Export entry
   expect(doc.entries).toHaveLength(2)
   const r1 = doc.entries[0]
   expect(r1.kind).toBe('round')

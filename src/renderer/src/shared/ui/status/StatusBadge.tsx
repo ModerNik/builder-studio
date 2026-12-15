@@ -8,7 +8,6 @@ type Props =
   | { state: JobState; children?: ReactNode; className?: string }
   | { tone: Tone; icon?: LucideIcon; children: ReactNode; className?: string }
 
-/** A status as a chip: a job state (its shape and name), or a tone with your own text and icon. */
 export function StatusBadge(props: Props): ReactElement {
   const base =
     'inline-flex h-5 max-w-full shrink-0 items-center gap-1 rounded-full px-2 text-xs whitespace-nowrap'

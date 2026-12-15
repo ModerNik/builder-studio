@@ -1,4 +1,3 @@
-// The open build's hand edits and their history, kept for the session. The editor hook loads and saves them.
 import { create } from 'zustand'
 import { EMPTY, commit, moveTo, type History, type Layer } from './history'
 import type { ToolId } from './edit'
@@ -6,7 +5,7 @@ import type { ToolId } from './edit'
 export type SaveState = 'saved' | 'saving' | 'failed'
 
 export const useEdits = create<{
-  build: string | null // whose edits are loaded
+  build: string | null
   history: History
   changed: number // bumps on every change, so the editor saves
   save: SaveState

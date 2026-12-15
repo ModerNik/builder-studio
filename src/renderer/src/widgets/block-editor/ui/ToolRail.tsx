@@ -1,5 +1,3 @@
-// The tool rail (DESIGN › Tool rail): Undo and Redo, then the Editor's tools in their groups, down the
-// viewer's start edge.
 import { Fragment, type ReactElement } from 'react'
 import { Redo2, Undo2, type LucideIcon } from 'lucide-react'
 import { Tip } from '@/shared/ui/common/Tip'
@@ -85,11 +83,10 @@ function RailButton({
         aria-keyshortcuts={keys?.replace('Ctrl', 'Control')}
         disabled={disabled}
         onClick={onClick}
-        className="relative w-(--density-control-sm) px-0 aria-pressed:bg-accent-subtle"
+        className="relative w-(--density-control-sm) px-0 aria-pressed:bg-primary-subtle"
       >
         <Icon aria-hidden="true" />
         {variants && (
-          // the mark for a tool with variants (brush shapes, line or box): a corner triangle
           <span
             aria-hidden="true"
             className="absolute end-0.5 bottom-0.5 size-1 bg-current [clip-path:polygon(100%_0,100%_100%,0_100%)]"

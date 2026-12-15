@@ -1,15 +1,6 @@
-import { randomUUID } from 'crypto'
-import {
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync
-} from 'fs'
+import { lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'fs'
 import { dirname, join, relative, resolve, sep } from 'path'
-import { canonicalPath } from '../workspace/paths'
+import { canonicalPath, writeAtomic } from '../workspace/paths'
 import { buildDir } from '../workspace/projects'
 
 type File = { data: Buffer; mode: number }
@@ -61,13 +52,7 @@ function write(root: string, name: string, content: File | undefined): void {
   const path = checkedPath(root, name)
   if (!content) return rmSync(path, { force: true })
   mkdirSync(dirname(path), { recursive: true })
-  const tmp = join(dirname(path), `.rewind-${randomUUID()}`)
-  try {
-    writeFileSync(tmp, content.data, { mode: content.mode, flag: 'wx' })
-    renameSync(tmp, path)
-  } finally {
-    rmSync(tmp, { force: true })
-  }
+  writeAtomic(path, content.data, { mode: content.mode })
 }
 
 /** A bounded undo log for the current app session. Capture sources only, including files changed by shell tools. */

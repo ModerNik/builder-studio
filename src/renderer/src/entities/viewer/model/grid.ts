@@ -1,5 +1,3 @@
-// The floor grid's line spacing (DESIGN › Floor grid): one block up close, doubling as the view zooms out.
-
 /** The smallest power-of-two step, in blocks, that keeps grid lines at least `minPx` apart on screen. */
 export function gridStep(pxPerBlock: number, minPx = 8): number {
   if (!(pxPerBlock > 0)) return 1

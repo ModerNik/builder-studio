@@ -5,10 +5,6 @@ import { StatusBadge } from '@/shared/ui/status/StatusBadge'
 import { StatusDot } from '@/shared/ui/status/StatusDot'
 import { IconAction } from '@/shared/ui/common/Tip'
 
-/**
- * A thread in the thread picker: its state (working, live, closed), title, build, and whether it waits
- * for approval or has replies the user has not read. Close ends its agent; the session stays listed.
- */
 export function ThreadListItem({
   title,
   build,
@@ -22,7 +18,6 @@ export function ThreadListItem({
 }: {
   title: string
   build: string
-  /** busy: on a turn; live: holds a session; off: closed. */
   state: 'busy' | 'live' | 'off'
   awaiting?: boolean
   unread?: boolean
@@ -61,7 +56,7 @@ export function ThreadListItem({
           {title}
         </span>
         {unread && (
-          <span className="size-1.5 shrink-0 rounded-full bg-accent-solid">
+          <span className="size-1.5 shrink-0 rounded-full bg-primary-solid">
             <span className="sr-only">Unread replies</span>
           </span>
         )}

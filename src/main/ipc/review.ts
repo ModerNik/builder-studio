@@ -12,13 +12,11 @@ import { appendResults, commitBuild, finalizeStaged, validateExportDir } from '.
 import { under } from '../workspace/paths'
 import { installedGit } from '../runtime/runtime'
 import type { IpcContext } from '../index'
-import type { Handle } from './guard'
+import { none, RecentPaths, revealPath, type Handle } from './guard'
 
-/** Review rounds, the design log and export. */
 export function registerReview(ctx: IpcContext, handle: Handle): void {
   const { jobs, reviews, idle } = ctx
-  const exportedPaths = new Set<string>()
-  const none = z.undefined()
+  const exportedPaths = new RecentPaths()
   handle('review:list', z.string(), (build) => listRounds(resolved().workspace, build))
   handle(
     'review:save',
@@ -59,8 +57,7 @@ export function registerReview(ctx: IpcContext, handle: Handle): void {
       const target = await validateExportDir(targetDir || resolved().schematics)
       const staged = isAbsolute(copied.path) ? copied.path : join(resolved().workspace, copied.path)
       const dest = finalizeStaged(staged, j.staging, target)
-      exportedPaths.add(resolve(dest))
-      if (exportedPaths.size > 50) exportedPaths.delete(exportedPaths.values().next().value!)
+      exportedPaths.add(dest)
       return dest
     }
   )
@@ -82,14 +79,16 @@ export function registerReview(ctx: IpcContext, handle: Handle): void {
       installedGit(resolved().git) || 'git'
     )
   })
-  handle('ship:reveal', z.string().min(1), (path) => {
-    if (!isAbsolute(path)) throw new Error('Reveal path must be absolute')
-    const full = resolve(path)
-    const schematics = resolved().schematics
-    const inSchematics = !!schematics && !!under(schematics, relative(resolve(schematics), full))
-    if (!exportedPaths.has(full) && !inSchematics)
-      throw new Error('Only exported schematic files can be revealed')
-    if (!existsSync(full)) throw new Error(`File not found: ${path}`)
-    shell.showItemInFolder(full)
-  })
+  handle('ship:reveal', z.string().min(1), (path) =>
+    revealPath(
+      path,
+      (full) => {
+        const schematics = resolved().schematics
+        const inSchematics =
+          !!schematics && !!under(schematics, relative(resolve(schematics), full))
+        return exportedPaths.has(full) || inSchematics ? 'file' : false
+      },
+      'Only exported schematic files can be revealed'
+    )
+  )
 }

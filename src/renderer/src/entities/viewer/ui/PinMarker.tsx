@@ -1,5 +1,3 @@
-// A numbered review pin over the 3D view or a preview sheet, with its note in a popover.
-// Open pins are verdigris, the selected pin is inverse, resolved pins are neutral (pin-* tokens).
 import type { ReactElement, ReactNode } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/primitives/popover'
 import { cn } from '@/shared/lib/utils'
@@ -25,16 +23,13 @@ export function PinMarker({
   actions
 }: {
   n: number
-  /** Position on the stage, as CSS lengths (e.g. `42%`). */
   x: string
   y: string
   state: PinState
   open?: boolean
   onOpenChange?: (open: boolean) => void
-  /** What it is pinned to: version, coordinates, block. */
   where: string
   note: ReactNode
-  /** Resolve, Delete and the like. */
   actions?: ReactNode
 }): ReactElement {
   return (

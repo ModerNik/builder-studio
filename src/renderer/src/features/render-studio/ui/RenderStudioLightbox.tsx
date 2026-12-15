@@ -1,4 +1,3 @@
-// Render Studio Lightbox: full-viewport cinematic render & image export dialog + app-level host.
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { Camera, Copy, Download, Grid2x2, SlidersHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
@@ -26,7 +25,7 @@ import {
   type StudioCameraPreset,
   type StudioSettings
 } from '@/entities/viewer/lib/cinematic/presets'
-import { RenderStage, type RenderStageHandle } from './RenderStage'
+import { RenderStage, type CaptureSheetOptions, type RenderStageHandle } from './RenderStage'
 import { StudioRail, type StudioRailTab } from './StudioRail'
 import {
   copyCanvasToClipboard,
@@ -112,27 +111,36 @@ export function RenderStudioLightbox({
   }>({ dims: null, emissiveCount: 0, stageAspect: 16 / 9 })
   const [busy, setBusy] = useState(false)
 
+  const captureSheet = (
+    overrides?: Partial<CaptureSheetOptions>
+  ): ReturnType<RenderStageHandle['captureSheet']> => {
+    const handle = stageRef.current
+    if (!handle) return null
+    const size = resolveExportSize(settings.resolution, settings.aspect, stageInfo.stageAspect)
+    return handle.captureSheet({
+      views: settings.sheetViews,
+      width: Math.max(size.width, 1600),
+      ssaa: settings.ssaa,
+      autoCrop: settings.autoCrop,
+      labels: settings.sheetLabels,
+      fov: settings.fov,
+      transparent: settings.backdrop === 'transparent',
+      bgColor: settings.bgColor,
+      ...overrides
+    })
+  }
+
   const renderForExport = (): {
     canvas: HTMLCanvasElement
     tiles?: { id: StudioCameraPreset; label: string; canvas: HTMLCanvasElement }[]
   } | null => {
     const handle = stageRef.current
     if (!handle) return null
-    const size = resolveExportSize(settings.resolution, settings.aspect, stageInfo.stageAspect)
     if (settings.shotMode === 'sheet') {
-      const result = handle.captureSheet({
-        views: settings.sheetViews,
-        width: Math.max(size.width, 1600),
-        ssaa: settings.ssaa,
-        autoCrop: settings.autoCrop,
-        labels: settings.sheetLabels,
-        fov: settings.fov,
-        transparent: settings.backdrop === 'transparent',
-        bgColor: settings.bgColor
-      })
-      if (!result) return null
-      return { canvas: result.sheet, tiles: result.tiles }
+      const result = captureSheet()
+      return result ? { canvas: result.sheet, tiles: result.tiles } : null
     }
+    const size = resolveExportSize(settings.resolution, settings.aspect, stageInfo.stageAspect)
     const canvas = handle.captureSingle(size.width, size.height, settings.ssaa, settings.autoCrop)
     return canvas ? { canvas } : null
   }
@@ -166,46 +174,21 @@ export function RenderStudioLightbox({
 
   const handleBatchSave = (): void =>
     void runAction(async () => {
-      const handle = stageRef.current
-      if (!handle) throw new Error('Renderer is not ready')
-      const size = resolveExportSize(settings.resolution, settings.aspect, stageInfo.stageAspect)
-      const result = handle.captureSheet({
-        views: settings.sheetViews,
-        width: Math.max(size.width, 1600),
-        ssaa: settings.ssaa,
-        autoCrop: settings.autoCrop,
-        labels: settings.sheetLabels,
-        fov: settings.fov,
-        transparent: settings.backdrop === 'transparent',
-        bgColor: settings.bgColor
-      })
+      const result = captureSheet()
       if (!result) throw new Error('Wait for the build to finish loading before exporting')
       await onSaveBatch(result.tiles, result.sheet)
     })
 
   const handleSaveThumbnail = (): void =>
     void runAction(async () => {
-      const handle = stageRef.current
-      if (!handle) throw new Error('Renderer is not ready')
-      const canvas = handle.captureSingle(1280, 800, settings.ssaa, settings.autoCrop)
+      const canvas = stageRef.current?.captureSingle(1280, 800, settings.ssaa, settings.autoCrop)
       if (!canvas) throw new Error('Wait for the build to finish loading first')
       await onSaveBuildPreview(canvas, 'thumbnail')
     })
 
   const handleSaveSheet = (): void =>
     void runAction(async () => {
-      const handle = stageRef.current
-      if (!handle) throw new Error('Renderer is not ready')
-      const result = handle.captureSheet({
-        views: settings.sheetViews,
-        width: 1600,
-        ssaa: settings.ssaa,
-        autoCrop: true,
-        labels: settings.sheetLabels,
-        fov: settings.fov,
-        transparent: false,
-        bgColor: settings.bgColor
-      })
+      const result = captureSheet({ width: 1600, autoCrop: true, transparent: false })
       if (!result) throw new Error('Wait for the build to finish loading first')
       await onSaveBuildPreview(result.sheet, 'sheet')
     })
@@ -240,10 +223,9 @@ export function RenderStudioLightbox({
         size="full"
         className="h-[calc(100dvh-2rem)] max-h-[calc(100dvh-2rem)] gap-0 overflow-hidden p-0 sm:max-w-[calc(100vw-2rem)]"
       >
-        {/* Top bar */}
         <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border-subtle bg-surface-panel px-4 py-2.5 pe-12">
           <div className="flex min-w-0 items-center gap-2">
-            <Camera aria-hidden="true" className="size-4 shrink-0 text-accent-text" />
+            <Camera aria-hidden="true" className="size-4 shrink-0 text-primary-text" />
             <DialogTitle className="truncate text-base font-semibold">Render Studio</DialogTitle>
             <DialogDescription className="sr-only">
               Configure cinematic lighting, shaders, framing, and export high-resolution renders of{' '}
@@ -307,7 +289,6 @@ export function RenderStudioLightbox({
           </Button>
         </header>
 
-        {/* Main body: live stage + studio inspector rail */}
         <div className="flex min-h-0 flex-1 overflow-hidden">
           {!version ? (
             <div className="flex flex-1 items-center justify-center bg-surface-viewer p-6">
@@ -341,7 +322,6 @@ export function RenderStudioLightbox({
           </aside>
         </div>
 
-        {/* Narrow viewport bottom sheet for studio controls */}
         <Sheet open={mobileSheetOpen} onOpenChange={setMobileSheetOpen}>
           <SheetContent side="bottom" className="flex h-[75dvh] flex-col p-0">
             <SheetHeader className="border-b border-border-subtle px-4 py-3">
@@ -355,7 +335,6 @@ export function RenderStudioLightbox({
   )
 }
 
-/** Mounted once in Shell so Workspace, Export, Gallery, and Ctrl+K can all launch the Render Studio Lightbox. */
 export function RenderStudioHost(): ReactElement | null {
   const target = useRenderTarget()
   const { settings, applyPreset, patch, reset } = useRenderStudioControls()

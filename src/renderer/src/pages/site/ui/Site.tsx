@@ -1,7 +1,4 @@
-// Build location (Variant B — Slim Inspector Rail): interactive BlueMap-style 3D world map with
-// auto-adaptive Scout Terrain (before a draft exists) and Place Build (once a .litematic exists).
-import { useEffect, useState, type ReactElement } from 'react'
-import { createPortal } from 'react-dom'
+import { useState, type ReactElement, type ReactNode } from 'react'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import {
   ArrowDownToLine,
@@ -47,8 +44,7 @@ import {
 import { Skeleton } from '@/shared/ui/primitives/skeleton'
 import { Toggle } from '@/shared/ui/primitives/toggle'
 import { SegmentedControl, SegmentedControlItem } from '@/shared/ui/primitives/toggle-group'
-import { clearScreenPanels, setScreenPanels } from '@/widgets/workbench-shell/model/screenPanels'
-import type { WorkbenchPanel } from '@/widgets/workbench-shell/ui/Dock'
+import { usePortalPanel } from '@/widgets/workbench-shell/model/screenPanels'
 import { useSiteLocation } from '../model/location'
 
 const DIM_LABELS: Record<WorldDimension, string> = {
@@ -81,24 +77,15 @@ function Location({ name }: { name: string }): ReactElement {
   const [jumpX, setJumpX] = useState(0)
   const [jumpZ, setJumpZ] = useState(0)
 
-  // Register the Slim Inspector Rail as a native Workbench right dock panel (collapsible, Sheet on phone)
-  const [railHost, setRailHost] = useState<HTMLElement | null>(null)
-  const [panels] = useState((): WorkbenchPanel[] => [
-    {
-      id: 'site-inspector',
-      side: 'right',
-      title: 'Inspector',
-      icon: SlidersHorizontal,
-      keys: 'Ctrl+I',
-      size: '--dock-editor',
-      defaultOpen: true,
-      content: <div ref={setRailHost} className="flex h-full min-h-0 flex-col" />
-    }
-  ])
-  useEffect(() => {
-    setScreenPanels(panels)
-    return clearScreenPanels
-  }, [panels])
+  const railPortal = usePortalPanel({
+    id: 'site-inspector',
+    side: 'right',
+    title: 'Inspector',
+    icon: SlidersHorizontal,
+    keys: 'Ctrl+I',
+    size: '--dock-editor',
+    defaultOpen: true
+  })
 
   const listed = loc.worlds.data ?? []
   const worldName =
@@ -133,7 +120,6 @@ function Location({ name }: { name: string }): ReactElement {
     loc.setAreaBox(next)
   }
 
-  // ── Slim Inspector Rail (Variant B) ──
   const rail = (
     <div className="@container flex h-full min-h-0 flex-col bg-surface-panel">
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3.5">
@@ -146,7 +132,6 @@ function Location({ name }: { name: string }): ReactElement {
           </div>
         ) : (
           <>
-            {/* Auto-adaptive mode switch: only shown once a .litematic draft exists */}
             {loc.hasDrafts && (
               <SegmentedControl
                 size="sm"
@@ -160,7 +145,6 @@ function Location({ name }: { name: string }): ReactElement {
               </SegmentedControl>
             )}
 
-            {/* Dimension & folder picker */}
             <div className="flex items-center gap-1.5">
               <Select
                 value={loc.dimension}
@@ -190,144 +174,132 @@ function Location({ name }: { name: string }): ReactElement {
 
             <hr className="border-border-subtle" />
 
-            {loc.mode === 'area' ? (
-              /* ── Scout Terrain controls ── */
-              <div className="flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-fg-secondary">
-                    Area{areaDims ? ` · ${areaDims[0]}×${areaDims[1]}` : ''}
-                  </span>
-                  {groundBadge && (
-                    <span className="font-mono text-xs tabular-nums text-fg-muted">
-                      {groundBadge}
+            <div className="flex flex-col gap-3">
+              {loc.mode === 'area' ? (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-fg-secondary">
+                      Area{areaDims ? ` · ${areaDims[0]}×${areaDims[1]}` : ''}
                     </span>
+                    {groundBadge && (
+                      <span className="font-mono text-xs tabular-nums text-fg-muted">
+                        {groundBadge}
+                      </span>
+                    )}
+                  </div>
+                  {areaNorm && (
+                    <div className="grid grid-cols-1 gap-2 @[15rem]:grid-cols-2">
+                      {(['x1', 'z1', 'x2', 'z2'] as const).map((key, i) => (
+                        <NumberField
+                          key={key}
+                          aria-label={`Area ${key}`}
+                          className="font-mono"
+                          unit={key}
+                          hideStepper
+                          value={areaNorm[i]}
+                          onValueChange={(v) => updateAreaCorner(i as 0 | 1 | 2 | 3, v)}
+                        />
+                      ))}
+                    </div>
                   )}
-                </div>
-                {areaNorm && (
-                  <div className="grid grid-cols-1 gap-2 @[15rem]:grid-cols-2">
-                    {(['x1', 'z1', 'x2', 'z2'] as const).map((key, i) => (
-                      <NumberField
-                        key={key}
-                        aria-label={`Area ${key}`}
-                        className="font-mono"
-                        unit={key}
-                        hideStepper
-                        value={areaNorm[i]}
-                        onValueChange={(v) => updateAreaCorner(i as 0 | 1 | 2 | 3, v)}
-                      />
+                </>
+              ) : (
+                <>
+                  {versions.length > 1 && loc.activeVersionPath && (
+                    <Select value={loc.activeVersionPath} onValueChange={loc.setActiveVersionPath}>
+                      <SelectTrigger
+                        size="sm"
+                        aria-label="Draft version"
+                        className="w-full font-mono"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {versions.map((v) => (
+                          <SelectItem key={v.path} value={v.path} className="font-mono">
+                            {versionName(v.path)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-fg-secondary">Position</span>
+                    {groundBadge && (
+                      <span className="font-mono text-xs tabular-nums text-fg-muted">
+                        {groundBadge}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    {AXES.map(([axis, tone], i) => (
+                      <div key={axis} className="flex items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className={`w-4 shrink-0 text-center font-mono text-xs font-semibold ${tone}`}
+                        >
+                          {axis}
+                        </span>
+                        <NumberField
+                          aria-label={`Build ${axis}`}
+                          className="min-w-0 flex-1 font-mono"
+                          value={loc.origin[i]}
+                          onValueChange={(v) => updateOriginAxis(i as 0 | 1 | 2, v)}
+                        />
+                      </div>
                     ))}
                   </div>
-                )}
-                <Field label="Margin">
-                  <NumberField
-                    aria-label="Terrain margin in blocks"
-                    className="font-mono"
-                    unit="blk"
-                    min={0}
-                    value={loc.margin}
-                    onValueChange={(v) => loc.setMargin(Math.max(0, Math.round(v ?? 0)))}
-                  />
-                </Field>
-              </div>
-            ) : (
-              /* ── Place Build controls ── */
-              <div className="flex flex-col gap-3">
-                {versions.length > 1 && loc.activeVersionPath && (
-                  <Select value={loc.activeVersionPath} onValueChange={loc.setActiveVersionPath}>
-                    <SelectTrigger
+
+                  <div className="flex items-center justify-between gap-1.5">
+                    <Button
                       size="sm"
-                      aria-label="Draft version"
-                      className="w-full font-mono"
+                      variant="outline"
+                      className="flex-1"
+                      onClick={loc.snapToGround}
+                      disabled={!loc.source}
                     >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {versions.map((v) => (
-                        <SelectItem key={v.path} value={v.path} className="font-mono">
-                          {versionName(v.path)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-fg-secondary">Position</span>
-                  {groundBadge && (
-                    <span className="font-mono text-xs tabular-nums text-fg-muted">
-                      {groundBadge}
-                    </span>
-                  )}
-                </div>
-                <div className="flex flex-col gap-2">
-                  {AXES.map(([axis, tone], i) => (
-                    <div key={axis} className="flex items-center gap-2">
-                      <span
-                        aria-hidden="true"
-                        className={`w-4 shrink-0 text-center font-mono text-xs font-semibold ${tone}`}
+                      <ArrowDownToLine /> Ground
+                    </Button>
+                    <div className="flex items-center gap-0.5">
+                      <IconButton
+                        size="icon-sm"
+                        variant="outline"
+                        label="Rotate counter-clockwise"
+                        shortcut="Shift+R"
+                        onClick={() => loc.rotateBy(-90)}
                       >
-                        {axis}
+                        <RotateCcw />
+                      </IconButton>
+                      <span className="w-9 text-center font-mono text-xs tabular-nums text-fg-secondary">
+                        {loc.rotation}°
                       </span>
-                      <NumberField
-                        aria-label={`Build ${axis}`}
-                        className="min-w-0 flex-1 font-mono"
-                        value={loc.origin[i]}
-                        onValueChange={(v) => updateOriginAxis(i as 0 | 1 | 2, v)}
-                      />
+                      <IconButton
+                        size="icon-sm"
+                        variant="outline"
+                        label="Rotate clockwise"
+                        shortcut="R"
+                        onClick={() => loc.rotateBy(90)}
+                      >
+                        <RotateCw />
+                      </IconButton>
                     </div>
-                  ))}
-                </div>
-
-                <div className="flex items-center justify-between gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="flex-1"
-                    onClick={loc.snapToGround}
-                    disabled={!loc.source}
-                  >
-                    <ArrowDownToLine /> Ground
-                  </Button>
-                  <div className="flex items-center gap-0.5">
-                    <IconButton
-                      size="icon-sm"
-                      variant="outline"
-                      label="Rotate counter-clockwise"
-                      shortcut="Shift+R"
-                      onClick={() => loc.rotateBy(-90)}
-                    >
-                      <RotateCcw />
-                    </IconButton>
-                    <span className="w-9 text-center font-mono text-xs tabular-nums text-fg-secondary">
-                      {loc.rotation}°
-                    </span>
-                    <IconButton
-                      size="icon-sm"
-                      variant="outline"
-                      label="Rotate clockwise"
-                      shortcut="R"
-                      onClick={() => loc.rotateBy(90)}
-                    >
-                      <RotateCw />
-                    </IconButton>
                   </div>
-                </div>
+                </>
+              )}
+              <Field label="Margin">
+                <NumberField
+                  aria-label="Terrain margin in blocks"
+                  className="font-mono"
+                  unit="blk"
+                  min={0}
+                  value={loc.margin}
+                  onValueChange={(v) => loc.setMargin(Math.max(0, Math.round(v ?? 0)))}
+                />
+              </Field>
+            </div>
 
-                <Field label="Margin">
-                  <NumberField
-                    aria-label="Terrain margin in blocks"
-                    className="font-mono"
-                    unit="blk"
-                    min={0}
-                    value={loc.margin}
-                    onValueChange={(v) => loc.setMargin(Math.max(0, Math.round(v ?? 0)))}
-                  />
-                </Field>
-              </div>
-            )}
-
-            {/* Copyable ORIGIN chip */}
-            <div className="flex items-center gap-1 rounded-md border border-border-subtle bg-surface-sunken ps-2.5">
+            <div className="flex items-center gap-1 rounded-lg border border-border-subtle bg-surface-sunken ps-2.5">
               <code className="min-w-0 flex-1 truncate font-mono text-xs tabular-nums text-fg">
                 {originLine}
               </code>
@@ -337,7 +309,6 @@ function Location({ name }: { name: string }): ReactElement {
         )}
       </div>
 
-      {/* Pinned Save Footer */}
       <div className="border-t border-border-subtle p-3.5">
         <Button
           className="w-full"
@@ -359,72 +330,41 @@ function Location({ name }: { name: string }): ReactElement {
           <LoadingState label="Loading worlds…" />
         </div>
       ) : noWorlds ? (
-        <div className="grid size-full place-items-center p-6">
-          <EmptyState icon={Globe} size="panel" title="No Minecraft worlds found">
-            <div className="mt-2 flex flex-wrap justify-center gap-2">
-              <Button variant="default" onClick={() => void loc.pickWorldFolder()}>
-                <FolderOpen /> Choose world folder…
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => void navigate({ to: '/settings', search: { section: 'minecraft' } })}
-              >
-                Settings
-              </Button>
-            </div>
-          </EmptyState>
-        </div>
+        <WorldPickerState
+          title="No Minecraft worlds found"
+          primaryPick
+          onPickFolder={() => void loc.pickWorldFolder()}
+          extra={
+            <Button
+              variant="outline"
+              onClick={() => void navigate({ to: '/settings', search: { section: 'minecraft' } })}
+            >
+              Settings
+            </Button>
+          }
+        />
       ) : needsWorldChoice ? (
-        <div className="grid size-full place-items-center p-6">
-          <EmptyState icon={Globe} size="panel" title="Choose a Minecraft world">
-            <p className="text-sm text-fg-secondary">
-              Select a world save to explore terrain and place this build. Your choice and settings
-              are remembered automatically.
-            </p>
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-              <Select value="" onValueChange={loc.setWorld}>
-                <SelectTrigger size="sm" aria-label="Choose world" className="w-56">
-                  <SelectValue placeholder="Choose world…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {listed.map((w) => (
-                    <SelectItem key={w.path} value={w.path}>
-                      {w.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button variant="outline" onClick={() => void loc.pickWorldFolder()}>
-                <FolderOpen /> Choose world folder…
-              </Button>
-            </div>
-          </EmptyState>
-        </div>
+        <WorldPickerState
+          title="Choose a Minecraft world"
+          message="Select a world save to explore terrain and place this build. Your choice and settings are remembered automatically."
+          worlds={listed}
+          selectLabel="Choose world"
+          selectPlaceholder="Choose world…"
+          selectWidth="w-56"
+          onSelectWorld={loc.setWorld}
+          onPickFolder={() => void loc.pickWorldFolder()}
+        />
       ) : loc.worldInfo.error ? (
-        <div className="grid size-full place-items-center p-6">
-          <EmptyState icon={Globe} size="panel" title="Could not read world">
-            <p className="text-sm text-fg-secondary">{errorText(loc.worldInfo.error)}</p>
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-              {listed.length > 0 && (
-                <Select value="" onValueChange={loc.setWorld}>
-                  <SelectTrigger size="sm" aria-label="Switch world" className="w-48">
-                    <SelectValue placeholder="Switch to another save…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {listed.map((w) => (
-                      <SelectItem key={w.path} value={w.path}>
-                        {w.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-              <Button variant="outline" onClick={() => void loc.pickWorldFolder()}>
-                <FolderOpen /> Choose world folder…
-              </Button>
-            </div>
-          </EmptyState>
-        </div>
+        <WorldPickerState
+          title="Could not read world"
+          message={errorText(loc.worldInfo.error)}
+          worlds={listed}
+          selectLabel="Switch world"
+          selectPlaceholder="Switch to another save…"
+          selectWidth="w-48"
+          onSelectWorld={loc.setWorld}
+          onPickFolder={() => void loc.pickWorldFolder()}
+        />
       ) : (
         <WorldMapViewport
           source={loc.source}
@@ -447,7 +387,6 @@ function Location({ name }: { name: string }): ReactElement {
           onGroundStats={loc.setGroundStats}
           onHeightLookup={loc.setHeightLookup}
         >
-          {/* Floating Top Map Bar (Variant B) */}
           <ViewerToolbar label="World map controls">
             {loc.worlds.isPending ? (
               <Skeleton className="h-7 w-36" />
@@ -619,7 +558,7 @@ function Location({ name }: { name: string }): ReactElement {
         </WorldMapViewport>
       )}
 
-      {railHost && createPortal(rail, railHost)}
+      {railPortal(rail)}
 
       <ConfirmDestructive
         open={loc.confirmOverwrite}
@@ -636,6 +575,47 @@ function Location({ name }: { name: string }): ReactElement {
           , margin {loc.margin})?
         </p>
       </ConfirmDestructive>
+    </div>
+  )
+}
+
+function WorldPickerState(p: {
+  title: string
+  message?: string
+  worlds?: readonly { path: string; name: string }[]
+  selectLabel?: string
+  selectPlaceholder?: string
+  selectWidth?: string
+  primaryPick?: boolean
+  onSelectWorld?: (path: string) => void
+  onPickFolder: () => void
+  extra?: ReactNode
+}): ReactElement {
+  return (
+    <div className="grid size-full place-items-center p-6">
+      <EmptyState icon={Globe} size="panel" title={p.title}>
+        {p.message && <p className="text-sm text-fg-secondary">{p.message}</p>}
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+          {p.worlds && p.worlds.length > 0 && p.onSelectWorld && (
+            <Select value="" onValueChange={p.onSelectWorld}>
+              <SelectTrigger size="sm" aria-label={p.selectLabel} className={p.selectWidth}>
+                <SelectValue placeholder={p.selectPlaceholder} />
+              </SelectTrigger>
+              <SelectContent>
+                {p.worlds.map((w) => (
+                  <SelectItem key={w.path} value={w.path}>
+                    {w.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <Button variant={p.primaryPick ? 'default' : 'outline'} onClick={p.onPickFolder}>
+            <FolderOpen /> Choose world folder…
+          </Button>
+          {p.extra}
+        </div>
+      </EmptyState>
     </div>
   )
 }

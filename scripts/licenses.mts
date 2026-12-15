@@ -1,6 +1,3 @@
-// Licence gate + notices: walks every npm package that ships (production deps and what the renderer bundle
-// imports), fails on a licence outside ALLOWED, and writes out/THIRD_PARTY_NOTICES.txt for the installer.
-//   node scripts/licences.mts [site-packages dir]   (wheels of the staged engine runtime are listed by default)
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -31,7 +28,6 @@ const commercial = (name: string): boolean =>
 export const copyleft = (lic: string): boolean =>
   /(?<!Lesser )General Public License|\bA?GPL-?v?\d/i.test(lic)
 
-/** Evaluate the allowed SPDX subset without discarding parentheses or unknown tokens. */
 export function allowed(expr: string | undefined): boolean {
   if (!expr) return false
   const tokens = expr.match(/[A-Za-z0-9.+-]+|[()]/g) ?? []
@@ -106,7 +102,6 @@ type Lock = {
   >
 }
 
-/** Lock path of `name` as required from `from` (node resolution: nearest node_modules up the tree). */
 function resolve(lock: Lock, from: string, name: string): string | undefined {
   for (let dir = from; ; dir = dir.slice(0, Math.max(0, dir.lastIndexOf('/node_modules/')))) {
     const p = `${dir ? dir + '/' : ''}node_modules/${name}`
@@ -134,7 +129,7 @@ function rendererImports(root: string): Set<string> {
   return names
 }
 
-export function licenceText(dir: string): string {
+export function licenseText(dir: string): string {
   if (!fs.existsSync(dir)) return '(package is not installed on this platform)'
   const texts: string[] = []
   function walk(folder: string, legalFolder: boolean): void {
@@ -147,7 +142,7 @@ export function licenceText(dir: string): string {
     }
   }
   walk(dir, false)
-  return texts.join('\n\n') || '(no licence file in the package)'
+  return texts.join('\n\n') || '(no license file in the package)'
 }
 
 export function wheels(site: string, bad: string[]): string[] {
@@ -161,7 +156,7 @@ export function wheels(site: string, bad: string[]): string[] {
         field('License-Expression') ||
         field('License') ||
         [...meta.matchAll(/^Classifier: License :: (.*)$/gm)].map((m) => m[1]).join('; ')
-      const text = licenceText(path.join(site, d))
+      const text = licenseText(path.join(site, d))
       if (!pythonAllowed(field('Name'), field('Version'), lic) || text.startsWith('('))
         bad.push(
           `${field('Name')} ${field('Version')} (Python) — ${lic || 'UNKNOWN'}; ${text.startsWith('(') ? text : 'license review required'}`
@@ -190,7 +185,7 @@ function main(): void {
     const line = `${name} ${e.version} — ${e.license ?? 'UNKNOWN'}`
     if (commercial(name)) terms.push(line)
     else if (!allowed(e.license)) bad.push(line)
-    entries.push(`${line}\n\n${licenceText(path.join(root, p))}`)
+    entries.push(`${line}\n\n${licenseText(path.join(root, p))}`)
     for (const d of Object.keys({ ...e.dependencies, ...e.optionalDependencies })) {
       const r = resolve(lock, p, d)
       if (r) queue.push(r)
@@ -217,7 +212,7 @@ function main(): void {
     throw new Error('Stage the verified engine runtime before generating release notices')
   const body = [...entries.sort(), ...wheels(site, bad)]
   if (bad.length)
-    throw new Error(`licences: not approved for release distribution:\n  ${bad.join('\n  ')}`)
+    throw new Error(`licenses: not approved for release distribution:\n  ${bad.join('\n  ')}`)
   fs.mkdirSync(path.join(root, 'out'), { recursive: true })
   fs.copyFileSync(
     path.join(root, 'out/runtime/engine/resources/legal/ENGINE-EULA.md'),
@@ -227,7 +222,7 @@ function main(): void {
     path.join(root, 'out/THIRD_PARTY_NOTICES.txt'),
     [head, ...body].join(`\n\n${'='.repeat(78)}\n\n`) + '\n'
   )
-  console.log(`licences: ${entries.length} npm packages + wheels -> out/THIRD_PARTY_NOTICES.txt`)
+  console.log(`licenses: ${entries.length} npm packages + wheels -> out/THIRD_PARTY_NOTICES.txt`)
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main()

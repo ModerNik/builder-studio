@@ -1,5 +1,3 @@
-// Pure helpers behind the agent composites: tool rows and the composer's skill picker.
-
 export type ToolKind =
   'edit' | 'read' | 'search' | 'run' | 'web' | 'todo' | 'question' | 'agent' | 'mcp' | 'other'
 
@@ -18,7 +16,6 @@ const TOOLS: [RegExp, ToolKind, string][] = [
 
 const count = (s: unknown): number => (typeof s === 'string' && s ? s.split('\n').length : 0)
 
-/** A tool call as a row: kind (its icon), past-tense verb, one-line gist and line counts for edits. */
 export function toolLook(
   name: string,
   input: Record<string, unknown>
@@ -70,10 +67,6 @@ export function toolLook(
 
 export type Command = { name: string; description?: string; hint?: string; skill?: boolean }
 
-/**
- * The skill picker's query and matches for the composer text: open only while the text is one token
- * starting with a sigil ("/" for Claude Code, "$" or "/" for Codex). Name prefixes rank before other hits.
- */
 export function matchCommands(
   text: string,
   sigils: readonly string[],

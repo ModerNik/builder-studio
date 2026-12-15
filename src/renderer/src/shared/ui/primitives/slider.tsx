@@ -3,18 +3,11 @@ import { Slider as SliderPrimitive } from 'radix-ui'
 import { cn } from '@/shared/lib/utils'
 
 type SliderProps = React.ComponentProps<typeof SliderPrimitive.Root> & {
-  /** Shows the current value after the track, formatted by formatValue. */
   showValue?: boolean
-  /** Formats the shown value and the thumb's aria-valuetext, e.g. (v) => `${v} blocks`. */
   formatValue?: (value: number) => string
-  /** Optional discrete step count for horizontal stepped sliders: renders aligned dots along the track. */
   stops?: number
 }
 
-/**
- * Arrow keys move one step, Page Up/Down and Shift+Arrow ten, Home/End to the ends.
- * Give it an aria-label (or wrap it in a Field) so the thumb has a name.
- */
 function Slider({
   className,
   defaultValue,
@@ -61,7 +54,7 @@ function Slider({
       >
         <SliderPrimitive.Range
           data-slot="slider-range"
-          className="absolute bg-accent-solid data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full"
+          className="absolute bg-primary-solid data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full"
         />
       </SliderPrimitive.Track>
       {showStops && (
@@ -77,7 +70,7 @@ function Slider({
                 key={index}
                 className={cn(
                   'size-2 rounded-full transition-colors duration-fast ease-standard',
-                  reached ? 'bg-accent-solid' : 'bg-border-strong'
+                  reached ? 'bg-primary-solid' : 'bg-border-strong'
                 )}
               />
             )
@@ -90,7 +83,7 @@ function Slider({
           key={index}
           aria-label={ariaLabel}
           aria-valuetext={ariaValueText ?? (formatValue ? text(v) : undefined)}
-          className="focus-ring relative z-10 block size-3.5 shrink-0 rounded-full border-2 border-accent-solid bg-surface-panel shadow-sm transition-[border-color] duration-fast ease-standard before:absolute before:-inset-2 before:content-[''] can-hover:border-accent-solid-hover data-disabled:border-border-strong"
+          className="focus-ring relative z-10 block size-3.5 shrink-0 rounded-full border-2 border-primary-solid bg-surface-panel shadow-sm transition-[border-color] duration-fast ease-standard before:absolute before:-inset-2 before:content-[''] can-hover:border-primary-solid-hover data-disabled:border-border-strong"
         />
       ))}
     </SliderPrimitive.Root>

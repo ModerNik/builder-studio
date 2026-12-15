@@ -1,5 +1,3 @@
-// Workspace canvas (G6.1 A): the 3D stage with its parts toolbar and vertical clip control, and the states
-// that stand in for it.
 import { type ReactElement, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Box, FolderX, Play } from 'lucide-react'
@@ -9,7 +7,7 @@ import { EmptyState } from '@/shared/ui/feedback/EmptyState'
 import { ErrorState } from '@/shared/ui/feedback/ErrorState'
 import { LoadingState } from '@/shared/ui/feedback/LoadingState'
 import { ClipHeightControl, PartsToolbar } from '@/entities/viewer/ui/ViewerControls'
-import { ViewerErrorCard, ViewerLoadingCard } from '@/entities/viewer/ui/ViewerCards'
+import { PackStatusCard } from '@/entities/viewer/ui/ViewerCards'
 import { ViewerStage } from '@/entities/viewer/ui/ViewerOverlay'
 import { setFps, type VersionAnalysis } from '@/pages/workspace/model/analysis'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
@@ -30,7 +28,6 @@ const settingsLink = (section: Section, label = 'Open Settings'): ReactNode => (
   </Button>
 )
 
-/** What stands in for the canvas while the build is loading, missing, failed or has no versions. */
 export function CanvasState({
   name,
   error,
@@ -114,7 +111,6 @@ export function Stage3D({
   onViewChange: (view: ViewName) => void
   clipY: number | null
   onClip: (y: number | null) => void
-  /** Layers in the build, once loaded; 0 while loading. */
   height: number
   focus: { cell: Cell; t: number } | null
   onStats: (stats: ViewerStats) => void
@@ -153,14 +149,8 @@ export function Stage3D({
             setPartsProgress(`view:${a.source}:${key}`, progress)
           }
         />
-      ) : a.packLoading ? (
-        <ViewerLoadingCard label={`Preparing Minecraft ${minecraftVersion} textures…`} />
       ) : (
-        <ViewerErrorCard
-          title={`Minecraft ${minecraftVersion} textures could not be prepared`}
-          details={String(a.packError ?? '')}
-          actions={settingsLink('minecraft')}
-        />
+        <PackStatusCard version={minecraftVersion} loading={a.packLoading} error={a.packError} />
       )}
       {a.pack && edit.blocked === null && (
         <ToolRail

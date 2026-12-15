@@ -36,7 +36,6 @@ export const SCREENS = [
   { id: 'export', label: 'Export', icon: Rocket, group: 'export' }
 ]
 
-/** A stand-in camera for the kit's gizmos, in degrees. */
 export type Angles = { pitch: number; yaw: number }
 export const anglesOf = (view: ViewName): Angles =>
   view === 'orbit' ? { pitch: 30, yaw: 45 } : viewAngles(view)

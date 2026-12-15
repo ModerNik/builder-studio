@@ -1,6 +1,3 @@
-// Region-affinity Node worker_threads pool for world:// tile extraction.
-// Routes all requests for the same (world, dim, rx, rz) region to one worker so each .mca file
-// stays cached in RAM once per shard, and drops AbortSignal-cancelled requests before dispatch.
 import { cpus } from 'node:os'
 import type { WorldDimension } from '@shared/api'
 import type { WorldWorkerRequest, WorldWorkerResponse } from './world-worker'
@@ -37,6 +34,19 @@ interface ShardSlot {
   inflight: Map<number, PendingTask>
   queue: PendingTask[]
   idle?: NodeJS.Timeout
+}
+
+export function toExactArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  if (
+    bytes.buffer instanceof ArrayBuffer &&
+    bytes.byteOffset === 0 &&
+    bytes.byteLength === bytes.buffer.byteLength
+  ) {
+    return bytes.buffer
+  }
+  const copy = new Uint8Array(bytes.byteLength)
+  copy.set(bytes)
+  return copy.buffer
 }
 
 function abortError(): Error {
@@ -137,12 +147,10 @@ export class WorldWorkerPool {
           if (!task.dispatched) {
             const idx = slot.queue.indexOf(task)
             if (idx >= 0) slot.queue.splice(idx, 1)
-            task.reject(abortError())
-          } else {
-            // Reject the caller now; the slot stays busy until the worker replies, so cancelled reads
-            // never pile up in the worker's own message queue
-            task.reject(abortError())
           }
+          // Reject the caller now; when dispatched, the slot stays busy until the worker replies,
+          // so canceled reads never pile up in the worker's own message queue
+          task.reject(abortError())
         }
         task.onAbort = onAbort
         signal.addEventListener('abort', onAbort, { once: true })
@@ -168,7 +176,6 @@ export class WorldWorkerPool {
     w.on('message', (msg: WorldWorkerResponse) => {
       const task = slot.inflight.get(msg.id)
       if (!task) {
-        // Task was aborted while in flight; pump next queued job
         this.pump(shard)
         return
       }

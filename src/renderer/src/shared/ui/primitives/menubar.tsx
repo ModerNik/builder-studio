@@ -12,7 +12,6 @@ import {
   menuShortcut
 } from '@/shared/ui/primitives/menu-styles'
 
-/** A desktop-style menu bar: arrow keys move between menus. Give it an aria-label. */
 function Menubar({
   className,
   ...props
@@ -38,7 +37,7 @@ function MenubarTrigger({
     <MenubarPrimitive.Trigger
       data-slot="menubar-trigger"
       className={cn(
-        'flex h-(--density-control-sm) cursor-pointer items-center rounded-sm px-2 text-(length:--density-text) font-medium text-fg-secondary outline-none select-none data-highlighted:bg-surface-hover data-highlighted:text-fg data-[state=open]:bg-surface-hover data-[state=open]:text-fg focus-visible:outline-(length:--focus-width) focus-visible:outline-focus',
+        'flex h-(--density-control-sm) cursor-pointer items-center rounded-md px-2 text-(length:--density-text) font-medium text-fg-secondary outline-none select-none data-highlighted:bg-surface-hover data-highlighted:text-fg data-[state=open]:bg-surface-hover data-[state=open]:text-fg focus-visible:outline-(length:--focus-width) focus-visible:outline-focus',
         className
       )}
       {...props}
@@ -97,7 +96,6 @@ function MenubarItem({
   ...props
 }: React.ComponentProps<typeof MenubarPrimitive.Item> & {
   inset?: boolean
-  /** destructive: danger text, for Delete and Discard. */
   variant?: 'default' | 'destructive'
 }): React.ReactElement {
   return (
@@ -126,7 +124,7 @@ function MenubarCheckboxItem({
     >
       <span className={menuIndicator}>
         <MenubarPrimitive.ItemIndicator>
-          <CheckIcon className="text-accent-text!" />
+          <CheckIcon className="text-primary-text!" />
         </MenubarPrimitive.ItemIndicator>
       </span>
       {children}
@@ -147,7 +145,7 @@ function MenubarRadioItem({
     >
       <span className={menuIndicator}>
         <MenubarPrimitive.ItemIndicator>
-          <CircleIcon className="size-2 fill-current text-accent-text!" />
+          <CircleIcon className="size-2 fill-current text-primary-text!" />
         </MenubarPrimitive.ItemIndicator>
       </span>
       {children}
@@ -183,7 +181,6 @@ function MenubarSeparator({
   )
 }
 
-/** The shortcut at the end of a row, e.g. "Ctrl+D". Decorative: the app binds keys elsewhere. */
 function MenubarShortcut({ className, ...props }: React.ComponentProps<'span'>): React.ReactElement {
   return <span data-slot="menubar-shortcut" className={cn(menuShortcut, className)} {...props} />
 }

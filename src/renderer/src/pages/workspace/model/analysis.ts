@@ -1,5 +1,3 @@
-// The open version's parts, checks and material list from the bridge, and what the 3D view draws for the
-// parts selection (Workspace).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { create } from 'zustand'
@@ -30,10 +28,7 @@ type Bridged<M extends keyof BridgeMethods> = {
 export const useFps = create(() => ({ fps: 0 }))
 export const setFps = (fps: number): void => useFps.setState({ fps })
 
-/**
- * Parts, checks and materials of one version, and what the 3D view draws for the parts selection.
- * The selection is by part name, so it carries over to the next version.
- */
+/** Selected parts are tracked by name so the selection carries over across versions. */
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- VersionAnalysis below is this inferred shape
 export function useVersionAnalysis({
   version,
@@ -48,7 +43,7 @@ export function useVersionAnalysis({
   /** The writing job's check counts, when this session generated the version. */
   jobCounts?: Record<string, number>
   anchor?: 'edges'
-  /** Read the marker colours again when it changes. */
+  /** Read the marker colors again when it changes. */
   theme: string
   linter?: LinterSettings
 }) {
@@ -252,7 +247,7 @@ export function useVersionAnalysis({
             return rows.map(([, , cell]) => ({ cell, color }))
           })
         : [],
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- read the colours again when the theme changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read the colors again when the theme changes
     [highlightChecks, where, theme]
   )
 
@@ -289,7 +284,6 @@ export function useVersionAnalysis({
     pick,
     setPick,
     onPick,
-    /** The part that built the picked block. */
     pickedPart: partList && pick?.state ? partAt.data?.at : null,
     where,
     markers

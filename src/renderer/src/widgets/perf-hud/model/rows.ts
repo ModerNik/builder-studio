@@ -1,4 +1,4 @@
-// Pure formatting for the perf HUD rows (kept apart from perf.ts so tests load without window.studio).
+// Kept apart from perf.ts so tests load without window.studio.
 import type { PerfSample } from '@shared/api'
 
 export interface PerfRow {
@@ -23,7 +23,6 @@ const PROCESS_LABEL: Record<string, string> = {
   Utility: 'Utility'
 }
 
-/** Per-process CPU and RAM, grouped by type, plus the total. Pure, so it is tested. */
 export function processRows(sample: PerfSample): PerfRow[] {
   const by = new Map<string, { cpu: number; kb: number; n: number }>()
   for (const p of sample.processes) {

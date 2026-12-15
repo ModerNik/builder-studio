@@ -1,5 +1,3 @@
-// The Ruler's readout in the Edit tab (DESIGN › Tool options): its two ends, the blocks it spans and the
-// distance between them, with Copy and Clear.
 import { Fragment, type ReactElement } from 'react'
 import { Check, Copy, X } from 'lucide-react'
 import { useCopy } from '@/shared/ui/common/copy'

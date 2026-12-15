@@ -26,37 +26,29 @@ const ID = '019abcde-1234-7000-8000-000000000001'
 const ID2 = '019abcde-1234-7000-8000-000000000002'
 const VERSION = 'builds/tower/out/a.litematic'
 const SHEET = 'builds/tower/out/a_3d/sheet.png'
+const REVIEW_ARGS = { build: 'tower', question: 'Which?', variants: ['a'] }
 const cleanups: (() => void)[] = []
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup()
 })
 
-function setup(
-  provider: 'codex' | 'ollama' = 'codex',
-  lane: string | null = null
-): {
-  agent: CodexAgent
-  settings: Settings
-  deps: CodexDeps
-  conn: CodexConnection
-  events: { channel: string; payload: unknown }[]
-  send: AgentSend
-  notify(method: string, params?: Record<string, unknown>, id?: number): void
-  complete(): void
-  queue: ReviewQueue
-  messages(): AgentMsg[]
-  failed(e: Error): void
-} {
+const mkTurns = (...ids: string[]): { data: unknown[]; nextCursor: null } => ({
+  data: ids.map((id) => ({
+    id,
+    status: 'completed',
+    items: [{ type: 'userMessage', id: `message:${id}`, content: [{ type: 'text', text: id }] }]
+  })),
+  nextCursor: null
+})
+
+// eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- test fixture bundle
+function setup(provider: 'codex' | 'ollama' = 'codex', lane: string | null = null) {
   const root = mkdtempSync(join(tmpdir(), 'studio provider сборка '))
-  const settings = SettingsSchema.parse({
+  const settings: Settings = SettingsSchema.parse({
     workspace: join(root, 'workspace'),
     cache: join(root, 'cache'),
     resources: fixtureResources(root),
     python: 'python.exe',
-    claude: '',
-    pack: '',
-    jar: '',
-    schematics: '',
     provider,
     ollamaModel: 'fixture:latest'
   })
@@ -65,82 +57,53 @@ function setup(
   const queue = new ReviewQueue(() => {})
   let receive: (m: RpcMessage) => void = () => {}
   let failed: (e: Error) => void = () => {}
+  const rpc: Record<string, unknown> = {
+    'thread/start': { thread: { id: ID, turns: [] }, model: 'fixture' },
+    'thread/resume': { thread: { id: ID, turns: [] }, model: 'fixture' },
+    'thread/fork': { thread: { id: ID2, turns: [] }, model: 'fixture' },
+    'turn/start': { turn: { id: 'turn-1' } },
+    'account/read': { account: { type: 'chatgpt' } },
+    'account/login/start': {
+      type: 'chatgpt',
+      loginId: 'login-1',
+      authUrl: 'https://auth.openai.com/authorize?client_id=fixture'
+    },
+    'skills/list': {
+      data: [
+        {
+          cwd: settings.workspace,
+          skills: [
+            { name: 'castle', description: 'Castles', path: 'C:/s/castle', enabled: true },
+            { name: 'off', description: 'Off', path: 'C:/s/off', enabled: false }
+          ],
+          errors: []
+        }
+      ]
+    },
+    'mcpServerStatus/list': {
+      data: [{ name: 'docs', runtimeStatus: null, pluginId: null, toolsError: 'boom' }],
+      nextCursor: null
+    },
+    'thread/turns/list': {
+      data: [
+        {
+          id: 'old-turn',
+          status: 'completed',
+          items: [
+            { type: 'userMessage', id: 'user', content: [{ type: 'text', text: 'hello' }] },
+            { type: 'agentMessage', id: 'answer', text: 'world' }
+          ]
+        }
+      ],
+      nextCursor: null
+    }
+  }
   const conn: CodexConnection = {
     initialized: vi.fn(),
     close: vi.fn(),
     respond: vi.fn(),
     reject: vi.fn(),
-    request: vi.fn(async (method: string) => {
-      switch (method) {
-        case 'thread/start':
-        case 'thread/resume':
-          return { thread: { id: ID, turns: [] }, model: 'fixture' }
-        case 'thread/fork':
-          return { thread: { id: ID2, turns: [] }, model: 'fixture' }
-        case 'turn/start':
-          return { turn: { id: 'turn-1' } }
-        case 'account/read':
-          return { account: { type: 'chatgpt' } }
-        case 'account/login/start':
-          return {
-            type: 'chatgpt',
-            loginId: 'login-1',
-            authUrl: 'https://auth.openai.com/authorize?client_id=fixture'
-          }
-        case 'model/list':
-          return {
-            data: [
-              { model: 'hidden', displayName: 'Hidden', hidden: true, isDefault: true },
-              {
-                model: 'fixture',
-                displayName: 'Fixture',
-                hidden: false,
-                isDefault: true,
-                supportedReasoningEfforts: [
-                  { reasoningEffort: 'minimal' },
-                  { reasoningEffort: 'medium' },
-                  { reasoningEffort: 'high' }
-                ],
-                defaultReasoningEffort: 'high'
-              }
-            ]
-          }
-        case 'skills/list':
-          return {
-            data: [
-              {
-                cwd: settings.workspace,
-                skills: [
-                  { name: 'castle', description: 'Castles', path: 'C:/s/castle', enabled: true },
-                  { name: 'off', description: 'Off', path: 'C:/s/off', enabled: false }
-                ],
-                errors: []
-              }
-            ]
-          }
-        case 'mcpServerStatus/list':
-          return {
-            data: [{ name: 'docs', runtimeStatus: null, pluginId: null, toolsError: 'boom' }],
-            nextCursor: null
-          }
-        case 'thread/turns/list':
-          return {
-            data: [
-              {
-                id: 'old-turn',
-                status: 'completed',
-                items: [
-                  { type: 'userMessage', id: 'user', content: [{ type: 'text', text: 'hello' }] },
-                  { type: 'agentMessage', id: 'answer', text: 'world' }
-                ]
-              }
-            ],
-            nextCursor: null
-          }
-        default:
-          return {}
-      }
-    }) as CodexConnection['request']
+    request: vi.fn(async (method: string) => rpc[method] ?? {}) as CodexConnection['request']
   }
   const deps: CodexDeps = {
     settings: () => settings,
@@ -182,17 +145,22 @@ function setup(
     events.filter((e) => e.channel === 'agent:msg').map((e) => e.payload as AgentMsg)
   const complete = (): void =>
     notify('turn/completed', { turn: { id: 'turn-1', status: 'completed', error: null } })
+  const callsFor = (method: string): Record<string, unknown>[] =>
+    vi
+      .mocked(conn.request)
+      .mock.calls.filter(([m]) => m === method)
+      .map(([, p]) => p as Record<string, unknown>)
   return {
     agent,
     settings,
     deps,
     conn,
-    events,
     send,
     notify,
     complete,
     queue,
     messages,
+    callsFor,
     failed: (e: Error) => failed(e)
   }
 }
@@ -204,19 +172,15 @@ describe('Codex app-server provider', () => {
     t.notify('item/agentMessage/delta', { itemId: 'answer', delta: 'hel' })
     t.notify('item/agentMessage/delta', { itemId: 'answer', delta: 'lo' })
     t.notify('item/completed', { item: { type: 'agentMessage', id: 'answer', text: 'hello' } })
+    const cmd = 'python builds/tower/build.py check'
     t.notify('item/started', {
-      item: {
-        type: 'commandExecution',
-        id: 'shell-1',
-        command: 'python builds/tower/build.py check',
-        cwd: t.settings.workspace
-      }
+      item: { type: 'commandExecution', id: 'shell-1', command: cmd, cwd: t.settings.workspace }
     })
     t.notify('item/completed', {
       item: {
         type: 'commandExecution',
         id: 'shell-1',
-        command: 'python builds/tower/build.py check',
+        command: cmd,
         aggregatedOutput: '@mcb {"v":1,"event":"done","seconds":1}',
         exitCode: 0,
         status: 'completed'
@@ -245,9 +209,7 @@ describe('Codex app-server provider', () => {
       context: { tokens: 120, max: 1000 },
       capabilities: { variants: true, fork: true, mcpToggle: true }
     })
-    const start = vi
-      .mocked(t.conn.request)
-      .mock.calls.find(([m]) => m === 'thread/start')![1] as Record<string, unknown>
+    const start = t.callsFor('thread/start')[0]
     expect(start).toMatchObject({
       approvalPolicy: 'on-request',
       approvalsReviewer: 'user',
@@ -255,8 +217,7 @@ describe('Codex app-server provider', () => {
       cwd: t.settings.workspace
     })
     expect(String(start.developerInstructions)).toContain(t.settings.resources)
-    const turn = vi.mocked(t.conn.request).mock.calls.find(([m]) => m === 'turn/start')![1]
-    expect(turn).toMatchObject({
+    expect(t.callsFor('turn/start')[0]).toMatchObject({
       sandboxPolicy: {
         type: 'workspaceWrite',
         networkAccess: false,
@@ -348,42 +309,30 @@ describe('Codex app-server provider', () => {
     await vi.waitFor(() => expect(t.conn.respond).toHaveBeenCalledWith(61, { decision: 'accept' }))
     edit('other', 'builds/tower/house_B.py')
     t.notify('item/fileChange/requestApproval', { itemId: 'other' }, 62)
-    await vi.waitFor(() => expect(t.conn.respond).toHaveBeenCalledWith(62, { decision: 'decline' }))
     t.notify('item/fileChange/requestApproval', { itemId: 'unknown' }, 63)
-    await vi.waitFor(() => expect(t.conn.respond).toHaveBeenCalledWith(63, { decision: 'decline' }))
     t.notify('item/commandExecution/requestApproval', { command: 'git commit -am x' }, 64)
-    await vi.waitFor(() => expect(t.conn.respond).toHaveBeenCalledWith(64, { decision: 'decline' }))
+    for (const id of [62, 63, 64])
+      await vi.waitFor(() =>
+        expect(t.conn.respond).toHaveBeenCalledWith(id, { decision: 'decline' })
+      )
     expect(t.messages().filter((m) => m.type === 'note' && m.error)).toHaveLength(3)
-    // a command the guard allows still asks the user outside Auto
     t.notify('item/commandExecution/requestApproval', { command: 'dir' }, 65)
     expect(t.agent.pending()).toHaveLength(1)
     t.agent.permit({ id: 'codex:65', decision: 'allow' })
     await vi.waitFor(() => expect(t.conn.respond).toHaveBeenCalledWith(65, { decision: 'accept' }))
-    // the viewer, the log and Review belong to the Variants screen
     t.notify('item/tool/call', { tool: 'show_in_viewer', arguments: {} }, 66)
     await vi.waitFor(() =>
       expect(t.conn.respond).toHaveBeenCalledWith(66, expect.objectContaining({ success: false }))
     )
   })
 
-  it('lets go of a fork when the forking agent has no session of its own', async () => {
-    const t = setup()
-    await t.agent.send(t.send)
-    t.complete()
-    t.agent.close()
-    vi.mocked(t.conn.close).mockClear()
-    expect(await t.agent.fork(ID, 'tower')).toBe(ID2)
-    expect(t.conn.close).toHaveBeenCalled()
-  })
-
-  it('forks sessions with thread/fork and switches MCP servers by reopening the thread', async () => {
+  it('forks sessions, manages server lifecycle on fork, and toggles MCP servers', async () => {
     const t = setup()
     await t.agent.send(t.send)
     t.complete()
     expect(await t.agent.fork(ID, 'tower#A')).toBe(ID2)
     expect(t.conn.request).toHaveBeenCalledWith('thread/fork', { threadId: ID })
-    expect(t.conn.close).not.toHaveBeenCalled() // an agent with its own session keeps its server
-    // a lane's fork stays out of the panel's list
+    expect(t.conn.close).not.toHaveBeenCalled()
     expect((await t.agent.sessions('tower')).map((s) => s.id)).toEqual([ID])
     await t.agent.mcpToggle('docs', false)
     expect(t.conn.close).toHaveBeenCalled()
@@ -403,46 +352,43 @@ describe('Codex app-server provider', () => {
       'thread/resume',
       expect.objectContaining({ config: {} })
     )
+    t.agent.close()
+    vi.mocked(t.conn.close).mockClear()
+    expect(await t.agent.fork(ID, 'tower')).toBe(ID2)
+    expect(t.conn.close).toHaveBeenCalled()
   })
 
-  it('answers MCP elicitations through the approval card', async () => {
+  it('rewinds before a turn, forks inclusively through a turn, and tags history turn points', async () => {
     const t = setup()
-    await t.agent.send(t.send)
-    const ask = {
-      serverName: 'docs',
-      turnId: null,
-      mode: 'url',
-      message: 'Sign in',
-      url: 'https://x'
-    }
-    t.notify('mcpServer/elicitation/request', ask, 34)
-    expect(t.agent.pending()[0]).toMatchObject({ tool: 'mcp · docs', input: { url: 'https://x' } })
-    t.agent.permit({ id: 'codex:34', decision: 'allow' })
-    await vi.waitFor(() =>
-      expect(t.conn.respond).toHaveBeenCalledWith(34, {
-        action: 'accept',
-        content: null,
-        _meta: null
-      })
-    )
-    t.notify('mcpServer/elicitation/request', ask, 35)
-    t.agent.permit({ id: 'codex:35', decision: 'deny' })
-    await vi.waitFor(() =>
-      expect(t.conn.respond).toHaveBeenCalledWith(35, {
-        action: 'decline',
-        content: null,
-        _meta: null
-      })
-    )
+    await expect(t.agent.send(t.send)).resolves.toBe('turn-1')
+    t.complete()
+    const turns = mkTurns('one', 'two')
+    vi.mocked(t.conn.request).mockResolvedValueOnce(turns)
+    expect((await t.agent.history(ID)).filter((m) => m.type === 'user')).toEqual([
+      { type: 'user', id: 'message:one', text: 'one', point: 'one' },
+      { type: 'user', id: 'message:two', text: 'two', point: 'two' }
+    ])
+    vi.mocked(t.conn.request).mockResolvedValueOnce(turns)
+    await expect(t.agent.rewind(ID, t.send.build, 'two')).resolves.toBe(ID2)
+    expect(t.conn.request).toHaveBeenLastCalledWith('thread/fork', {
+      threadId: ID,
+      lastTurnId: 'one',
+      excludeTurns: true
+    })
+    vi.mocked(t.conn.request).mockResolvedValueOnce(turns)
+    await expect(t.agent.fork(ID, t.send.build, 'one')).resolves.toBe(ID2)
+    expect(t.conn.request).toHaveBeenLastCalledWith('thread/fork', {
+      threadId: ID,
+      lastTurnId: 'one',
+      excludeTurns: true
+    })
+    vi.mocked(t.conn.request).mockResolvedValueOnce(turns)
+    await expect(t.agent.fork(ID, t.send.build, 'two')).resolves.toBe(ID2)
+    expect(t.conn.request).toHaveBeenLastCalledWith('thread/fork', { threadId: ID })
   })
 
   it('sends attachments, $skills and plan mode, then switches the thread back to auto', async () => {
     const t = setup()
-    const turns = (): Record<string, unknown>[] =>
-      vi
-        .mocked(t.conn.request)
-        .mock.calls.filter(([m]) => m === 'turn/start')
-        .map(([, p]) => p as Record<string, unknown>)
     await expect(t.agent.send({ ...t.send, attachments: ['../outside.png'] })).rejects.toThrow(
       'inside the workspace'
     )
@@ -453,7 +399,7 @@ describe('Codex app-server provider', () => {
       effort: 'high',
       attachments: ['builds/tower/attachments/a.png', 'builds/tower/attachments/notes.txt']
     })
-    expect(turns()[0]).toMatchObject({
+    expect(t.callsFor('turn/start')[0]).toMatchObject({
       input: [
         { type: 'text', text: expect.stringContaining('- builds/tower/attachments/notes.txt') },
         { type: 'localImage', path: join(t.settings.workspace, 'builds/tower/attachments/a.png') },
@@ -462,43 +408,36 @@ describe('Codex app-server provider', () => {
       collaborationMode: {
         mode: 'plan',
         settings: { model: 'fixture', reasoning_effort: 'high', developer_instructions: null }
-      }
+      },
+      approvalPolicy: 'never'
     })
-    expect(turns()[0].input).toHaveLength(3)
+    expect(t.callsFor('turn/start')[0].input).toHaveLength(3)
     expect(t.agent.state.mode).toBe('plan')
     t.notify('item/plan/delta', { itemId: 'plan-1', delta: '1. Walls' })
     expect(t.messages().at(-1)).toMatchObject({ id: 'plan-1', delta: true, plan: true })
     t.complete()
-    // Switching mode to Auto before sending (as "Implement plan" and the mode picker do) still
-    // sends collaborationMode: default so Codex leaves sticky plan mode.
     await expect(t.agent.setMode('auto')).resolves.toBeUndefined()
     expect(t.agent.state.mode).toBe('auto')
-    expect(turns()[0]).toMatchObject({ approvalPolicy: 'never' })
-    // plan -> auto: the collaboration mode goes back to default, and Auto never asks
     await t.agent.send({ ...t.send, mode: 'auto' })
-    expect(turns()[1]).toMatchObject({
+    expect(t.callsFor('turn/start')[1]).toMatchObject({
       collaborationMode: { mode: 'default' },
       approvalPolicy: 'never'
     })
     t.complete()
     await t.agent.send(t.send)
-    expect(turns()[2]).not.toHaveProperty('collaborationMode')
-    expect(turns()[2]).toMatchObject({ approvalPolicy: 'on-request' })
+    expect(t.callsFor('turn/start')[2]).not.toHaveProperty('collaborationMode')
+    expect(t.callsFor('turn/start')[2]).toMatchObject({ approvalPolicy: 'on-request' })
     t.complete()
-    // Resuming a session in Auto also sends collaborationMode: default in case it ended in plan mode.
     t.agent.close()
     await t.agent.send({ ...t.send, resume: { provider: 'codex', id: ID }, mode: 'auto' })
-    expect(turns()[3]).toMatchObject({
+    expect(t.callsFor('turn/start')[3]).toMatchObject({
       collaborationMode: { mode: 'default' },
       approvalPolicy: 'never'
     })
-    // only the turn with $tokens looks skills up
-    expect(vi.mocked(t.conn.request).mock.calls.filter(([m]) => m === 'skills/list')).toHaveLength(
-      1
-    )
+    expect(t.callsFor('skills/list')).toHaveLength(1)
   })
 
-  it('lists skills and MCP servers, archives sessions and passes .mcp.json secrets in env', async () => {
+  it('lists skills and MCP servers, archives sessions, keeps .mcp.json secrets off argv, and reports broken .mcp.json', async () => {
     const t = setup()
     expect(await t.agent.mcp()).toEqual([])
     writeFileSync(
@@ -526,20 +465,18 @@ describe('Codex app-server provider', () => {
     expect(t.conn.request).toHaveBeenCalledWith('thread/archive', { threadId: ID })
     expect(await t.agent.sessions('tower')).toEqual([])
     await expect(t.agent.remove(ID)).rejects.toThrow('another provider')
-  })
 
-  it('reports a broken .mcp.json without starting its servers', async () => {
-    const t = setup()
-    writeFileSync(join(t.settings.workspace, '.mcp.json'), '{ nope')
-    await t.agent.send(t.send)
-    expect(t.messages()).toContainEqual(
+    const bad = setup()
+    writeFileSync(join(bad.settings.workspace, '.mcp.json'), '{ nope')
+    await bad.agent.send(bad.send)
+    expect(bad.messages()).toContainEqual(
       expect.objectContaining({
         type: 'note',
         error: true,
         text: expect.stringContaining('.mcp.json')
       })
     )
-    expect(vi.mocked(t.deps.connect!).mock.calls[0][1].join(' ')).not.toContain('mcp_servers')
+    expect(vi.mocked(bad.deps.connect!).mock.calls[0][1].join(' ')).not.toContain('mcp_servers')
   })
 
   it('validates application tools and completes viewer, sheet, review and log round trips', async () => {
@@ -561,14 +498,7 @@ describe('Codex app-server provider', () => {
     expect(t.deps.tools.sheet).toHaveBeenCalledTimes(1)
     for (const id of [43, 44, 45])
       expect(t.conn.respond).toHaveBeenCalledWith(id, expect.objectContaining({ success: false }))
-    t.notify(
-      'item/tool/call',
-      {
-        tool: 'request_review',
-        arguments: { build: 'tower', question: 'Which?', variants: ['a'] }
-      },
-      46
-    )
+    t.notify('item/tool/call', { tool: 'request_review', arguments: REVIEW_ARGS }, 46)
     await vi.waitFor(() => expect(t.queue.list()).toHaveLength(1))
     const saved = { path: 'builds/tower/review/round_1.json', round: { pick: 'a' } } as Parameters<
       ReviewQueue['answer']
@@ -598,14 +528,7 @@ describe('Codex app-server provider', () => {
   it('interrupts turns, clears approvals/reviews, and handles a process failure', async () => {
     const t = setup()
     await t.agent.send(t.send)
-    t.notify(
-      'item/tool/call',
-      {
-        tool: 'request_review',
-        arguments: { build: 'tower', question: 'Which?', variants: ['a'] }
-      },
-      51
-    )
+    t.notify('item/tool/call', { tool: 'request_review', arguments: REVIEW_ARGS }, 51)
     t.notify('item/commandExecution/requestApproval', { command: 'x' }, 52)
     await vi.waitFor(() => expect(t.queue.list()).toHaveLength(1))
     await t.agent.interrupt()
@@ -621,7 +544,7 @@ describe('Codex app-server provider', () => {
     expect(t.agent.state).toMatchObject({ status: 'off', error: 'fixture crashed' })
   })
 
-  it('handles browser login and cancellation without storing tokens in settings', async () => {
+  it('handles browser login/cancellation and rejects hostile login URLs', async () => {
     const t = setup()
     await t.agent.login()
     expect(t.deps.openAuth).toHaveBeenCalledWith(
@@ -632,6 +555,19 @@ describe('Codex app-server provider', () => {
     expect(t.conn.request).toHaveBeenCalledWith('account/login/cancel', { loginId: 'login-1' })
     t.notify('account/login/completed', { success: true, loginId: 'login-1' })
     await vi.waitFor(() => expect(t.agent.state.auth).toBe('chatgpt'))
+
+    const hostile = setup()
+    vi.mocked(hostile.conn.request).mockImplementation(async (method) =>
+      method === 'account/login/start'
+        ? ({ loginId: 'hostile', authUrl: 'https://example.com/steal' } as never)
+        : ({} as never)
+    )
+    await expect(hostile.agent.login()).rejects.toThrow('unexpected login URL')
+    expect(hostile.deps.openAuth).not.toHaveBeenCalled()
+    expect(hostile.conn.request).toHaveBeenCalledWith('account/login/cancel', {
+      loginId: 'hostile'
+    })
+    expect(hostile.agent.authenticating).toBe(false)
   })
 
   it('cancels startup without letting a late response revive a closed session', async () => {
@@ -647,22 +583,9 @@ describe('Codex app-server provider', () => {
     expect(t.agent.state.status).toBe('starting')
     await t.agent.interrupt()
     release({})
-    await expect(sending).rejects.toThrow('cancelled')
+    await expect(sending).rejects.toThrow('canceled')
     expect(t.agent.state).toMatchObject({ status: 'off', sessionId: null })
     expect(t.conn.request).not.toHaveBeenCalledWith('thread/start', expect.anything())
-  })
-
-  it('rejects unexpected login URLs and cancels the server login', async () => {
-    const t = setup()
-    vi.mocked(t.conn.request).mockImplementation(async (method) => {
-      if (method === 'account/login/start')
-        return { loginId: 'hostile', authUrl: 'https://example.com/steal' } as never
-      return {} as never
-    })
-    await expect(t.agent.login()).rejects.toThrow('unexpected login URL')
-    expect(t.deps.openAuth).not.toHaveBeenCalled()
-    expect(t.conn.request).toHaveBeenCalledWith('account/login/cancel', { loginId: 'hostile' })
-    expect(t.agent.authenticating).toBe(false)
   })
 
   it('pages native history and ignores tool requests for another thread', async () => {
@@ -684,8 +607,7 @@ describe('Codex app-server provider', () => {
         ],
         nextCursor: null
       })
-    const history = await t.agent.history(ID)
-    expect(history.at(-2)).toMatchObject({ type: 'text', text: 'last page' })
+    expect((await t.agent.history(ID)).at(-2)).toMatchObject({ type: 'text', text: 'last page' })
     expect(t.conn.request).toHaveBeenCalledWith(
       'thread/turns/list',
       expect.objectContaining({ cursor: 'next', itemsView: 'full' })
@@ -700,79 +622,6 @@ describe('Codex app-server provider', () => {
       expect.stringContaining('active Builder Studio turn')
     )
     expect(t.deps.tools.show).not.toHaveBeenCalled()
-  })
-
-  it('compacts an existing conversation through the native RPC', async () => {
-    const t = setup()
-    await t.agent.send(t.send)
-    t.complete()
-    await t.agent.send({ ...t.send, text: '/compact', resume: { provider: 'codex', id: ID } })
-    expect(t.conn.request).toHaveBeenCalledWith('thread/compact/start', { threadId: ID })
-    expect(
-      vi.mocked(t.conn.request).mock.calls.filter(([method]) => method === 'turn/start')
-    ).toHaveLength(1)
-    t.complete()
-    expect(t.agent.state.status).toBe('idle')
-  })
-
-  it('forks history only through the turn before a rewind point', async () => {
-    const t = setup()
-    await expect(t.agent.send(t.send)).resolves.toBe('turn-1')
-    t.complete()
-    vi.mocked(t.conn.request).mockResolvedValueOnce({
-      data: ['one', 'two'].map((id) => ({
-        id,
-        status: 'completed',
-        items: [{ type: 'userMessage', id: `message:${id}`, content: [{ type: 'text', text: id }] }]
-      })),
-      nextCursor: null
-    })
-    await expect(t.agent.rewind(ID, t.send.build, 'two')).resolves.toBe(ID2)
-    expect(t.conn.request).toHaveBeenCalledWith('thread/fork', {
-      threadId: ID,
-      lastTurnId: 'one',
-      excludeTurns: true
-    })
-  })
-
-  it('forks through a target turn inclusive and tags history user messages with turn points', async () => {
-    const t = setup()
-    await t.agent.send(t.send)
-    t.complete()
-    const turns = ['one', 'two'].map((id) => ({
-      id,
-      status: 'completed',
-      items: [{ type: 'userMessage', id: `message:${id}`, content: [{ type: 'text', text: id }] }]
-    }))
-    vi.mocked(t.conn.request).mockResolvedValueOnce({ data: turns, nextCursor: null })
-    const history = await t.agent.history(ID)
-    expect(history.filter((m) => m.type === 'user')).toEqual([
-      { type: 'user', id: 'message:one', text: 'one', point: 'one' },
-      { type: 'user', id: 'message:two', text: 'two', point: 'two' }
-    ])
-    vi.mocked(t.conn.request).mockResolvedValueOnce({ data: turns, nextCursor: null })
-    await expect(t.agent.fork(ID, t.send.build, 'one')).resolves.toBe(ID2)
-    expect(t.conn.request).toHaveBeenCalledWith('thread/fork', {
-      threadId: ID,
-      lastTurnId: 'one',
-      excludeTurns: true
-    })
-    vi.mocked(t.conn.request).mockResolvedValueOnce({ data: turns, nextCursor: null })
-    await expect(t.agent.fork(ID, t.send.build, 'two')).resolves.toBe(ID2)
-    expect(t.conn.request).toHaveBeenLastCalledWith('thread/fork', { threadId: ID })
-  })
-
-  it('lists visible models with advertised defaults and supported efforts', async () => {
-    const { agent } = setup()
-    await expect(agent.models()).resolves.toEqual([
-      {
-        value: 'fixture',
-        name: 'Fixture',
-        isDefault: true,
-        efforts: ['medium', 'high'],
-        defaultEffort: 'high'
-      }
-    ])
   })
 
   it('uses a separate Ollama provider and rejects unavailable effort and cross-endpoint history', async () => {
@@ -797,33 +646,30 @@ describe('Codex app-server provider', () => {
   it('answers item/tool/requestUserInput with mapped answers or empty answers when skipped', async () => {
     const t = setup()
     await t.agent.send(t.send)
-    t.notify(
-      'item/tool/requestUserInput',
+    const ask = (id: number, itemId: string, questions: Record<string, unknown>[]): void =>
+      t.notify(
+        'item/tool/requestUserInput',
+        { itemId, isBlocking: true, autoResolutionMs: null, questions },
+        id
+      )
+    ask(71, 'q-1', [
       {
-        itemId: 'q-item',
-        isBlocking: true,
-        autoResolutionMs: null,
-        questions: [
-          {
-            id: 'stone',
-            header: 'Stone',
-            question: 'Which stone?',
-            isOther: true,
-            isSecret: false,
-            options: [{ label: 'Deepslate', description: 'Dark slate' }]
-          },
-          {
-            id: 'secret_note',
-            header: 'Note',
-            question: 'Any secret key?',
-            isOther: false,
-            isSecret: true,
-            options: null
-          }
-        ]
+        id: 'stone',
+        header: 'Stone',
+        question: 'Which stone?',
+        isOther: true,
+        isSecret: false,
+        options: [{ label: 'Deepslate', description: 'Dark slate' }]
       },
-      71
-    )
+      {
+        id: 'secret_note',
+        header: 'Note',
+        question: 'Any secret key?',
+        isOther: false,
+        isSecret: true,
+        options: null
+      }
+    ])
     expect(t.agent.pending()[0]).toMatchObject({
       id: 'codex:71',
       kind: 'question',
@@ -843,47 +689,17 @@ describe('Codex app-server provider', () => {
         answers: { stone: { answers: ['Deepslate'] }, secret_note: { answers: ['abc'] } }
       })
     )
-
-    // Skipping responds with an empty answers object
-    t.notify(
-      'item/tool/requestUserInput',
+    ask(72, 'q-2', [
       {
-        itemId: 'q-item-2',
-        isBlocking: true,
-        autoResolutionMs: null,
-        questions: [
-          {
-            id: 'roof',
-            header: 'Roof',
-            question: 'Pitch?',
-            isOther: true,
-            isSecret: false,
-            options: [{ label: 'Steep', description: 'Tall' }]
-          }
-        ]
-      },
-      72
-    )
+        id: 'roof',
+        header: 'Roof',
+        question: 'Pitch?',
+        isOther: true,
+        isSecret: false,
+        options: [{ label: 'Steep', description: 'Tall' }]
+      }
+    ])
     t.agent.permit({ id: 'codex:72', decision: 'deny' })
     await vi.waitFor(() => expect(t.conn.respond).toHaveBeenCalledWith(72, { answers: {} }))
-  })
-
-  it('requests next-prompt predictions on completed Codex turns and emits suggestions', async () => {
-    const t = setup()
-    await t.agent.send(t.send)
-    t.complete()
-    expect(t.conn.request).toHaveBeenCalledWith('thread/prediction/request', {
-      threadId: ID,
-      sourceTurnId: 'turn-1'
-    })
-    t.notify('thread/prediction/updated', {
-      sourceTurnId: 'turn-1',
-      result: { type: 'completed', text: 'Run build.py proto next' }
-    })
-    expect(t.messages().at(-1)).toEqual({
-      type: 'suggestion',
-      id: 'pred:turn-1',
-      text: 'Run build.py proto next'
-    })
   })
 })

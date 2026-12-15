@@ -1,17 +1,19 @@
-// Blocks sorted into the picker's categories and shapes, and block states as strings.
 import type { BlockInfo } from '@shared/api'
 
 export type { BlockInfo, BlockProp } from '@shared/api'
 
 export const CATEGORIES = [
+  { id: 'starred', label: 'Starred' },
   { id: 'recent', label: 'Recent' },
+  { id: 'all', label: 'All' },
   { id: 'building', label: 'Building' },
-  { id: 'colored', label: 'Colored' },
-  { id: 'natural', label: 'Natural' },
-  { id: 'functional', label: 'Functional' },
+  { id: 'colored', label: 'Color' },
+  { id: 'natural', label: 'Nature' },
+  { id: 'functional', label: 'Utility' },
   { id: 'redstone', label: 'Redstone' }
 ] as const
-export type Category = Exclude<(typeof CATEGORIES)[number]['id'], 'recent'>
+export type CategoryId = (typeof CATEGORIES)[number]['id']
+export type Category = Exclude<CategoryId, 'starred' | 'recent' | 'all'>
 
 export const SHAPES = [
   { id: 'full', label: 'Full' },
@@ -19,18 +21,26 @@ export const SHAPES = [
   { id: 'slab', label: 'Slab' },
   { id: 'wall', label: 'Wall' },
   { id: 'fence', label: 'Fence' },
-  { id: 'door', label: 'Door' }
+  { id: 'door', label: 'Door' },
+  { id: 'other', label: 'Other' }
 ] as const
-export type Shape = (typeof SHAPES)[number]['id'] | 'other'
+export type Shape = (typeof SHAPES)[number]['id']
 
-const COLOURS =
+export const SORTS = [
+  { id: 'game', label: 'Game order' },
+  { id: 'name', label: 'Name' },
+  { id: 'color', label: 'Color' }
+] as const
+export type Sort = (typeof SORTS)[number]['id']
+
+const COLORS =
   '(?:white|orange|magenta|light_blue|yellow|lime|pink|gray|light_gray|cyan|purple|blue|brown|green|red|black)'
 // first match wins; the game's creative tabs, by name
 const RULES: [Category, RegExp][] = [
   [
     'colored',
     new RegExp(
-      `^${COLOURS}_(?:wool|carpet|concrete|concrete_powder|terracotta|glazed_terracotta|stained_glass|stained_glass_pane|bed|banner|wall_banner|candle|candle_cake|shulker_box|dye)$`
+      `^${COLORS}_(?:wool|carpet|concrete|concrete_powder|terracotta|glazed_terracotta|stained_glass|stained_glass_pane|bed|banner|wall_banner|candle|candle_cake|shulker_box|dye)$`
     )
   ],
   [
@@ -49,7 +59,6 @@ const RULES: [Category, RegExp][] = [
 
 const path = (id: string): string => id.slice(id.indexOf(':') + 1).split('[')[0]
 
-/** The creative tab a block sits in, by its name. */
 export function categoryOf(id: string): Category {
   const name = path(id)
   return RULES.find(([, re]) => re.test(name))?.[0] ?? 'building'
@@ -59,7 +68,6 @@ export function categoryOf(id: string): Category {
 const NOT_FULL =
   /(?:carpet|button|pressure_plate|torch|sapling|rail|pane|bars|sign|banner|candle|coral|grass$|fern|mushroom$|vines?$|lantern|chain|ladder|lever|pot|head|skull|cake|bed|tulip|orchid|allium|bluet|daisy|cornflower|lily|rose|dandelion|poppy|petals|roots|fungus|sprouts|kelp|seagrass|pickle|wart|crop|wheat|carrots|potatoes|beetroots|stem$|cactus|sugar_cane|bamboo$|scaffolding|rod|anvil|bell|cauldron|hopper|lectern|grindstone|campfire|chest|brewing_stand|enchanting_table|end_portal_frame|stonecutter|composter|daylight_detector|repeater|comparator|redstone_wire|tripwire|snow$|layer|path|farmland|water|lava|air|portal|fire|cobweb|dripleaf|azalea$|amethyst_bud|amethyst_cluster|pointed_dripstone|lichen|vein|spore|propagule|egg|frogspawn|light$|barrier|structure_void|piston_head|moving_piston)/
 
-/** The picker's shape for a block; 'other' for the ones no chip names. */
 export function shapeOf(id: string): Shape {
   const name = path(id)
   if (name.endsWith('_stairs')) return 'stairs'
@@ -70,7 +78,6 @@ export function shapeOf(id: string): Shape {
   return NOT_FULL.test(name) ? 'other' : 'full'
 }
 
-/** A block state string, 'minecraft:oak_stairs[facing=east,half=top]', as an id and its properties. */
 export function parseState(state: string): { id: string; props: Record<string, string> } {
   const open = state.indexOf('[')
   const id = open < 0 ? state : state.slice(0, open)
@@ -89,7 +96,6 @@ export function formatState(id: string, props: Record<string, string>): string {
   return keys.length ? `${id}[${keys.map((k) => `${k}=${props[k]}`).join(',')}]` : id
 }
 
-/** A block's state with every property set: the given ones the block has, its defaults for the rest. */
 export function fullState(block: BlockInfo, props: Record<string, string> = {}): string {
   const out: Record<string, string> = {}
   for (const p of block.props)
@@ -97,26 +103,63 @@ export function fullState(block: BlockInfo, props: Record<string, string> = {}):
   return formatState(block.id, out)
 }
 
-/** The blocks a picker shows: a search over every block, or a category narrowed to some shapes. */
+// colors by hue then lightness, grays after them by lightness, blocks of unknown color last
+function colorKey(css: string | null): number[] {
+  const [r, g, b] = css?.match(/\d+/g)?.map((v) => Number(v) / 255) ?? []
+  if (b === undefined) return [2, 0]
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const d = max - min
+  if (d < 0.08) return [1, max]
+  const hue = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return [0, Math.round(hue * 2), max + min]
+}
+
+const byKey = (a: number[], b: number[]): number => {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]
+  return 0
+}
+
 export function filterBlocks(
   blocks: BlockInfo[],
   {
     category,
     shapes,
     search,
-    recent
-  }: { category: string; shapes: Shape[]; search: string; recent: string[] }
-): BlockInfo[] {
-  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const shaped = (b: BlockInfo): boolean => !shapes.length || shapes.includes(shapeOf(b.id))
-  if (words.length)
-    return blocks.filter((b) => {
-      const text = `${b.id} ${b.label}`.toLowerCase().replace(/_/g, ' ')
-      return words.every((w) => text.includes(w)) && shaped(b)
-    })
-  if (category === 'recent') {
-    const byId = new Map(blocks.map((b) => [b.id, b]))
-    return recent.flatMap((id) => byId.get(id) ?? []).filter(shaped)
+    recent,
+    starred,
+    sort,
+    color
+  }: {
+    category: CategoryId
+    shapes: Shape[]
+    search: string
+    recent: string[]
+    starred: string[]
+    sort: Sort
+    color: (id: string) => string | null
   }
-  return blocks.filter((b) => categoryOf(b.id) === category && shaped(b))
+): BlockInfo[] {
+  const byId = new Map(blocks.map((b) => [b.id, b]))
+  const pick = (ids: string[]): BlockInfo[] => ids.flatMap((id) => byId.get(id) ?? [])
+  const scope =
+    category === 'recent'
+      ? pick(recent)
+      : category === 'starred'
+        ? pick(starred)
+        : category === 'all'
+          ? blocks
+          : blocks.filter((b) => categoryOf(b.id) === category)
+  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const shown = scope.filter((b) => {
+    const text = `${b.id} ${b.label}`.toLowerCase().replace(/_/g, ' ')
+    return (
+      (!shapes.length || shapes.includes(shapeOf(b.id))) && words.every((w) => text.includes(w))
+    )
+  })
+  // Recent stays newest first whatever the sort
+  if (category === 'recent' || sort === 'game') return shown
+  if (sort === 'name') return [...shown].sort((a, b) => a.label.localeCompare(b.label))
+  const keys = new Map(shown.map((b) => [b.id, colorKey(color(b.id))]))
+  return [...shown].sort((a, b) => byKey(keys.get(a.id)!, keys.get(b.id)!))
 }

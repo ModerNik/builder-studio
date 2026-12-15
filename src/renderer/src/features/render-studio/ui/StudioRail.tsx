@@ -1,4 +1,3 @@
-// Right-hand inspector rail for Render Studio: Look (presets, sky, shaders), Camera & Framing, and Export.
 import type { ReactElement, ReactNode } from 'react'
 import {
   Camera,
@@ -21,7 +20,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger
 } from '@/shared/ui/primitives/collapsible'
-import { ColourField } from '@/shared/ui/primitives/colour-field'
+import { ColorField } from '@/shared/ui/primitives/color-field'
 import { Field } from '@/shared/ui/primitives/field'
 import { SegmentedControl, SegmentedControlItem } from '@/shared/ui/primitives/toggle-group'
 import {
@@ -51,6 +50,14 @@ import { PresetGrid } from './PresetGrid'
 
 export type StudioRailTab = 'look' | 'camera' | 'export'
 
+const pct = (v: number): string => `${Math.round(v * 100)}%`
+const signedPct = (v: number): string => `${v >= 0 ? '+' : ''}${Math.round(v * 100)}%`
+const deg = (v: number): string => `${Math.round(v)}°`
+const offOrPct =
+  (threshold: number, offLabel = 'Off') =>
+  (v: number): string =>
+    v <= threshold ? offLabel : pct(v)
+
 function SectionTitle({ title, badge }: { title: string; badge?: ReactNode }): ReactElement {
   return (
     <div className="flex items-center justify-between gap-2 pt-1">
@@ -64,6 +71,7 @@ function SliderRow({
   label,
   value,
   display,
+  format = pct,
   min,
   max,
   step,
@@ -72,7 +80,8 @@ function SliderRow({
 }: {
   label: string
   value: number
-  display: string
+  display?: string
+  format?: (value: number) => string
   min: number
   max: number
   step: number
@@ -83,7 +92,7 @@ function SliderRow({
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2 text-xs">
         <span className="text-fg-secondary">{label}</span>
-        <span className="font-mono text-fg-muted tabular-nums">{display}</span>
+        <span className="font-mono text-fg-muted tabular-nums">{display ?? format(value)}</span>
       </div>
       <Slider
         aria-label={label}
@@ -95,6 +104,54 @@ function SliderRow({
         onValueChange={([v]) => onChange(v)}
       />
     </div>
+  )
+}
+
+function SegmentedField<T extends string>({
+  label,
+  ariaLabel = label,
+  value,
+  options,
+  onChange
+}: {
+  label: string
+  ariaLabel?: string
+  value: T
+  options: readonly (readonly [T, string])[]
+  onChange: (value: T) => void
+}): ReactElement {
+  return (
+    <Field label={label}>
+      <SegmentedControl
+        size="sm"
+        aria-label={ariaLabel}
+        value={value}
+        onValueChange={(v) => v && onChange(v as T)}
+        className="w-full"
+      >
+        {options.map(([opt, text]) => (
+          <SegmentedControlItem key={opt} value={opt} className="flex-1">
+            {text}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+    </Field>
+  )
+}
+
+function SwitchField({
+  label,
+  checked,
+  onChange
+}: {
+  label: string
+  checked: boolean
+  onChange: (checked: boolean) => void
+}): ReactElement {
+  return (
+    <Field label={label} orientation="horizontal">
+      <Switch checked={checked} onCheckedChange={onChange} />
+    </Field>
   )
 }
 
@@ -141,6 +198,10 @@ export function StudioRail({
 }): ReactElement {
   const exportSize = resolveExportSize(settings.resolution, settings.aspect, stageAspect)
   const topY = Math.max(height - 1, 0)
+  const set =
+    <K extends keyof StudioSettings>(key: K, custom?: boolean) =>
+    (value: StudioSettings[K]): void =>
+      onPatch({ [key]: value }, custom)
   const toggleAngle = (id: StudioCameraPreset, on: boolean): void => {
     const next = on ? [...settings.sheetViews, id] : settings.sheetViews.filter((v) => v !== id)
     if (next.length > 0) onPatch({ sheetViews: next })
@@ -186,56 +247,45 @@ export function StudioRail({
 
         <div className="flex flex-col gap-3 border-t border-border-subtle pt-3">
           <SectionTitle title="Lighting & Sky" />
-          <Field label="Shading">
-            <SegmentedControl
-              size="sm"
-              aria-label="Shading mode"
-              value={settings.lightingMode}
-              onValueChange={(v) =>
-                v && onPatch({ lightingMode: v as StudioSettings['lightingMode'] }, true)
-              }
-              className="w-full"
-            >
-              <SegmentedControlItem value="sun" className="flex-1">
-                Sun
-              </SegmentedControlItem>
-              <SegmentedControlItem value="game" className="flex-1">
-                Game
-              </SegmentedControlItem>
-              <SegmentedControlItem value="flat" className="flex-1">
-                Flat
-              </SegmentedControlItem>
-            </SegmentedControl>
-          </Field>
+          <SegmentedField<StudioSettings['lightingMode']>
+            label="Shading"
+            ariaLabel="Shading mode"
+            value={settings.lightingMode}
+            options={[
+              ['sun', 'Sun'],
+              ['game', 'Game'],
+              ['flat', 'Flat']
+            ]}
+            onChange={set('lightingMode', true)}
+          />
 
           {settings.lightingMode === 'sun' && (
             <>
               <SliderRow
                 label="Sun azimuth"
                 value={settings.sunAzimuth}
-                display={`${Math.round(settings.sunAzimuth)}°`}
+                format={deg}
                 min={0}
                 max={360}
                 step={1}
-                onChange={(sunAzimuth) => onPatch({ sunAzimuth }, true)}
+                onChange={set('sunAzimuth', true)}
               />
               <SliderRow
                 label="Sun elevation"
                 value={settings.sunElevation}
-                display={`${Math.round(settings.sunElevation)}°`}
+                format={deg}
                 min={-15}
                 max={85}
                 step={1}
-                onChange={(sunElevation) => onPatch({ sunElevation }, true)}
+                onChange={set('sunElevation', true)}
               />
               <SliderRow
                 label="Sun intensity"
                 value={settings.sunIntensity}
-                display={`${Math.round(settings.sunIntensity * 100)}%`}
                 min={0.2}
                 max={2}
                 step={0.05}
-                onChange={(sunIntensity) => onPatch({ sunIntensity }, true)}
+                onChange={set('sunIntensity', true)}
               />
             </>
           )}
@@ -259,30 +309,25 @@ export function StudioRail({
 
           {(settings.backdrop === 'studio' || settings.backdrop === 'solid') && (
             <Field label="Background color">
-              <ColourField
-                value={settings.bgColor}
-                onChange={(bgColor) => onPatch({ bgColor }, true)}
-              />
+              <ColorField value={settings.bgColor} onChange={set('bgColor', true)} />
             </Field>
           )}
 
           {settings.lightingMode === 'sun' && (
             <>
-              <Field label="Ground shadow catcher" orientation="horizontal">
-                <Switch
-                  checked={settings.groundShadow}
-                  onCheckedChange={(groundShadow) => onPatch({ groundShadow }, true)}
-                />
-              </Field>
+              <SwitchField
+                label="Ground shadow catcher"
+                checked={settings.groundShadow}
+                onChange={set('groundShadow', true)}
+              />
               {settings.groundShadow && (
                 <SliderRow
                   label="Shadow opacity"
                   value={settings.groundShadowOpacity}
-                  display={`${Math.round(settings.groundShadowOpacity * 100)}%`}
                   min={0.05}
                   max={0.75}
                   step={0.05}
-                  onChange={(groundShadowOpacity) => onPatch({ groundShadowOpacity }, true)}
+                  onChange={set('groundShadowOpacity', true)}
                 />
               )}
             </>
@@ -290,18 +335,19 @@ export function StudioRail({
 
           {settings.backdrop !== 'transparent' && (
             <>
-              <Field label="Atmospheric haze (perspective)" orientation="horizontal">
-                <Switch checked={settings.fog} onCheckedChange={(fog) => onPatch({ fog }, true)} />
-              </Field>
+              <SwitchField
+                label="Atmospheric haze (perspective)"
+                checked={settings.fog}
+                onChange={set('fog', true)}
+              />
               {settings.fog && (
                 <SliderRow
                   label="Haze density"
                   value={settings.fogDensity}
-                  display={`${Math.round(settings.fogDensity * 100)}%`}
                   min={0.05}
                   max={1}
                   step={0.05}
-                  onChange={(fogDensity) => onPatch({ fogDensity }, true)}
+                  onChange={set('fogDensity', true)}
                 />
               )}
             </>
@@ -323,97 +369,75 @@ export function StudioRail({
           <SliderRow
             label="Ambient occlusion (N8AO)"
             value={settings.aoStrength}
-            display={
-              settings.aoStrength <= 0.01 ? 'Off' : `${Math.round(settings.aoStrength * 100)}%`
-            }
+            format={offOrPct(0.01)}
             min={0}
             max={2}
             step={0.05}
             disabled={settings.backdrop === 'transparent'}
-            onChange={(aoStrength) => onPatch({ aoStrength }, true)}
+            onChange={set('aoStrength', true)}
           />
 
           <SliderRow
             label="Emissive glow"
             value={settings.emissiveGlow}
-            display={
-              settings.emissiveGlow <= 0.01 ? 'Off' : `${Math.round(settings.emissiveGlow * 100)}%`
-            }
+            format={offOrPct(0.01)}
             min={0}
             max={2.5}
             step={0.05}
-            onChange={(emissiveGlow) => onPatch({ emissiveGlow }, true)}
+            onChange={set('emissiveGlow', true)}
           />
 
           {settings.emissiveGlow > 0.01 && (
-            <Field label="Warm block light fill" orientation="horizontal">
-              <Switch
-                checked={settings.emissiveLights}
-                onCheckedChange={(emissiveLights) => onPatch({ emissiveLights }, true)}
-              />
-            </Field>
+            <SwitchField
+              label="Warm block light fill"
+              checked={settings.emissiveLights}
+              onChange={set('emissiveLights', true)}
+            />
           )}
 
           <SliderRow
             label="Selective bloom"
             value={settings.bloomStrength}
-            display={
-              settings.bloomStrength <= 0.005
-                ? 'Off'
-                : `${Math.round(settings.bloomStrength * 100)}%`
-            }
+            format={offOrPct(0.005)}
             min={0}
             max={1.4}
             step={0.02}
-            onChange={(bloomStrength) => onPatch({ bloomStrength }, true)}
+            onChange={set('bloomStrength', true)}
           />
 
           {settings.lightingMode === 'sun' && (
             <SliderRow
               label="Water sheen"
               value={settings.waterSheen}
-              display={
-                settings.waterSheen <= 0.05
-                  ? 'Vanilla'
-                  : `${Math.round(settings.waterSheen * 100)}%`
-              }
+              format={offOrPct(0.05, 'Vanilla')}
               min={0}
               max={1}
               step={0.05}
-              onChange={(waterSheen) => onPatch({ waterSheen }, true)}
+              onChange={set('waterSheen', true)}
             />
           )}
 
-          <Field label="Depth of field">
-            <SegmentedControl
-              size="sm"
-              aria-label="Depth of field mode"
-              value={settings.dofMode}
-              onValueChange={(v) => v && onPatch({ dofMode: v as DofMode }, true)}
-              className="w-full"
-            >
-              <SegmentedControlItem value="off" className="flex-1">
-                Off
-              </SegmentedControlItem>
-              <SegmentedControlItem value="tilt-shift" className="flex-1">
-                Tilt-Shift
-              </SegmentedControlItem>
-              <SegmentedControlItem value="focus" className="flex-1">
-                Radial
-              </SegmentedControlItem>
-            </SegmentedControl>
-          </Field>
+          <SegmentedField<DofMode>
+            label="Depth of field"
+            ariaLabel="Depth of field mode"
+            value={settings.dofMode}
+            options={[
+              ['off', 'Off'],
+              ['tilt-shift', 'Tilt-Shift'],
+              ['focus', 'Radial']
+            ]}
+            onChange={set('dofMode', true)}
+          />
 
           {settings.dofMode !== 'off' && (
             <>
               <SliderRow
                 label="Blur strength"
                 value={settings.dofAperture}
-                display={`${Math.round(settings.dofAperture * 100)}%`}
                 min={0}
                 max={1}
                 step={0.05}
-                onChange={(dofAperture) => onPatch({ dofAperture }, true)}
+                onChange={set('dofAperture', true)}
               />
               <p className="text-xs text-fg-muted">
                 Click anywhere on the preview stage to move the focal point.
@@ -421,22 +445,16 @@ export function StudioRail({
             </>
           )}
 
-          <Field label="Stained glass">
-            <SegmentedControl
-              size="sm"
-              aria-label="Stained glass rendering"
-              value={settings.glass}
-              onValueChange={(v) => v && onPatch({ glass: v as 'blend' | 'opaque' }, true)}
-              className="w-full"
-            >
-              <SegmentedControlItem value="blend" className="flex-1">
-                Translucent
-              </SegmentedControlItem>
-              <SegmentedControlItem value="opaque" className="flex-1">
-                Solid tint
-              </SegmentedControlItem>
-            </SegmentedControl>
-          </Field>
+          <SegmentedField<'blend' | 'opaque'>
+            label="Stained glass"
+            ariaLabel="Stained glass rendering"
+            value={settings.glass}
+            options={[
+              ['blend', 'Translucent'],
+              ['opaque', 'Solid tint']
+            ]}
+            onChange={set('glass', true)}
+          />
 
           <Collapsible>
             <CollapsibleTrigger asChild>
@@ -452,73 +470,65 @@ export function StudioRail({
               </button>
             </CollapsibleTrigger>
             <CollapsibleContent className="flex flex-col gap-3 pt-2">
-              <Field label="Tone mapping">
-                <SegmentedControl
-                  size="sm"
-                  aria-label="Tone mapping"
-                  value={settings.toneMapping}
-                  onValueChange={(v) => v && onPatch({ toneMapping: v as 'linear' | 'aces' }, true)}
-                  className="w-full"
-                >
-                  <SegmentedControlItem value="aces" className="flex-1">
-                    ACES Filmic
-                  </SegmentedControlItem>
-                  <SegmentedControlItem value="linear" className="flex-1">
-                    Linear
-                  </SegmentedControlItem>
-                </SegmentedControl>
-              </Field>
+              <SegmentedField<'linear' | 'aces'>
+                label="Tone mapping"
+                value={settings.toneMapping}
+                options={[
+                  ['aces', 'ACES Filmic'],
+                  ['linear', 'Linear']
+                ]}
+                onChange={set('toneMapping', true)}
+              />
               <SliderRow
                 label="Exposure"
                 value={settings.exposure}
-                display={settings.exposure.toFixed(2)}
+                format={(v) => v.toFixed(2)}
                 min={0.5}
                 max={1.8}
                 step={0.02}
-                onChange={(exposure) => onPatch({ exposure }, true)}
+                onChange={set('exposure', true)}
               />
               <SliderRow
                 label="Contrast"
                 value={settings.contrast}
-                display={`${settings.contrast >= 0 ? '+' : ''}${Math.round(settings.contrast * 100)}%`}
+                format={signedPct}
                 min={-0.4}
                 max={0.5}
                 step={0.02}
-                onChange={(contrast) => onPatch({ contrast }, true)}
+                onChange={set('contrast', true)}
               />
               <SliderRow
                 label="Saturation"
                 value={settings.saturation}
-                display={`${settings.saturation >= 0 ? '+' : ''}${Math.round(settings.saturation * 100)}%`}
+                format={signedPct}
                 min={-0.6}
                 max={0.6}
                 step={0.02}
-                onChange={(saturation) => onPatch({ saturation }, true)}
+                onChange={set('saturation', true)}
               />
               <SliderRow
                 label="Temperature"
                 value={settings.temperature}
-                display={
-                  settings.temperature === 0
+                format={(v) =>
+                  v === 0
                     ? 'Neutral'
-                    : settings.temperature > 0
-                      ? `Warm +${Math.round(settings.temperature * 100)}`
-                      : `Cool ${Math.round(settings.temperature * 100)}`
+                    : v > 0
+                      ? `Warm +${Math.round(v * 100)}`
+                      : `Cool ${Math.round(v * 100)}`
                 }
                 min={-0.5}
                 max={0.5}
                 step={0.02}
-                onChange={(temperature) => onPatch({ temperature }, true)}
+                onChange={set('temperature', true)}
               />
               <SliderRow
                 label="Vignette"
                 value={settings.vignette}
-                display={`${Math.round(settings.vignette * 100)}%`}
                 min={0}
                 max={0.8}
                 step={0.02}
                 disabled={settings.backdrop === 'transparent'}
-                onChange={(vignette) => onPatch({ vignette }, true)}
+                onChange={set('vignette', true)}
               />
             </CollapsibleContent>
           </Collapsible>
@@ -538,32 +548,26 @@ export function StudioRail({
       >
         <div className="flex flex-col gap-3">
           <SectionTitle title="Lens & Framing" />
-          <Field label="Projection">
-            <SegmentedControl
-              size="sm"
-              aria-label="Camera projection"
-              value={settings.projection}
-              onValueChange={(v) => v && onPatch({ projection: v as 'isometric' | 'perspective' })}
-              className="w-full"
-            >
-              <SegmentedControlItem value="isometric" className="flex-1">
-                Isometric
-              </SegmentedControlItem>
-              <SegmentedControlItem value="perspective" className="flex-1">
-                Perspective
-              </SegmentedControlItem>
-            </SegmentedControl>
-          </Field>
+          <SegmentedField<'isometric' | 'perspective'>
+            label="Projection"
+            ariaLabel="Camera projection"
+            value={settings.projection}
+            options={[
+              ['isometric', 'Isometric'],
+              ['perspective', 'Perspective']
+            ]}
+            onChange={set('projection')}
+          />
 
           {settings.projection === 'perspective' && (
             <SliderRow
               label="Field of view"
               value={settings.fov}
-              display={`${Math.round(settings.fov)}°`}
+              format={deg}
               min={20}
               max={90}
               step={1}
-              onChange={(fov) => onPatch({ fov })}
+              onChange={set('fov')}
             />
           )}
 
@@ -585,25 +589,16 @@ export function StudioRail({
             </Select>
           </Field>
 
-          <Field label="Composition guide">
-            <SegmentedControl
-              size="sm"
-              aria-label="Composition guide"
-              value={settings.guides}
-              onValueChange={(v) => v && onPatch({ guides: v as CompositionGuide })}
-              className="w-full"
-            >
-              <SegmentedControlItem value="none" className="flex-1">
-                Off
-              </SegmentedControlItem>
-              <SegmentedControlItem value="thirds" className="flex-1">
-                Thirds
-              </SegmentedControlItem>
-              <SegmentedControlItem value="center" className="flex-1">
-                Center
-              </SegmentedControlItem>
-            </SegmentedControl>
-          </Field>
+          <SegmentedField<CompositionGuide>
+            label="Composition guide"
+            value={settings.guides}
+            options={[
+              ['none', 'Off'],
+              ['thirds', 'Thirds'],
+              ['center', 'Center']
+            ]}
+            onChange={set('guides')}
+          />
         </div>
 
         <div className="flex flex-col gap-3 border-t border-border-subtle pt-3">
@@ -620,12 +615,11 @@ export function StudioRail({
             />
           )}
           {hasEdits && (
-            <Field label="Include hand edits" orientation="horizontal">
-              <Switch
-                checked={settings.includeEdits}
-                onCheckedChange={(includeEdits) => onPatch({ includeEdits })}
-              />
-            </Field>
+            <SwitchField
+              label="Include hand edits"
+              checked={settings.includeEdits}
+              onChange={set('includeEdits')}
+            />
           )}
         </div>
 
@@ -648,12 +642,11 @@ export function StudioRail({
               </Field>
             ))}
           </div>
-          <Field label="Angle labels on sheet" orientation="horizontal">
-            <Switch
-              checked={settings.sheetLabels}
-              onCheckedChange={(sheetLabels) => onPatch({ sheetLabels })}
-            />
-          </Field>
+          <SwitchField
+            label="Angle labels on sheet"
+            checked={settings.sheetLabels}
+            onChange={set('sheetLabels')}
+          />
         </div>
       </TabsContent>
 
@@ -671,35 +664,25 @@ export function StudioRail({
             }
           />
 
-          <Field label="Image format">
-            <SegmentedControl
-              size="sm"
-              aria-label="Image format"
-              value={settings.format}
-              onValueChange={(v) => v && onPatch({ format: v as RenderImageFormat })}
-              className="w-full"
-            >
-              <SegmentedControlItem value="png" className="flex-1">
-                PNG
-              </SegmentedControlItem>
-              <SegmentedControlItem value="webp" className="flex-1">
-                WebP
-              </SegmentedControlItem>
-              <SegmentedControlItem value="jpeg" className="flex-1">
-                JPEG
-              </SegmentedControlItem>
-            </SegmentedControl>
-          </Field>
+          <SegmentedField<RenderImageFormat>
+            label="Image format"
+            value={settings.format}
+            options={[
+              ['png', 'PNG'],
+              ['webp', 'WebP'],
+              ['jpeg', 'JPEG']
+            ]}
+            onChange={set('format')}
+          />
 
           {settings.format !== 'png' && (
             <SliderRow
               label="Compression quality"
               value={settings.quality}
-              display={`${Math.round(settings.quality * 100)}%`}
               min={0.6}
               max={1}
               step={0.02}
-              onChange={(quality) => onPatch({ quality })}
+              onChange={set('quality')}
             />
           )}
 
@@ -721,29 +704,22 @@ export function StudioRail({
             </Select>
           </Field>
 
-          <Field label="Anti-aliasing (SSAA)">
-            <SegmentedControl
-              size="sm"
-              aria-label="Supersampling"
-              value={String(settings.ssaa)}
-              onValueChange={(v) => v && onPatch({ ssaa: v === '2' ? 2 : 1 })}
-              className="w-full"
-            >
-              <SegmentedControlItem value="1" className="flex-1">
-                1× Fast
-              </SegmentedControlItem>
-              <SegmentedControlItem value="2" className="flex-1">
-                2× Crisp
-              </SegmentedControlItem>
-            </SegmentedControl>
-          </Field>
+          <SegmentedField<'1' | '2'>
+            label="Anti-aliasing (SSAA)"
+            ariaLabel="Supersampling"
+            value={String(settings.ssaa) as '1' | '2'}
+            options={[
+              ['1', '1× Fast'],
+              ['2', '2× Crisp']
+            ]}
+            onChange={(v) => onPatch({ ssaa: v === '2' ? 2 : 1 })}
+          />
 
-          <Field label="Tight auto-crop to build" orientation="horizontal">
-            <Switch
-              checked={settings.autoCrop}
-              onCheckedChange={(autoCrop) => onPatch({ autoCrop })}
-            />
-          </Field>
+          <SwitchField
+            label="Tight auto-crop to build"
+            checked={settings.autoCrop}
+            onChange={set('autoCrop')}
+          />
         </div>
 
         <div className="flex flex-col gap-2 border-t border-border-subtle pt-3">

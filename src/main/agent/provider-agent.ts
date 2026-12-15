@@ -19,14 +19,11 @@ import { CodexAgent } from './codex-agent'
 import { claudePrerequisites, ollamaModels, providerExecutable } from './provider-config'
 import { AgentCheckpoints } from './agent-checkpoints'
 
-/** At most this many threads hold a live session; a new one closes the oldest idle thread. */
-export const MAX_LIVE = 4
+const MAX_LIVE = 4
 export type Service = AgentService | CodexAgent
 const working = (s: AgentState): boolean => s.status === 'running' || s.status === 'starting'
 
-/** Dispatch at the process boundary, one service per Agent panel thread (like VariantService lanes).
- * The primary service never sends: it owns Codex sign-in, stored sessions and models. VariantService lanes are
- * made here too (lane()), so they run on whichever provider is selected. */
+/** The primary service never sends: it owns Codex sign-in, stored sessions and models. */
 export class ProviderAgent {
   private primary: Service
   private provider: Provider
@@ -78,7 +75,6 @@ export class ProviderAgent {
       thread ? (session, turn) => this.checkpoints.finish(thread, session, turn) : undefined
     )
   }
-  /** A parallel variant lane (main/variants.ts) on the selected provider, held to its own files. */
   lane(lane: string, emit: AgentDeps['emit']): Service {
     return this.make(emit, lane)
   }

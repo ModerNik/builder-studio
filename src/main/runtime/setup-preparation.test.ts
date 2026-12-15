@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'fs/promises'
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -12,6 +12,22 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true })
 })
 
+it('validates or creates only an absolute writable workspace separate from application storage', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'studio workspace validation '))
+  roots.push(root)
+  const workspace = join(root, 'workspace')
+  await expect(validateWorkspace('', [], true)).rejects.toThrow('Choose a workspace')
+  await expect(validateWorkspace('relative', [], true)).rejects.toThrow('absolute')
+  await expect(validateWorkspace(workspace, [root], true)).rejects.toThrow('separate')
+  await validateWorkspace(workspace, [], true)
+  expect(await readdir(workspace)).toEqual([])
+  await writeFile(join(workspace, 'existing'), 'keep')
+  await validateWorkspace(workspace)
+  expect(await readdir(workspace)).toEqual(['existing'])
+  await expect(validateWorkspace(join(workspace, 'existing'))).rejects.toThrow('directory')
+  await expect(validateWorkspace(join(root, 'missing'))).rejects.toThrow()
+})
+
 it('creates default folders without altering data and permits only the dedicated workspace subtree', async () => {
   const root = await mkdtemp(join(tmpdir(), 'setup folders '))
   roots.push(root)
@@ -19,10 +35,6 @@ it('creates default folders without altering data and permits only the dedicated
   const workspace = join(profile, 'workspace')
   const settings = SettingsSchema.parse({
     workspace,
-    python: '',
-    jar: '',
-    pack: '',
-    claude: '',
     resources: join(root, 'resources'),
     runtimeHome: join(profile, 'runtime'),
     runtime: join(profile, 'runtime/current'),

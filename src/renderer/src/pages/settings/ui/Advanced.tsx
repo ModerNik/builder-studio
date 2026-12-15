@@ -1,4 +1,3 @@
-// Settings › Advanced: documentation, diagnostics and the manual program and folder overrides.
 import { useState, type ReactElement } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
@@ -31,7 +30,7 @@ const FIELDS: {
     | 'assets'
     | 'resources'
   label: string
-  empty?: string // the placeholder when nothing is detected
+  empty?: string
   hint?: string
 }[] = [
   { key: 'claude', label: 'Claude Code program' },
@@ -88,9 +87,9 @@ export function Advanced({ settings }: { settings: Settings }): ReactElement {
       <Collapsible
         open={open}
         onOpenChange={setOpen}
-        className="rounded-lg border border-border-default bg-surface-raised"
+        className="rounded-2xl border border-border-default/80 bg-surface-raised"
       >
-        <CollapsibleTrigger className="focus-ring flex min-h-(--density-row) w-full cursor-pointer items-center gap-2 rounded-lg px-4 text-start font-medium text-fg">
+        <CollapsibleTrigger className="focus-ring flex min-h-(--density-row) w-full cursor-pointer items-center gap-2 rounded-[inherit] px-4 text-start font-medium text-fg">
           <ChevronRight
             aria-hidden
             className="size-4 text-fg-muted transition-transform duration-fast motion-reduce:transition-none data-[open=true]:rotate-90 rtl:-scale-x-100"

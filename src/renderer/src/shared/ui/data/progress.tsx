@@ -1,4 +1,3 @@
-// Sequences: the design log's review timeline, the setup stepper and the export checklist.
 import type { ReactElement, ReactNode } from 'react'
 import { Tip } from '@/shared/ui/common/Tip'
 import {
@@ -17,13 +16,10 @@ export type Round = {
   n: number
   title: string
   date?: string
-  /** URL of the round's preview sheet. */
   sheet?: string
-  /** One-line gist: the pick, how many pins. */
   gist?: string
 }
 
-/** Reviews newest first on a rail, each with its sheet; clicking one jumps to it. */
 export function Timeline({
   rounds,
   current,
@@ -49,7 +45,7 @@ export function Timeline({
               aria-hidden
               className={cn(
                 'relative z-[1] mt-1 size-[0.9375rem] shrink-0 rounded-full border-2 bg-surface-panel',
-                active ? 'border-accent-solid bg-accent-solid' : 'border-border-strong'
+                active ? 'border-primary-solid bg-primary-solid' : 'border-border-strong'
               )}
             />
             <span className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -86,7 +82,7 @@ export function Timeline({
                 aria-current={active ? 'true' : undefined}
                 onClick={() => onSelect(r.n)}
                 className={cn(
-                  'flex w-full gap-3 rounded-lg p-2 pl-0 text-left transition-colors duration-(--dur-fast) hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus',
+                  'flex w-full gap-3 rounded-2xl p-2 pl-0 text-left transition-colors duration-(--dur-fast) hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus',
                   active && 'bg-surface-hover'
                 )}
               >
@@ -114,12 +110,12 @@ export type Step = {
 const STEP: Record<StepStatus, { icon: LucideIcon | null; dot: string; spoken: string }> = {
   done: {
     icon: Check,
-    dot: 'border-accent-solid bg-accent-solid text-accent-on-solid',
+    dot: 'border-primary-solid bg-primary-solid text-primary-on-solid',
     spoken: 'done'
   },
   current: {
     icon: null,
-    dot: 'border-accent-solid bg-surface-panel text-accent-text',
+    dot: 'border-primary-solid bg-surface-panel text-primary-text',
     spoken: 'current step'
   },
   upcoming: {
@@ -139,11 +135,6 @@ const STEP: Record<StepStatus, { icon: LucideIcon | null; dot: string; spoken: s
   }
 }
 
-/**
- * Steps of a flow (the setup wizard): done, current, upcoming, skipped and error, each with an optional mark.
- * vertical is the rail beside a step's content; horizontal sits above it and drops labels when narrow.
- * compact (vertical only) is the 72px rail: dots and numbers, each step's name in its tooltip.
- */
 export function Stepper({
   steps,
   orientation = 'vertical',
@@ -154,9 +145,7 @@ export function Stepper({
 }: {
   steps: Step[]
   orientation?: 'vertical' | 'horizontal'
-  /** Vertical only: names move into tooltips (the rail at tablet width). */
   compact?: boolean
-  /** Makes steps that are not upcoming clickable. */
   onSelect?: (id: string) => void
   label?: string
   className?: string
@@ -238,12 +227,13 @@ export function Stepper({
                   aria-hidden
                   className={cn(
                     'absolute',
+                    // vertical: from this dot's bottom edge (6px padding + 24px dot) to the next dot's top edge
                     vertical
                       ? compact
-                        ? 'top-9 bottom-0 left-1/2 w-0.5 -translate-x-1/2'
-                        : 'top-8 bottom-0 left-[0.6875rem] w-0.5'
+                        ? 'top-7.5 -bottom-1.5 left-1/2 w-0.5 -translate-x-1/2'
+                        : 'top-7.5 -bottom-1.5 left-[0.6875rem] w-0.5'
                       : 'top-[0.6875rem] left-1/2 h-0.5 w-full',
-                    s.status === 'done' ? 'bg-accent-solid' : 'bg-border-default'
+                    s.status === 'done' ? 'bg-primary-solid' : 'bg-border-default'
                   )}
                 />
               )}
@@ -291,11 +281,6 @@ const CHECK: Record<CheckStatus, { icon: LucideIcon; cls: string; spoken: string
   warning: { icon: TriangleAlert, cls: 'text-warning-text', spoken: 'Needs attention' }
 }
 
-/**
- * One line of a checklist (Export, Diagnostics, Setup's tools): status icon, an optional step number, label,
- * mono detail and its action. Without `n` it is an unnumbered requirement or tool. With
- * `onSelect` the label and detail are a button that opens the step's detail pane; `selected` marks it.
- */
 export function ChecklistRow({
   n,
   label,
@@ -305,11 +290,9 @@ export function ChecklistRow({
   selected,
   onSelect
 }: {
-  /** The step number, for ordered steps (Export); leave it out for a list of requirements or tools. */
   n?: number
   label: string
   status: CheckStatus
-  /** What the step found or wrote: counts, a path. Mono. */
   detail?: ReactNode
   action?: ReactNode
   selected?: boolean
@@ -331,7 +314,7 @@ export function ChecklistRow({
       {selected && (
         <span
           aria-hidden
-          className="absolute inset-y-1 start-0 w-0.5 rounded-full bg-accent-solid"
+          className="absolute inset-y-1 start-0 w-0.5 rounded-full bg-primary-solid"
         />
       )}
       <Icon aria-hidden className={cn('mt-0.5 size-4 shrink-0', look.cls)} strokeWidth={2.25} />
@@ -370,7 +353,6 @@ export function ChecklistRow({
   )
 }
 
-/** The list a ChecklistRow sits in; container-aware, so actions wrap under the label when narrow. */
 export function Checklist({
   label,
   children,

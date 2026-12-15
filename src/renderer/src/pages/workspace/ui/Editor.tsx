@@ -1,4 +1,3 @@
-// The Workspace Editor dock (G6.1 A): Edit, Parts, Checks and Materials tabs for the open version.
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight, LocateFixed, MessageSquarePlus, Play, ScanSearch } from 'lucide-react'
@@ -20,7 +19,7 @@ import {
   CHECK_COLORS,
   checkLabel,
   groupMaterials,
-  partCentre,
+  partCenter,
   partLabel,
   partSources,
   shiftedChecks,
@@ -65,7 +64,6 @@ export function Editor({
   edit: BlockEditor
   onShowNewest: () => void
   version: BuildVersion | null
-  /** The build tools are ready. */
   engine: boolean
   linter: LinterSettings
   onLinterEnabled: (enabled: boolean) => void
@@ -147,7 +145,7 @@ export function Editor({
             </Button>
           )}
         </PaneHead>
-        <div className="mb-3 divide-y divide-border-subtle rounded-md border border-border-subtle bg-surface-raised">
+        <div className="mb-3 divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface-raised">
           <div className="flex min-h-(--density-row) items-center justify-between gap-2 px-2.5 text-sm">
             <label htmlFor="checks-linter-enabled" className="cursor-pointer font-medium text-fg">
               Linter
@@ -231,7 +229,6 @@ function PaneHead({ title, children }: { title: string; children?: ReactNode }):
   )
 }
 
-/** Why the Edit tab cannot edit right now, and the way there. */
 function EditNotice({
   blocked,
   onShowNewest
@@ -264,7 +261,6 @@ function EditNotice({
   )
 }
 
-/** Points at the Settings section that fixes it. */
 export function SetupHint({ text, section }: { text: string; section: Section }): ReactElement {
   return (
     <Alert
@@ -296,7 +292,6 @@ function AnalysisRequest({ size, onRun }: { size: number; onRun: () => void }): 
   )
 }
 
-/** The ops that built this version, biggest first, with the code that opened the selected ones. */
 function PartsList({
   parts,
   selected,
@@ -349,7 +344,7 @@ function PartsList({
                 key={p.name}
                 className={cn(
                   'flex min-h-(--density-row) items-center gap-2 rounded-md px-1',
-                  on ? 'bg-accent-subtle' : 'can-hover:hover:bg-surface-hover'
+                  on ? 'bg-primary-subtle' : 'can-hover:hover:bg-surface-hover'
                 )}
               >
                 <Checkbox
@@ -365,7 +360,7 @@ function PartsList({
                 <IconButton
                   size="icon-sm"
                   label={`Locate ${label} in 3D`}
-                  onClick={() => onLocate(partCentre(p))}
+                  onClick={() => onLocate(partCenter(p))}
                 >
                   <LocateFixed aria-hidden="true" />
                 </IconButton>

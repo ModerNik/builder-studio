@@ -14,7 +14,6 @@ function Kbd({ className, ...props }: React.ComponentProps<'kbd'>): React.ReactE
   )
 }
 
-/** A key combination such as "Ctrl+K" or "Ctrl+Shift+P" as separate keys. */
 function Shortcut({
   keys,
   className,
@@ -37,7 +36,6 @@ function Shortcut({
   )
 }
 
-/** An action name with its shortcut, for empty states and hints: "Open palette  Ctrl K". */
 function ShortcutHint({
   keys,
   children,

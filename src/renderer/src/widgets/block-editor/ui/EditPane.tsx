@@ -1,5 +1,4 @@
-// The Editor's Edit tab (DESIGN › Edit tab): the tool and its options, the block to place with its state, the
-// block picker and History, in one scrolling pane. Select has no section: the tool HUD shows what it selected.
+// Select has no section: the tool HUD shows what it selected.
 import type { ReactElement } from 'react'
 import { BlockPicker } from '@/entities/block/ui/BlockPicker'
 import { BlockStateEditor } from '@/entities/block/ui/BlockStateEditor'
@@ -45,8 +44,8 @@ export function EditPane({
                 onChange={(props) => e.setPlace({ info: block.info, props })}
                 icon={e.icon(fullState(block.info, block.props))}
                 color={e.color(block.info.id)}
-                favourite={e.favourites.includes(block.info.id)}
-                onFavourite={() => e.toggleFavourite(block.info.id)}
+                favorite={e.favorites.includes(block.info.id)}
+                onFavorite={() => e.toggleFavorite(block.info.id)}
               />
             ) : (
               <p className="text-sm text-fg-secondary">
@@ -61,11 +60,14 @@ export function EditPane({
         <BlockPicker
           blocks={e.blocks}
           recent={e.recent}
+          starred={e.favorites}
           value={e.place?.info.id ?? null}
           onChange={(info) => {
             e.setPlace({ info, props: {} })
             if (!tool.block) e.setTool('place')
           }}
+          onForget={e.forget}
+          onClearRecent={e.clearRecent}
           icon={e.icon}
           color={e.color}
           className="w-full"

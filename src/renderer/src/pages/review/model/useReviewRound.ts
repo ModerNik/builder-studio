@@ -1,5 +1,3 @@
-// The Review screen's round: the draft, the versions under review, paste positions, and saving or declining it.
-// ui/Review.tsx renders what this returns.
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -36,7 +34,6 @@ export function useReviewRound(name: string) {
     [name, draft?.question]
   )
 
-  // first visit: the two newest versions
   useEffect(() => {
     if (!draft && build) set(name, { files: build.versions.slice(0, 2).map((v) => v.path) })
   }, [draft, build, name, set])
@@ -50,7 +47,6 @@ export function useReviewRound(name: string) {
   const nextRound = Math.max(0, ...(rounds.data ?? []).map((r) => r.round)) + 1
   const patch = (p: Partial<Draft>): void => set(name, p)
 
-  // paste positions: the user's edits, else the newest job that wrote the file, else an older round
   const paste = (path: string): { xyz: Xyz | null; from: string } => {
     if (path in d.paste) return { xyz: d.paste[path], from: 'your edit' }
     for (const j of jobs) {
@@ -63,7 +59,6 @@ export function useReviewRound(name: string) {
     }
     return { xyz: null, from: 'unknown' }
   }
-  // diff: each variant against the file the newest round with a pick chose
   const picked = [...(rounds.data ?? [])].reverse().find((r) => r.pick)
   const lastPick =
     picked &&

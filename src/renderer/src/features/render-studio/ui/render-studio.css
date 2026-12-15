@@ -1,4 +1,3 @@
-/* Transparency checkerboard for Render Studio's Studio Cutout backdrop, using theme role tokens only. */
 .render-checkerboard {
   background-color: var(--surface-viewer);
   background-image:

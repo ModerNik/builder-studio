@@ -1,5 +1,3 @@
-// Two resizable panes with preset proportions. Narrower than `stackBelow` (its own width, not the window's)
-// the panes stack, so a split inside a dock or a sheet behaves like one on a phone.
 import { useRef, type ReactElement, type ReactNode } from 'react'
 import { cn } from '@/shared/lib/utils'
 import { focusRing } from '@/shared/ui/common/styles'
@@ -35,7 +33,6 @@ export function SplitView({
   preset: keyof typeof PRESETS
   first: ReactNode
   second: ReactNode
-  /** Region names, e.g. ['Builds', 'Details']. */
   labels: [string, string]
   stackBelow?: number
   className?: string

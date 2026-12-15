@@ -22,7 +22,6 @@ function DrawerClose(
   return <DialogPrimitive.Close data-slot="drawer-close" {...props} />
 }
 
-/** A bottom sheet for narrow and touch windows: rounded top, a grab handle, safe-area padding. */
 function DrawerContent({
   className,
   children,
@@ -37,7 +36,7 @@ function DrawerContent({
         aria-modal="true"
         data-side="bottom"
         className={cn(
-          'motion-sheet fixed inset-x-0 bottom-0 z-modal mx-auto flex max-h-[85dvh] w-full max-w-dialog-lg flex-col rounded-t-xl border border-b-0 border-border-default bg-surface-panel px-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-fg shadow-lg outline-none',
+          'motion-sheet fixed inset-x-0 bottom-0 z-modal mx-auto flex max-h-[85dvh] w-full max-w-dialog-lg flex-col rounded-t-4xl border border-b-0 border-border-default bg-surface-panel px-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-fg shadow-lg outline-none',
           className
         )}
         {...props}

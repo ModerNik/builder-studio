@@ -1,9 +1,8 @@
-import { mkdir } from 'fs/promises'
 import { join } from 'path'
 import type { Settings } from '@shared/api'
 import { canonicalPath } from '../workspace/paths'
 import { insideRepo } from '../agent/permissions'
-import { noLinks, validateWorkspace } from '../workspace/workspace'
+import { validateWorkspace } from '../workspace/workspace'
 
 /** Only the dedicated workspace subtree is exempt from the app-data boundary. */
 export function protectedStorage(s: Settings, userData: string, workspace = s.workspace): string[] {
@@ -21,14 +20,10 @@ export function protectedStorage(s: Settings, userData: string, workspace = s.wo
 
 export async function prepareFolders(s: Settings, userData: string): Promise<void> {
   await validateWorkspace(s.workspace, protectedStorage(s, userData), true)
-  for (const folder of new Set([s.assets, s.schematics, s.runtimeHome, s.cache])) {
-    await noLinks(folder)
-    await mkdir(folder, { recursive: true })
-    await validateWorkspace(folder)
-  }
+  for (const folder of new Set([s.assets, s.schematics, s.runtimeHome, s.cache]))
+    await validateWorkspace(folder, [], true)
 }
 
-/** Retry checks each tool again; already completed installations are kept. */
 export async function prepareTools(
   check: (tool: 'engine' | 'git' | 'browser') => Promise<void>,
   install: (tool: 'engine' | 'git' | 'browser') => Promise<void>,

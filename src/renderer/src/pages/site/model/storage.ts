@@ -1,6 +1,6 @@
-// Per-project Location screen state persistence in localStorage (survives tab switches and restarts).
 import { z } from 'zod'
 import { WorldDimensionSchema } from '@shared/api'
+import { readStored, writeStored } from '@/shared/lib/layout'
 
 const Box2DSchema = z.tuple([z.int32(), z.int32(), z.int32(), z.int32()])
 const Vec3Schema = z.tuple([z.int32(), z.int32(), z.int32()])
@@ -26,19 +26,15 @@ export const siteStateStorageKey = (build: string): string => `site:state:${buil
 export const legacySiteWorldKey = (build: string): string => `site:world:${build}`
 
 export function readSiteState(build: string): SiteStoredState | null {
-  try {
-    const raw = localStorage.getItem(siteStateStorageKey(build))
-    if (!raw) return null
-    const parsed = SiteStoredStateSchema.safeParse(JSON.parse(raw))
-    return parsed.success ? parsed.data : null
-  } catch {
-    return null
-  }
+  const raw = readStored<unknown>(siteStateStorageKey(build), null)
+  if (raw === null) return null
+  const parsed = SiteStoredStateSchema.safeParse(raw)
+  return parsed.success ? parsed.data : null
 }
 
 export function writeSiteState(build: string, state: SiteStoredState): void {
+  writeStored(siteStateStorageKey(build), state)
   try {
-    localStorage.setItem(siteStateStorageKey(build), JSON.stringify(state))
     localStorage.removeItem(legacySiteWorldKey(build))
   } catch {
     // ignore private/full storage errors

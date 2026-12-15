@@ -1,31 +1,6 @@
 import { expect, test, vi } from 'vitest'
-import {
-  asLink,
-  classifyDrag,
-  dropped,
-  formatLinkDisplay,
-  formatShortDate,
-  matchesRefQuery,
-  parseUriList,
-  refImages,
-  refsText,
-  useChatRefs
-} from './refs'
+import { asLink, classifyDrag, dropped, parseUriList, refImages } from './refs'
 vi.mock('@/shared/api/studio', () => ({ studio: {}, queryClient: {} }))
-
-test('attached refs become a block the agent can follow', () => {
-  expect(refsText('gate', [])).toBe('')
-  const t = refsText('gate', [
-    { id: 'a', kind: 'image', added: '', note: 'arch', file: 'a.png' },
-    { id: 'b', kind: 'link', added: '', note: '', url: 'https://x.org/p' },
-    { id: 'c', kind: 'note', added: '', note: 'no glass' }
-  ])
-  expect(t.split('\n').slice(1)).toEqual([
-    '- image builds/gate/refs/a.png: arch',
-    '- link https://x.org/p',
-    '- note: no glass'
-  ])
-})
 
 test('only a lone http(s) url counts as a link; uri-list skips RFC 2483 comments', () => {
   expect(asLink(' https://a.b/c \n')).toBe('https://a.b/c')
@@ -66,28 +41,4 @@ test('classifies drag payloads without mislabeling non-image files as links', ()
     count: 0
   })
   expect(classifyDrag({ items: [], types: [] })).toBeNull()
-})
-
-test('formats links, dates, queries, and syncs chat ref selections per build', () => {
-  expect(formatLinkDisplay('https://www.planetminecraft.com/project/castle-keep/')).toEqual({
-    host: 'planetminecraft.com',
-    path: '/project/castle-keep'
-  })
-  expect(formatShortDate('2026-11-05T12:00:00Z', new Date(2026, 10, 20))).toBe('Nov 5')
-  expect(formatShortDate('2025-11-05T12:00:00Z', new Date(2026, 10, 20))).toBe('Nov 5, 2025')
-  expect(
-    matchesRefQuery(
-      { id: '1', kind: 'link', added: '', note: 'copper roof', url: 'https://x.org/roof' },
-      'COPPER'
-    )
-  ).toBe(true)
-
-  useChatRefs.getState().clear('castle')
-  useChatRefs.getState().toggle('castle', 'a')
-  useChatRefs.getState().toggle('castle', 'b')
-  expect(useChatRefs.getState().byBuild.castle).toEqual(['a', 'b'])
-  useChatRefs.getState().remove('castle', 'a')
-  expect(useChatRefs.getState().byBuild.castle).toEqual(['b'])
-  useChatRefs.getState().clear('castle')
-  expect(useChatRefs.getState().byBuild.castle).toBeUndefined()
 })

@@ -1,7 +1,6 @@
-import { clipboard, ClipboardItem, dialog, nativeImage, shell } from 'electron'
-import { existsSync } from 'fs'
+import { clipboard, ClipboardItem, dialog, nativeImage } from 'electron'
 import { mkdir, writeFile } from 'fs/promises'
-import { isAbsolute, join, posix, resolve } from 'path'
+import { join, posix } from 'path'
 import { z } from 'zod'
 import {
   RenderCopyImageSchema,
@@ -12,18 +11,16 @@ import {
 } from '@shared/api'
 import { resolved } from '../app/settings'
 import { buildDir } from '../workspace/projects'
-import { under, writeAtomic } from '../workspace/paths'
+import { under, VERSION_PATH, writeAtomic } from '../workspace/paths'
 import { noLinks } from '../workspace/workspace'
 import type { IpcContext } from '../index'
-import type { Handle } from './guard'
+import { pickPath, RecentPaths, revealPath, type Handle } from './guard'
 
 const FORMAT_FILTER: Record<RenderImageFormat, { name: string; extensions: string[] }> = {
   png: { name: 'PNG Image', extensions: ['png'] },
   webp: { name: 'WebP Image', extensions: ['webp'] },
   jpeg: { name: 'JPEG Image', extensions: ['jpg', 'jpeg'] }
 }
-
-const VERSION_PATH = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/([\w.-]+)\.litematic$/
 
 function ensureExtension(name: string, format: RenderImageFormat): string {
   const ext = format === 'jpeg' ? '.jpg' : `.${format}`
@@ -33,17 +30,10 @@ function ensureExtension(name: string, format: RenderImageFormat): string {
     : `${clean.replace(/\.(png|webp|jpe?g)$/i, '')}${ext}`
 }
 
-function trackRecent(set: Set<string>, path: string, limit = 50): void {
-  set.delete(path)
-  set.add(path)
-  if (set.size > limit) set.delete(set.values().next().value!)
-}
-
-/** Render Studio image export: clipboard copy, single/batch save dialogs, reveal, and saving build previews. */
 export function registerRender(ctx: IpcContext, handle: Handle): void {
   const { state, broadcast } = ctx
-  const savedFiles = new Set<string>()
-  const savedDirs = new Set<string>()
+  const savedFiles = new RecentPaths()
+  const savedDirs = new RecentPaths()
 
   handle('render:copyImage', RenderCopyImageSchema, async ({ data }) => {
     const buf = Buffer.from(data)
@@ -63,17 +53,16 @@ export function registerRender(ctx: IpcContext, handle: Handle): void {
     })
     if (result.canceled || !result.filePath) return null
     await writeFile(result.filePath, Buffer.from(data))
-    trackRecent(savedFiles, resolve(result.filePath))
+    savedFiles.add(result.filePath)
     return result.filePath
   })
 
   handle('render:saveBatch', RenderSaveBatchSchema, async ({ files }) => {
-    const result = await dialog.showOpenDialog(state.win!, {
+    const dir = await pickPath(state.win, {
       title: 'Choose folder for rendered angles',
       properties: ['openDirectory', 'createDirectory']
     })
-    if (result.canceled || !result.filePaths[0]) return null
-    const dir = result.filePaths[0]
+    if (!dir) return null
     await Promise.all(
       files.map((file) => {
         const clean = file.name.replace(/[<>:"/\\|?*]+/g, '_').trim()
@@ -82,24 +71,17 @@ export function registerRender(ctx: IpcContext, handle: Handle): void {
         return writeFile(join(dir, clean), Buffer.from(file.data))
       })
     )
-    trackRecent(savedDirs, resolve(dir))
+    savedDirs.add(dir)
     return { dir, count: files.length }
   })
 
-  handle('render:reveal', z.string().min(1), async (path) => {
-    if (!isAbsolute(path)) throw new Error('Reveal path must be absolute')
-    const full = resolve(path)
-    const isFile = savedFiles.has(full)
-    const isDir = savedDirs.has(full)
-    if (!isFile && !isDir) throw new Error('Only exported render files can be revealed')
-    if (!existsSync(full)) throw new Error(`File not found: ${path}`)
-    if (isFile) {
-      shell.showItemInFolder(full)
-    } else {
-      const err = await shell.openPath(full)
-      if (err) throw new Error(err)
-    }
-  })
+  handle('render:reveal', z.string().min(1), (path) =>
+    revealPath(
+      path,
+      (full) => (savedFiles.has(full) ? 'file' : savedDirs.has(full) ? 'dir' : false),
+      'Only exported render files can be revealed'
+    )
+  )
 
   handle(
     'render:saveBuildPreview',

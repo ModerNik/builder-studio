@@ -1,4 +1,3 @@
-// Visual preset swatch grid for Render Studio (shared with /kit).
 import type { ReactElement } from 'react'
 import { Check } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
@@ -24,9 +23,9 @@ export function PresetGrid({
               aria-checked={active}
               onClick={() => onChange(preset.id)}
               className={cn(
-                'focus-ring group relative flex flex-col overflow-hidden rounded-md border text-start transition-colors duration-fast ease-standard',
+                'focus-ring group relative flex flex-col overflow-hidden rounded-lg border text-start transition-colors duration-fast ease-standard',
                 active
-                  ? 'border-accent-solid bg-accent-subtle text-fg'
+                  ? 'border-primary-solid bg-primary-subtle text-fg'
                   : 'border-border-default bg-surface-raised text-fg-secondary can-hover:border-border-strong can-hover:text-fg'
               )}
             >
@@ -36,7 +35,7 @@ export function PresetGrid({
                 style={{ background: preset.swatch }}
               >
                 {active && (
-                  <span className="absolute end-1.5 top-1.5 flex size-4 items-center justify-center rounded-full bg-accent-solid text-accent-on-solid shadow-xs">
+                  <span className="absolute end-1.5 top-1.5 flex size-4 items-center justify-center rounded-full bg-primary-solid text-primary-on-solid shadow-xs">
                     <Check className="size-3" strokeWidth={2.5} />
                   </span>
                 )}

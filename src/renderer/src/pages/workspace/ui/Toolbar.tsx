@@ -1,4 +1,3 @@
-// Workspace toolbar (DESIGN › Workspace toolbar): version, view, projection, comparison, export and build actions.
 import type { ReactElement, Ref } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
@@ -45,10 +44,8 @@ const MODE_ITEMS = [
   { id: 'side-by-side', label: 'Side by side', icon: Columns2, keys: '2' },
   { id: 'changes', label: 'Highlight changes', icon: ChangesIcon, keys: '3' }
 ] as const
-// folds below 1100px of toolbar width
 const fold = '@max-[68.75rem]:sr-only'
 
-/** A view or mode segment: the icon alone, its name and key in the tooltip. */
 function IconSegment({
   item
 }: {
@@ -253,21 +250,20 @@ export function WorkspaceToolbar({
               if (onMenuCloseFocus()) event.preventDefault()
             }}
           >
-            <DropdownMenuItem disabled={!canUpgradeTarget} onSelect={onUpgradeTarget}>
-              Upgrade target…
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
             <DropdownMenuItem disabled={!canDraft} onSelect={onDraft}>
               Generate draft
               <DropdownMenuShortcut>Ctrl Enter</DropdownMenuShortcut>
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onDraftSettings}>Draft settings…</DropdownMenuItem>
+            <DropdownMenuItem onSelect={onDraftSettings}>Draft settings</DropdownMenuItem>
             <DropdownMenuItem disabled={!canImport} onSelect={onImport}>
-              Import schematic…
+              Import schematic
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!canUpgradeTarget} onSelect={onUpgradeTarget}>
+              Change version
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" disabled={!canDelete} onSelect={onDelete}>
-              Delete selected version…
+              Delete selected version
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

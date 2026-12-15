@@ -1,5 +1,3 @@
-// What the Agent panel does besides rendering: rename and fork the active thread, edit or rewind a turn, and send a
-// permission answer to the active thread.
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'

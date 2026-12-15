@@ -1,5 +1,3 @@
-// The Agent panel's thread switcher: the live threads of every build (each its own agent, several at once) and the
-// stored sessions of the active thread's build, with search, rename, fork and delete (archive for Codex).
 import { useState, type ReactElement } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { ChevronDown, GitFork, Pencil, Plus, Search, Trash2 } from 'lucide-react'
@@ -14,7 +12,7 @@ import { ConfirmDestructive } from '@/shared/ui/feedback/ConfirmDestructive'
 import { StatusDot } from '@/shared/ui/status/StatusDot'
 import { IconAction } from '@/shared/ui/common/Tip'
 import { cn } from '@/shared/lib/utils'
-import { useBuilds } from '@/entities/build/model/builds'
+import { buildDisplayName, useBuilds } from '@/entities/build/model/builds'
 import {
   activate,
   busy,
@@ -34,7 +32,6 @@ import {
 } from '@/features/agent-chat/model/threads'
 import type { AgentSession } from '@shared/api'
 
-/** The session's stored title, else the thread's first message. */
 const label = (t: Thread, sessions: AgentSession[] = []): string =>
   sessions.find((s) => s.id === t.session)?.title ||
   t.title ||
@@ -58,16 +55,17 @@ export function AgentThreads({
   const [query, setQuery] = useState('')
   const [renaming, setRenaming] = useState<{ s: AgentSession; title: string } | null>(null)
   const [removing, setRemoving] = useState<AgentSession | null>(null)
-  const builds = useBuilds().data ?? []
-  const labelOf = (id: string): string => builds.find((b) => b.name === id)?.displayName || id
+  const builds = useBuilds().data
   const build = active.build
-  const buildLabel = labelOf(build)
+  const buildLabel = buildDisplayName(builds, build)
   const list = useAgentSessions(provider, build)
   const refresh = (): void => void list.refetch()
   const running = threads.filter((t) => busy(t.state)).length
   const q = query.trim().toLowerCase()
   const hit = (...s: string[]): boolean => !q || s.some((x) => x.toLowerCase().includes(q))
-  const shownThreads = threads.filter((t) => hit(label(t, list.data), labelOf(t.build), t.build))
+  const shownThreads = threads.filter((t) =>
+    hit(label(t, list.data), buildDisplayName(builds, t.build), t.build)
+  )
   const shownSessions = (list.data ?? []).filter((s) => hit(s.title, s.id))
   const verb = provider === 'claude' ? 'Delete' : 'Archive'
 
@@ -143,7 +141,7 @@ export function AgentThreads({
               <ThreadListItem
                 key={t.id}
                 title={label(t, list.data)}
-                build={labelOf(t.build)}
+                build={buildDisplayName(builds, t.build)}
                 state={busy(t.state) ? 'busy' : t.state.status === 'off' ? 'off' : 'live'}
                 awaiting={t.asks.length > 0}
                 active={t.id === active.id}

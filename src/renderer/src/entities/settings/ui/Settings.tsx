@@ -1,5 +1,3 @@
-// The settings page's building blocks: a section with its title and lead, a panel of rows, a row, and a
-// copyable snippet for commands and config the user pastes elsewhere.
 import type { ReactElement, ReactNode } from 'react'
 import { cn } from '@/shared/lib/utils'
 import { CopyButton } from '@/shared/ui/common/CopyButton'
@@ -30,13 +28,11 @@ export function SettingsSection({
   )
 }
 
-/** Rows on a raised panel, divided by hairlines; rows stack label over control when it is narrow. */
 export function SettingsPanel({
   title,
   children,
   className
 }: {
-  /** A small heading above the panel, for a group of rows. */
   title?: string
   children: ReactNode
   className?: string
@@ -44,14 +40,13 @@ export function SettingsPanel({
   return (
     <div className={cn('flex flex-col gap-2', className)}>
       {title && <h3 className="text-sm font-medium text-fg-secondary">{title}</h3>}
-      <div className="@container divide-y divide-border-subtle rounded-lg border border-border-default bg-surface-raised">
+      <div className="@container divide-y divide-border-subtle rounded-2xl border border-border-default/80 bg-surface-raised">
         {children}
       </div>
     </div>
   )
 }
 
-/** One setting: what it is and why it matters on the left, its control on the right (below when narrow). */
 export function SettingsRow({
   title,
   detail,
@@ -63,12 +58,9 @@ export function SettingsRow({
 }: {
   title: ReactNode
   detail?: ReactNode
-  /** The detail is a path or value: mono and broken anywhere. */
   mono?: boolean
-  /** The control's id, so clicking the title focuses it. */
   htmlFor?: string
   children?: ReactNode
-  /** Full-width content under the row: an error, a snippet. */
   below?: ReactNode
   disabled?: boolean
 }): ReactElement {
@@ -101,14 +93,12 @@ export function SettingsRow({
   )
 }
 
-/** A command or config to paste elsewhere, with its copy button. */
 export function CopySnippet({
   code,
   label,
   className
 }: {
   code: string
-  /** What it is, for the copy button and screen readers: "MCP command". */
   label: string
   className?: string
 }): ReactElement {
@@ -116,7 +106,7 @@ export function CopySnippet({
   return (
     <div
       className={cn(
-        'relative flex min-w-0 rounded-md border border-border-subtle bg-surface-sunken',
+        'relative flex min-w-0 rounded-lg border border-border-subtle bg-surface-sunken',
         multi ? 'items-start' : 'items-center',
         className
       )}
@@ -135,7 +125,7 @@ export function CopySnippet({
         text={code}
         label={`Copy ${label.charAt(0).toLowerCase()}${label.slice(1)}`}
         size="xs"
-        className="m-1"
+        className="m-1 rounded-sm"
       />
     </div>
   )

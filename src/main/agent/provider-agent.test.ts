@@ -6,7 +6,6 @@ import { SettingsSchema, type AgentState, type ThreadEvent } from '@shared/api'
 import type { AgentDeps } from './agent'
 
 vi.mock('../app/settings', () => ({ pythonEnv: () => ({}) }))
-// a thread's service: send makes it live and running; tests set it idle by hand
 const fake = vi.hoisted(() => ({
   made: [] as { state: { status: string; sessionId: string | null } }[],
   fork: vi.fn<(id: string, tag: string, point?: string) => Promise<string>>(
@@ -125,7 +124,6 @@ it('keeps at most four live threads, closing the oldest idle one', async () => {
   service('t3').state.status = 'idle'
   service('t2').state.status = 'idle'
   await send('t5')
-  // t2 was sent to before t3, so it goes; its session stays resumable in the store
   expect(Object.keys(agent.state().threads)).toEqual(['t1', 't3', 't4', 't5'])
   expect(emitted).toContainEqual({
     channel: 'agent:state',

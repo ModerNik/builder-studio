@@ -8,14 +8,12 @@ export function clampNumber(value: number, { min = -Infinity, max = Infinity, st
   return Number(Math.min(max, Math.max(min, value)).toFixed(decimals))
 }
 
-/** Reads typed text: accepts a comma as the decimal mark and a leading minus; null when not a number. */
 export function parseNumber(text: string): number | null {
   const t = text.trim().replace(',', '.').replace(/\s/g, '')
   if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)) return null
   return Number(t)
 }
 
-/** The pages to show: first, last, the current one and its neighbours, with null for a gap. */
 export function pageWindow(page: number, count: number): (number | null)[] {
   const keep = new Set([1, count, page - 1, page, page + 1].filter((p) => p >= 1 && p <= count))
   const sorted = [...keep].sort((a, b) => a - b)

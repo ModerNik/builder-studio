@@ -66,12 +66,11 @@ it('deduplicates checks, expires them, and rechecks repairs and location changes
   expect(f.probe).toHaveBeenCalledTimes(8)
   vi.advanceTimersByTime(60_001)
   await f.service.get()
-  expect(f.probe).toHaveBeenCalledTimes(15) // only the 7 failures; the pass holds
+  expect(f.probe).toHaveBeenCalledTimes(15)
   f.missing.delete('engine')
   expect((await f.service.get(true)).features.engine.ok).toBe(true)
   f.update({ runtime: 'replacement runtime', pack: 'replacement pack' })
   await f.service.get()
-  // the AI check is keyed on its own settings only
   expect(f.probe).toHaveBeenCalledTimes(30)
   vi.advanceTimersByTime(15 * 60_000 + 1)
   await f.service.get()
@@ -104,7 +103,7 @@ it('keeps a passed AI check across unrelated changes and re-probes on its settin
   await f.service.get()
   vi.advanceTimersByTime(60_001)
   await f.service.get()
-  expect(aiProbes()).toBe(6) // a failure is re-checked as often as before
+  expect(aiProbes()).toBe(6)
 })
 
 it('rejects results from checks that overlap a location change or explicit invalidation', async () => {
@@ -179,15 +178,15 @@ it('ignores UI-only settings and reuses a passed slow check once on the next lau
   expect(Object.keys(disk)).toEqual(['engine'])
   const second = launch()
   await second.get()
-  expect(engineProbes()).toBe(2) // restored from the last launch
+  expect(engineProbes()).toBe(2)
   await second.get(true)
-  expect(engineProbes()).toBe(3) // an explicit re-check still probes
+  expect(engineProbes()).toBe(3)
   stamp = 'python 2'
   await launch().get()
-  expect(engineProbes()).toBe(4) // the interpreter changed on disk
+  expect(engineProbes()).toBe(4)
   f.missing.add('engine')
   await launch().get(true)
-  expect(disk).toEqual({}) // a failure forgets the pass
+  expect(disk).toEqual({})
 })
 
 it('sign-in changes re-check only the AI provider', async () => {

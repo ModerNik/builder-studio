@@ -1,4 +1,3 @@
-// ProjectService: builds/* read straight from the repo (DESIGN.md, out/), refreshed by a chokidar watch.
 import { watch, type FSWatcher } from 'chokidar'
 import { existsSync, readFileSync } from 'fs'
 import { mkdir, readdir, readFile, rename, stat } from 'fs/promises'
@@ -6,12 +5,12 @@ import { dirname, join, posix } from 'path'
 import { ProjectMetaSchema, ProjectNameSchema, type BuildSummary, type Round } from '@shared/api'
 import { normalizeProjectName } from '@shared/project-name'
 import { DEFAULT_MINECRAFT_VERSION, isMinecraftVersion } from '@shared/minecraft'
-import { toolPath, under, writeAtomic } from './paths'
+import { isMissing, toolPath, under, VERSION_PATH, writeAtomic } from './paths'
 
 const PROJECT_META_FILE = 'project.json'
 const ISO_VIEWS = ['preview.png', 'iso_se.png', 'iso_sw.png', 'iso_ne.png', 'iso_nw.png'] as const
 
-export function readProjectDisplayName(repo: string, name: string): string {
+function readProjectDisplayName(repo: string, name: string): string {
   try {
     const file = toolPath(repo, posix.join('builds', name, PROJECT_META_FILE))
     const parsed = ProjectMetaSchema.safeParse(JSON.parse(readFileSync(file, 'utf8')))
@@ -30,12 +29,12 @@ export function writeProjectDisplayName(repo: string, name: string, displayName:
   return clean
 }
 
-export function readMinecraftVersion(path: string): string {
+function readMinecraftVersion(path: string): string {
   let content: string
   try {
     content = readFileSync(path, 'utf8')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return DEFAULT_MINECRAFT_VERSION
+    if (isMissing(error)) return DEFAULT_MINECRAFT_VERSION
     throw error
   }
   return minecraftVersionOf(content)
@@ -58,17 +57,6 @@ export function draftMinecraftVersion(repo: string, path: string): string {
   return readMinecraftVersion(toolPath(repo, path.replace(/\.litematic$/, '.minecraft.json')))
 }
 
-/** Where a draft's (0, 0, 0) sits in build coordinates: the engine records it in <stem>.minecraft.json. */
-export function draftOrigin(repo: string, path: string): [number, number, number] | undefined {
-  try {
-    return originOf(
-      readFileSync(toolPath(repo, path.replace(/\.litematic$/, '.minecraft.json')), 'utf8')
-    )
-  } catch {
-    return undefined
-  }
-}
-
 function originOf(content: string): [number, number, number] | undefined {
   try {
     const origin = JSON.parse(content)?.origin
@@ -80,7 +68,6 @@ function originOf(content: string): [number, number, number] | undefined {
   }
 }
 
-/** The `## Status` bullets, the `### Round N: title` headings and the `### Shipped <stem> (date)` headings Export adds. */
 export function parseDesign(md: string): { status: string[]; rounds: Round[]; shipped: string[] } {
   const status: string[] = []
   const rounds: Round[] = []
@@ -184,10 +171,9 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
     })
   )
   const renders = new Set(files.filter((f) => f.isDirectory()).map((f) => f.name))
-  const tagged = new Set(files.filter((f) => f.isFile()).map((f) => f.name))
   for (const v of versions) {
     const stem = posix.basename(v.path, '.litematic')
-    if (tagged.has(`${stem}.parts.npz`)) v.parts = true
+    if (plain.has(`${stem}.parts.npz`)) v.parts = true
     const dir = [`${stem}_3d`, `${stem}_ctx`].find(
       (d) => renders.has(d) && existsSync(join(out, d, 'sheet.png'))
     )
@@ -232,7 +218,6 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
   }
 }
 
-/** builds/<name> with a build.py or DESIGN.md; folders starting with _ hold more builds one level down. */
 export async function listBuilds(repo: string): Promise<BuildSummary[]> {
   if (!repo) return []
   const root = join(repo, 'builds')
@@ -249,7 +234,7 @@ export async function listBuilds(repo: string): Promise<BuildSummary[]> {
 }
 
 const ARCHIVE = '_archive'
-const BUILD = /^(_[\w.-]+\/)?[\w.-]+$/ // castle, _examples/showcase
+const BUILD = /^(_[\w.-]+\/)?[\w.-]+$/
 
 /** Sends a file or folder to the Recycle Bin (Electron's shell.trashItem; injected so tests can run in node). */
 export type Trash = (path: string) => Promise<void>
@@ -261,10 +246,8 @@ export function buildDir(repo: string, name: string): string {
   return dir
 }
 
-/** builds/<b>/out/<stem>.litematic, its <stem>_3d/ and _ctx/ renders, its <stem>.parts.npz op tags and the
- *  .parts/<stem>/ files cut from them to the Recycle Bin. */
 export async function deleteVersion(repo: string, path: string, trash: Trash): Promise<void> {
-  const m = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/([\w.-]+)\.litematic$/.exec(path)
+  const m = VERSION_PATH.exec(path)
   const file = m && under(repo, path)
   if (!file || !existsSync(file)) throw new Error(`no version ${path}`)
   await trash(file)
@@ -278,7 +261,6 @@ export async function deleteVersion(repo: string, path: string, trash: Trash): P
   for (const p of beside.map((s) => join(dirname(file), s))) if (existsSync(p)) await trash(p)
 }
 
-/** Updates the project's display name in project.json while keeping its folder stable; returns its build id. */
 export async function renameBuild(repo: string, name: string, to: string): Promise<string> {
   const clean = ProjectNameSchema.parse(to)
   buildDir(repo, name)
@@ -290,7 +272,6 @@ export async function renameBuild(repo: string, name: string, to: string): Promi
   return name
 }
 
-/** Keeps the sources: out/ (drafts and renders) to the Recycle Bin, the rest to builds/_archive/<name>. */
 export async function archiveBuild(repo: string, name: string, trash: Trash): Promise<string> {
   const dir = buildDir(repo, name)
   const out = join(dir, 'out')
@@ -302,7 +283,6 @@ export async function archiveBuild(repo: string, name: string, trash: Trash): Pr
   return target
 }
 
-/** Bytes under builds/<name>/out, for the delete dialog. */
 export async function outSize(repo: string, name: string): Promise<number> {
   const walk = async (p: string): Promise<number> => {
     const entries = await readdir(p, { withFileTypes: true }).catch(() => [])

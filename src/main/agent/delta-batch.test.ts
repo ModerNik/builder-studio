@@ -25,12 +25,12 @@ it('merges a thread’s consecutive text deltas and flushes before its other mes
   vi.advanceTimersByTime(50)
   expect(send).toHaveBeenLastCalledWith('agent:msg', delta('x', 'other thread', 't2'))
   emit('agent:msg', delta('a', '1'))
-  emit('agent:msg', delta('b', '2')) // a new item flushes the previous one
+  emit('agent:msg', delta('b', '2'))
   expect(send).toHaveBeenLastCalledWith('agent:msg', delta('a', '1'))
   emit('variant:msg', { lane: 'A', data: { type: 'text', id: 'v', text: 'v', delta: true } })
   emit('jobs:update', { id: 1 })
   expect(send).toHaveBeenLastCalledWith('jobs:update', { id: 1 })
   vi.advanceTimersByTime(50)
-  expect(send).toHaveBeenCalledTimes(7) // item b and the variant lane
+  expect(send).toHaveBeenCalledTimes(7)
   vi.useRealTimers()
 })
