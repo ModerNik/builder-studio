@@ -1,5 +1,7 @@
 import { Fragment, type ReactElement } from 'react'
 import { Redo2, Undo2, type LucideIcon } from 'lucide-react'
+import { COMMAND_IDS, editorToolCommandId, useCommandKeys } from '@/shared/lib/commands'
+import { ariaKeyShortcuts } from '@/shared/lib/shortcuts'
 import { Tip } from '@/shared/ui/common/Tip'
 import { Shortcut } from '@/shared/ui/primitives/kbd'
 import {
@@ -27,8 +29,22 @@ export function ToolRail({
 }): ReactElement {
   return (
     <ViewerToolbar label="Edit tools" orientation="vertical">
-      <RailButton label="Undo" keys="Ctrl+Z" icon={Undo2} disabled={!canUndo} onClick={onUndo} />
-      <RailButton label="Redo" keys="Ctrl+Y" icon={Redo2} disabled={!canRedo} onClick={onRedo} />
+      <RailButton
+        label="Undo"
+        commandId={COMMAND_IDS.editorUndo}
+        keys="Ctrl+Z"
+        icon={Undo2}
+        disabled={!canUndo}
+        onClick={onUndo}
+      />
+      <RailButton
+        label="Redo"
+        commandId={COMMAND_IDS.editorRedo}
+        keys="Ctrl+Y"
+        icon={Redo2}
+        disabled={!canRedo}
+        onClick={onRedo}
+      />
       {TOOL_GROUPS.map((group) => (
         <Fragment key={group[0].id}>
           <ViewerToolbarSeparator />
@@ -36,6 +52,7 @@ export function ToolRail({
             <RailButton
               key={t.id}
               label={t.label}
+              commandId={editorToolCommandId(t.id)}
               keys={t.keys}
               icon={t.icon}
               pressed={tool === t.id}
@@ -51,6 +68,7 @@ export function ToolRail({
 
 function RailButton({
   label,
+  commandId,
   keys,
   icon: Icon,
   pressed,
@@ -59,6 +77,7 @@ function RailButton({
   onClick
 }: {
   label: string
+  commandId?: string
   keys?: string
   icon: LucideIcon
   /** A tool: whether it is the active one. Leave it out for actions. */
@@ -67,20 +86,21 @@ function RailButton({
   disabled?: boolean
   onClick: () => void
 }): ReactElement {
+  const resolvedKeys = useCommandKeys(commandId, keys)
   return (
     <Tip
       side="right"
       label={
         <>
           {label}
-          {keys && <Shortcut keys={keys} />}
+          {resolvedKeys && <Shortcut keys={resolvedKeys} />}
         </>
       }
     >
       <ViewerToolbarButton
         aria-label={label}
         aria-pressed={pressed}
-        aria-keyshortcuts={keys?.replace('Ctrl', 'Control')}
+        aria-keyshortcuts={ariaKeyShortcuts(resolvedKeys)}
         disabled={disabled}
         onClick={onClick}
         className="relative w-(--density-control-sm) px-0 aria-pressed:bg-primary-subtle"

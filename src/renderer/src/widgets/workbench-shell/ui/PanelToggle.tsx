@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { cn } from '@/shared/lib/utils'
-import { formatKeys } from '@/shared/lib/shortcuts'
+import { panelCommandId, useCommandKeys } from '@/shared/lib/commands'
+import { ariaKeyShortcuts, formatKeys } from '@/shared/lib/shortcuts'
 import { Tip } from '@/shared/ui/common/Tip'
 import { IconButton, TabBadge } from '@/shared/ui/common/parts'
 import { chromeButton } from '@/shared/ui/common/styles'
@@ -15,6 +16,7 @@ export function PanelToggle({
   showLabel?: boolean
 }): ReactElement {
   const { dock, openPanels } = useWorkbench()
+  const resolvedKeys = useCommandKeys(panelCommandId(panel.id), panel.keys)
   const open = !!openPanels?.includes(panel.id)
   const badge = panel.badge
   const labeled = showLabel && panel.side === 'right'
@@ -23,15 +25,15 @@ export function PanelToggle({
 
   if (labeled) {
     const Icon = panel.icon
-    const tipLabel = panel.keys
-      ? `${accessibleLabel} (${formatKeys(panel.keys).join(' ')})`
+    const tipLabel = resolvedKeys
+      ? `${accessibleLabel} (${formatKeys(resolvedKeys).join(' ')})`
       : accessibleLabel
     return (
       <Tip side="bottom" label={tipLabel}>
         <button
           type="button"
           aria-label={accessibleLabel}
-          aria-keyshortcuts={panel.keys?.replaceAll('Ctrl', 'Control')}
+          aria-keyshortcuts={ariaKeyShortcuts(resolvedKeys)}
           aria-pressed={open}
           onClick={() => dock({ type: 'toggle', id: panel.id })}
           className={cn(
@@ -59,7 +61,7 @@ export function PanelToggle({
         size="sm"
         icon={panel.icon}
         label={accessibleLabel}
-        keys={panel.keys}
+        keys={resolvedKeys}
         aria-pressed={open}
         className={cn(
           'border',

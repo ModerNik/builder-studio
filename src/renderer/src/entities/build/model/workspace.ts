@@ -1,5 +1,11 @@
 import { toast } from 'sonner'
-import { type LintRule, type LintRuleToggles, type LintWhere, type PartInfo } from '@shared/api'
+import {
+  type BuildSummary,
+  type LintRule,
+  type LintRuleToggles,
+  type LintWhere,
+  type PartInfo
+} from '@shared/api'
 import { DEFAULT_LINT_RULES } from '@shared/constants'
 import { studio } from '@/shared/api/studio'
 import type { Cell } from '@/entities/viewer/ui/BuildViewer'
@@ -35,6 +41,43 @@ export const partSources = (p: PartInfo): string[] =>
 
 export const partCenter = (p: PartInfo): Cell =>
   p.box[0].map((lo, i) => Math.round((lo + p.box[1][i]) / 2)) as Cell
+
+/** Returns the center of the combined bounding box of one or more selected parts. */
+export function selectedPartsCenter(parts: readonly PartInfo[]): Cell | null {
+  if (!parts.length) return null
+  if (parts.length === 1) return partCenter(parts[0])
+  let minX = Infinity
+  let minY = Infinity
+  let minZ = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  let maxZ = -Infinity
+  for (const p of parts) {
+    minX = Math.min(minX, p.box[0][0])
+    minY = Math.min(minY, p.box[0][1])
+    minZ = Math.min(minZ, p.box[0][2])
+    maxX = Math.max(maxX, p.box[1][0])
+    maxY = Math.max(maxY, p.box[1][1])
+    maxZ = Math.max(maxZ, p.box[1][2])
+  }
+  return [
+    Math.round((minX + maxX) / 2),
+    Math.round((minY + maxY) / 2),
+    Math.round((minZ + maxZ) / 2)
+  ]
+}
+
+/** Resolves the newest available render image (version sheet, build sheet, or build preview). */
+export function latestRenderOf(
+  build: Pick<BuildSummary, 'sheet' | 'preview' | 'previewMtime' | 'mtime'> | undefined,
+  version?: Pick<BuildVersion, 'sheet' | 'mtime'> | null
+): { path: string; mtime: number } | null {
+  if (version?.sheet) return { path: version.sheet, mtime: Math.round(version.mtime) }
+  if (build?.sheet) return { path: build.sheet, mtime: Math.round(build.mtime) }
+  if (build?.preview)
+    return { path: build.preview, mtime: Math.round(build.previewMtime ?? build.mtime) }
+  return null
+}
 
 export const sheetOf = (version: BuildVersion): string =>
   version.sheet ?? `${version.path.replace(/\.litematic$/, '')}_3d/sheet.png`
