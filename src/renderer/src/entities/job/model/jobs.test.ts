@@ -7,7 +7,7 @@ vi.hoisted(() => {
   const api: object = new Proxy(() => Promise.resolve([]), { get: () => api })
   Object.assign(globalThis, { window: { studio: api, location: {} } })
 })
-const { useJobs } = await import('./jobs')
+const { mergeJobsSnapshot, useJobs } = await import('./jobs')
 
 it('keeps a running job log out of the job list, capped, and folds it in at the end', () => {
   const job = {
@@ -37,4 +37,43 @@ it('keeps only the newest jobs, like main', () => {
   const ids = useJobs.getState().jobs.map((j) => j.id)
   expect(ids).toHaveLength(MAX_JOBS)
   expect(ids[0]).toBe(100 + MAX_JOBS + 4)
+})
+
+it('ignores stale log, event, and duplicate end updates after a job finishes', () => {
+  const { apply } = useJobs.getState()
+  apply({
+    id: 500,
+    kind: 'start',
+    job: {
+      id: 500,
+      spec: { build: 'b', part: 'proto' },
+      state: 'running',
+      started: 100,
+      events: [],
+      log: ['start']
+    } as unknown as Job
+  })
+  apply({ id: 500, kind: 'end', state: 'canceled', code: null })
+  const finished = useJobs.getState().jobs.find((j) => j.id === 500)!
+  expect(finished.state).toBe('canceled')
+
+  apply({ id: 500, kind: 'log', lines: ['stale late output'] })
+  apply({ id: 500, kind: 'end', state: 'failed', code: 1 })
+  const after = useJobs.getState().jobs.find((j) => j.id === 500)!
+  expect(after.state).toBe('canceled')
+  expect(after.log).toEqual(['start'])
+})
+
+it('preserves fresher live state when merging an in-flight jobs.list() snapshot', () => {
+  const live = [
+    { id: 2, state: 'done', events: [], log: ['ok'] },
+    { id: 3, state: 'running', events: [], log: [] }
+  ] as unknown as Job[]
+  const snapshot = [
+    { id: 1, state: 'done', events: [], log: [] },
+    { id: 2, state: 'running', events: [], log: [] }
+  ] as unknown as Job[]
+  const merged = mergeJobsSnapshot(live, snapshot)
+  expect(merged.map((j) => j.id)).toEqual([3, 2, 1])
+  expect(merged.find((j) => j.id === 2)?.state).toBe('done')
 })
