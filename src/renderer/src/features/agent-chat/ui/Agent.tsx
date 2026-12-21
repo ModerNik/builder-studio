@@ -38,10 +38,13 @@ import { useShow } from '@/entities/build/model/builds'
 import { openSheetViewer } from '@/features/render-studio/model/store'
 import {
   busy,
+  copyToolOutput,
+  exportToolOutput,
   follow,
   implementPlan,
   loadOlderHistory,
   newThread,
+  readToolOutput,
   revisePlan,
   send,
   setMode,
@@ -650,6 +653,9 @@ export function Transcript({
       planMode="auto"
       onImplementPlan={onImplementPlan}
       onRevisePlan={onRevisePlan}
+      onLoadToolOutput={readToolOutput}
+      onCopyToolOutput={copyToolOutput}
+      onExportToolOutput={exportToolOutput}
       onEditMessage={onEditMessage}
       onForkMessage={onForkMessage}
       onRewindMessage={onRewindMessage}

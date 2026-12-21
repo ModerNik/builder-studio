@@ -605,7 +605,7 @@ app.whenReady().then(() => {
     disposeWorldPool()
     void agent.cancelLogin().catch(() => {})
     mcp.close()
-    agent.closeAll()
+    agent.dispose()
     variants.closeAll()
   })
   app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow())
