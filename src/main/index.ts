@@ -46,6 +46,8 @@ import { registerEditor } from './ipc/editor'
 import { registerRender } from './ipc/render'
 import { perfMark } from './app/perf'
 
+perfMark('main-entry')
+
 registerSchemes()
 
 if (!app.isPackaged && !process.env['VITEST']) loadDevEnv(app.getAppPath())
@@ -580,6 +582,7 @@ function createWindow(): void {
   state.win.webContents.on('will-navigate', (e, url) => {
     if (!url.startsWith(process.env['ELECTRON_RENDERER_URL'] ?? 'file:')) e.preventDefault()
   })
+  perfMark('window-load')
   if (is.dev && process.env['ELECTRON_RENDERER_URL'])
     void state.win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   else void state.win.loadFile(join(__dirname, '../renderer/index.html'))
@@ -591,6 +594,7 @@ app.whenReady().then(() => {
   app.on('browser-window-created', (_, w) => optimizer.watchWindowShortcuts(w))
   handleProtocols()
   registerIpc()
+  perfMark('ipc-ready')
   applyTheme()
   nativeTheme.on('updated', paintChrome)
   createWindow()

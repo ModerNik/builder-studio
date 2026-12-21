@@ -29,3 +29,6 @@ export function useUpdates(): { version: string; state: UpdateState } | null {
   }, [])
   return info
 }
+
+export const installUpdate = (): void => void studio.updater.install()
+export const checkForUpdates = (): void => void studio.updater.check()
