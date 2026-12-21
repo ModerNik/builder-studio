@@ -16,7 +16,12 @@ import {
 } from '../render/three-utils'
 import { Mesher, type BlockColorMap } from '../render/mesher'
 import { LIQUID, TRANSLUCENT, type Resources } from '../render/resources'
-import { readSchematic, type Vec3 } from '../render/schematic'
+import type { Schematic, Vec3 } from '../render/schematic'
+import {
+  getDefaultSchematicParser,
+  isAbortError,
+  type SchematicParser
+} from '../render/schematic-worker'
 import { buildEmissiveLayer, type EmissiveLayer } from './emissive'
 import {
   CinematicGradeShader,
@@ -79,13 +84,17 @@ export class CinematicRenderer {
   private raf = 0
   private resources: Resources | null
   private colors: BlockColorMap | null
+  private parser: SchematicParser
+  private loadController: AbortController | null = null
+  private disposed = false
 
   constructor(
     readonly canvas: HTMLCanvasElement,
-    opts: { resources: Resources | null; colors?: BlockColorMap | null }
+    opts: { resources: Resources | null; colors?: BlockColorMap | null; parser?: SchematicParser }
   ) {
     this.resources = opts.resources
     this.colors = opts.colors ?? null
+    this.parser = opts.parser ?? getDefaultSchematicParser()
     this.gl = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
@@ -200,66 +209,92 @@ export class CinematicRenderer {
       edits?: [number, number, number, string][]
       onProgress?: (frac: number) => void
       stale?: () => boolean
+      signal?: AbortSignal
+      transfer?: boolean
     } = {}
   ): Promise<boolean> {
-    const schematic = await readSchematic(buf)
-    if (opts.stale?.()) return false
-    const obj = new SchematicObject('studio-build', schematic, this.resources)
-    obj.mesher = new Mesher(schematic, this.resources, this.colors)
-    const ok = await obj.mesher.build(obj.group, obj.materials, opts.onProgress, opts.stale)
-    if (!ok || opts.stale?.()) {
-      obj.dispose()
-      return false
+    if (this.disposed || opts.stale?.() || opts.signal?.aborted) return false
+    this.loadController?.abort()
+    const ac = new AbortController()
+    this.loadController = ac
+    const onExternalAbort = (): void => ac.abort()
+    opts.signal?.addEventListener('abort', onExternalAbort, { once: true })
+    const isStale = (): boolean =>
+      this.disposed || ac.signal.aborted || this.loadController !== ac || Boolean(opts.stale?.())
+
+    try {
+      let schematic: Schematic
+      try {
+        schematic = await this.parser.parse(buf, {
+          signal: ac.signal,
+          stale: isStale,
+          transfer: opts.transfer ?? buf instanceof ArrayBuffer
+        })
+      } catch (err) {
+        if (isStale() && isAbortError(err)) return false
+        throw err
+      }
+      if (isStale()) return false
+      const obj = new SchematicObject('studio-build', schematic, this.resources)
+      obj.mesher = new Mesher(schematic, this.resources, this.colors)
+      const ok = await obj.mesher.build(obj.group, obj.materials, opts.onProgress, isStale)
+      if (!ok || isStale()) {
+        obj.dispose()
+        return false
+      }
+      if (opts.edits?.length) await obj.apply(opts.edits)
+      if (isStale()) {
+        obj.dispose()
+        return false
+      }
+
+      const emissive = await buildEmissiveLayer(obj.schematic, this.resources, this.colors)
+      if (isStale()) {
+        obj.dispose()
+        emissive.dispose()
+        return false
+      }
+
+      this.clearBuild()
+      this.schematicObj = obj
+      this.baseWaterMaterial = obj.materials[LIQUID]
+      this.sheenWaterMaterial = new THREE.MeshStandardMaterial({
+        map: this.resources?.texture ?? null,
+        vertexColors: true,
+        normalMap: this.waterNormal,
+        normalScale: new THREE.Vector2(0.18, 0.18),
+        roughness: 0.12,
+        metalness: 0.14,
+        transparent: true,
+        opacity: 0.86,
+        depthWrite: false
+      })
+      this.emissiveLayer = emissive
+
+      this.scene.add(obj.group)
+      this.scene.add(emissive.group)
+
+      this.box = new THREE.Box3(
+        new THREE.Vector3(...obj.box.min).subScalar(0.5),
+        new THREE.Vector3(...obj.box.max).addScalar(0.5)
+      )
+      this.center = this.box.getCenter(new THREE.Vector3())
+      this.radius = Math.max(this.box.getSize(new THREE.Vector3()).length() / 2, 1)
+      this.cameras.setBounds(this.box)
+
+      const span = Math.max(this.radius * 8, 64)
+      this.shadowCatcher.scale.set(span, span, 1)
+      this.shadowCatcher.position.set(this.center.x, this.box.min.y - 0.002, this.center.z)
+
+      this.applyClip()
+      if (this.currentLook) this.applyLook(this.currentLook)
+      this.gl.shadowMap.needsUpdate = true
+      this.invalidate()
+      return true
+    } finally {
+      opts.signal?.removeEventListener('abort', onExternalAbort)
+      if (this.loadController === ac) this.loadController = null
     }
-    if (opts.edits?.length) await obj.apply(opts.edits)
-    if (opts.stale?.()) {
-      obj.dispose()
-      return false
-    }
-
-    const emissive = await buildEmissiveLayer(obj.schematic, this.resources, this.colors)
-    if (opts.stale?.()) {
-      obj.dispose()
-      emissive.dispose()
-      return false
-    }
-
-    this.clearBuild()
-    this.schematicObj = obj
-    this.baseWaterMaterial = obj.materials[LIQUID]
-    this.sheenWaterMaterial = new THREE.MeshStandardMaterial({
-      map: this.resources?.texture ?? null,
-      vertexColors: true,
-      normalMap: this.waterNormal,
-      normalScale: new THREE.Vector2(0.18, 0.18),
-      roughness: 0.12,
-      metalness: 0.14,
-      transparent: true,
-      opacity: 0.86,
-      depthWrite: false
-    })
-    this.emissiveLayer = emissive
-
-    this.scene.add(obj.group)
-    this.scene.add(emissive.group)
-
-    this.box = new THREE.Box3(
-      new THREE.Vector3(...obj.box.min).subScalar(0.5),
-      new THREE.Vector3(...obj.box.max).addScalar(0.5)
-    )
-    this.center = this.box.getCenter(new THREE.Vector3())
-    this.radius = Math.max(this.box.getSize(new THREE.Vector3()).length() / 2, 1)
-    this.cameras.setBounds(this.box)
-
-    const span = Math.max(this.radius * 8, 64)
-    this.shadowCatcher.scale.set(span, span, 1)
-    this.shadowCatcher.position.set(this.center.x, this.box.min.y - 0.002, this.center.z)
-
-    this.applyClip()
-    if (this.currentLook) this.applyLook(this.currentLook)
-    this.gl.shadowMap.needsUpdate = true
-    this.invalidate()
-    return true
   }
 
   private clearBuild(): void {
@@ -636,6 +671,9 @@ export class CinematicRenderer {
   }
 
   dispose(): void {
+    this.disposed = true
+    this.loadController?.abort()
+    this.loadController = null
     cancelAnimationFrame(this.raf)
     this.paused = true // nothing schedules a frame after this
     this.clearBuild()

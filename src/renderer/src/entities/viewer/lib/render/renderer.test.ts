@@ -1,6 +1,41 @@
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
-import { CameraManager, computeClipPlanes } from './renderer'
+import { describe, expect, it, vi } from 'vitest'
+import { CameraManager, computeClipPlanes, Renderer, type SchematicObject } from './renderer'
+import type { Schematic } from './schematic'
+import {
+  createAbortError,
+  type ParseSchematicOptions,
+  type SchematicParser
+} from './schematic-worker'
+
+function makeTinySchematic(block: string): Schematic {
+  return {
+    min: [0, 0, 0],
+    size: [2, 2, 2],
+    palette: ['minecraft:air', block],
+    data: new Uint16Array([1, 0, 0, 0, 0, 0, 0, 0])
+  }
+}
+
+function makeHeadlessRenderer(parser: SchematicParser): {
+  renderer: Renderer
+  invalidate: ReturnType<typeof vi.fn>
+} {
+  const renderer = Object.create(Renderer.prototype) as Renderer & Record<string, unknown>
+  const invalidate = vi.fn()
+  Object.assign(renderer, {
+    scene: new THREE.Scene(),
+    cameras: { setBounds: vi.fn(), dispose: vi.fn() },
+    resources: null,
+    colors: null,
+    objects: new Map<string, SchematicObject>(),
+    activeLoads: new Map<string, AbortController>(),
+    parser,
+    disposed: false,
+    invalidate
+  })
+  return { renderer, invalidate }
+}
 
 function fakeDom(): HTMLElement {
   const noop = (): void => {}
@@ -86,5 +121,92 @@ describe('CameraManager', () => {
     expect(cm.ortho.position.distanceTo(center)).toBeGreaterThanOrEqual(radius * 2.49)
     expect(cm.ortho.far).toBeGreaterThan(cm.ortho.position.distanceTo(center) + radius)
     cm.dispose()
+  })
+})
+
+describe('Renderer.loadSchematic cancellation & stale guards', () => {
+  it('supersedes an earlier in-flight load for the same id and keeps stale results out of the scene', async () => {
+    const deferred: Array<{
+      block: string
+      signal?: AbortSignal
+      resolve: (s: Schematic) => void
+      reject: (err: Error) => void
+    }> = []
+
+    const parser: SchematicParser = {
+      parse: (_buf, opts?: ParseSchematicOptions) =>
+        new Promise<Schematic>((resolve, reject) => {
+          const entry = {
+            block: deferred.length === 0 ? 'minecraft:dirt' : 'minecraft:stone_bricks',
+            signal: opts?.signal,
+            resolve,
+            reject
+          }
+          opts?.signal?.addEventListener('abort', () => reject(createAbortError()), { once: true })
+          deferred.push(entry)
+        }),
+      dispose: vi.fn()
+    }
+
+    const { renderer } = makeHeadlessRenderer(parser)
+    const pOld = renderer.loadSchematic('build-1', new ArrayBuffer(8))
+    const pNew = renderer.loadSchematic('build-1', new ArrayBuffer(8))
+
+    expect(deferred[0].signal?.aborted).toBe(true)
+    expect(deferred[1].signal?.aborted).toBe(false)
+
+    // Resolving the newer load lands cleanly; the older load returned null and never overwrites it
+    deferred[1].resolve(makeTinySchematic('minecraft:stone_bricks'))
+    const [oldObj, newObj] = await Promise.all([pOld, pNew])
+
+    expect(oldObj).toBeNull()
+    expect(newObj).not.toBeNull()
+    expect(renderer.getSchematic('build-1')?.blockAt(0, 0, 0)).toBe('minecraft:stone_bricks')
+    expect(renderer.getAllSchematics()).toHaveLength(1)
+  })
+
+  it('cancels in-flight loads on removeSchematic and removeAll so late results never mount', async () => {
+    let signalRef: AbortSignal | undefined
+    let resolveParse: ((s: Schematic) => void) | null = null
+    const parser: SchematicParser = {
+      parse: (_buf, opts?: ParseSchematicOptions) =>
+        new Promise<Schematic>((resolve) => {
+          signalRef = opts?.signal
+          resolveParse = resolve
+        }),
+      dispose: vi.fn()
+    }
+
+    const { renderer } = makeHeadlessRenderer(parser)
+    const pending = renderer.loadSchematic('overlay-1', new ArrayBuffer(4))
+    renderer.removeSchematic('overlay-1')
+    expect(signalRef?.aborted).toBe(true)
+
+    // Even if a parser resolves late instead of rejecting on abort, Renderer discards it
+    resolveParse!(makeTinySchematic('minecraft:oak_planks'))
+    expect(await pending).toBeNull()
+    expect(renderer.getSchematic('overlay-1')).toBeUndefined()
+    expect(renderer.scene.children).toHaveLength(0)
+  })
+
+  it('propagates malformed-file parse errors while returning null on external AbortSignal', async () => {
+    const parser: SchematicParser = {
+      parse: (_buf, opts?: ParseSchematicOptions) => {
+        if (opts?.signal?.aborted) return Promise.reject(createAbortError())
+        return Promise.reject(new Error('Malformed gzip schematic'))
+      },
+      dispose: vi.fn()
+    }
+
+    const { renderer } = makeHeadlessRenderer(parser)
+    await expect(renderer.loadSchematic('bad', new ArrayBuffer(4))).rejects.toThrow(
+      /Malformed gzip schematic/
+    )
+
+    const ac = new AbortController()
+    ac.abort()
+    expect(
+      await renderer.loadSchematic('aborted', new ArrayBuffer(4), { signal: ac.signal })
+    ).toBeNull()
   })
 })

@@ -10,5 +10,17 @@ export {
 } from './renderer'
 export { loadResources, acquireResources, releaseResources, type Resources } from './resources'
 export { readSchematic, blockAt, isAir, type Schematic, type Vec3 } from './schematic'
+export {
+  parseSchematic,
+  SchematicParserPool,
+  getDefaultSchematicParser,
+  disposeSchematicParser,
+  isAbortError,
+  type SchematicParser,
+  type ParseSchematicOptions,
+  type ParserWorkerLike,
+  type SchematicParserPoolOptions,
+  type SchematicParserStats
+} from './schematic-worker'
 export { applyLook, DEFAULT_LOOK, type Look, type LookOptions, type Scene } from './look'
 export type { BlockColorMap } from './mesher'

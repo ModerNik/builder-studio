@@ -1,4 +1,7 @@
 import { gzipSync } from 'node:zlib'
+import { pathToFileURL } from 'node:url'
+import { resolve } from 'node:path'
+import { Worker as NodeWorker } from 'node:worker_threads'
 import * as THREE from 'three'
 import { NbtWriter, packLongsBigInt } from '../../src/main/testing/nbt-writer'
 import { Mesher } from '../../src/renderer/src/entities/viewer/lib/render/mesher'
@@ -8,6 +11,14 @@ import {
   type Schematic,
   type Vec3
 } from '../../src/renderer/src/entities/viewer/lib/render/schematic'
+import {
+  SchematicParserPool,
+  type ParserWorkerLike
+} from '../../src/renderer/src/entities/viewer/lib/render/schematic-worker'
+import type {
+  SchematicWorkerRequest,
+  SchematicWorkerResponse
+} from '../../src/renderer/src/entities/viewer/lib/render/schematic-parser.worker'
 import {
   meshHires,
   meshLowres
@@ -253,6 +264,68 @@ function makeWorldFixtures(): { lowres: ArrayBuffer; hires: ArrayBuffer[] } {
   return { lowres, hires }
 }
 
+function makeNodeParserWorker(schematicUrl: string): ParserWorkerLike {
+  const code = `
+    import { parentPort } from 'node:worker_threads';
+    import { readSchematic } from ${JSON.stringify(schematicUrl)};
+    parentPort.on('message', async (msg) => {
+      if (msg.type !== 'parse') return;
+      try {
+        const s = await readSchematic(msg.buffer);
+        parentPort.postMessage(
+          { type: 'ok', id: msg.id, min: s.min, size: s.size, palette: s.palette, data: s.data },
+          [s.data.buffer]
+        );
+      } catch (err) {
+        parentPort.postMessage({ type: 'error', id: msg.id, message: err instanceof Error ? err.message : String(err) });
+      }
+    });
+  `
+  const nw = new NodeWorker(code, { eval: true })
+  const adapter: ParserWorkerLike = {
+    onmessage: null,
+    onerror: null,
+    onmessageerror: null,
+    postMessage(msg: SchematicWorkerRequest, transfer?: Transferable[]) {
+      nw.postMessage(msg, transfer as unknown as import('node:worker_threads').Transferable[])
+    },
+    terminate() {
+      void nw.terminate()
+    }
+  }
+  nw.on('message', (data: SchematicWorkerResponse) => {
+    adapter.onmessage?.({ data } as MessageEvent<SchematicWorkerResponse>)
+  })
+  nw.on('error', (err: Error) => {
+    adapter.onerror?.({ message: err.message } as ErrorEvent)
+  })
+  return adapter
+}
+
+async function measureMainThreadMaxStall(fn: () => Promise<void>): Promise<{
+  elapsedMs: number
+  maxStallMs: number
+}> {
+  let maxStallMs = 0
+  let last = performance.now()
+  const timer = setInterval(() => {
+    const now = performance.now()
+    const stall = Math.max(0, now - last - 2)
+    if (stall > maxStallMs) maxStallMs = stall
+    last = now
+  }, 2)
+  const t0 = performance.now()
+  try {
+    await fn()
+  } finally {
+    const end = performance.now()
+    const tail = Math.max(0, end - last - 2)
+    if (tail > maxStallMs) maxStallMs = tail
+    clearInterval(timer)
+  }
+  return { elapsedMs: performance.now() - t0, maxStallMs }
+}
+
 export async function run(repoRoot: string, argv: string[]): Promise<void> {
   const opts = parseCliArgs(argv)
   const warmup = opts.warmup ?? 2
@@ -319,6 +392,80 @@ export async function run(repoRoot: string, argv: string[]): Promise<void> {
       parseSchem
     ]
   })
+
+  // 1b. Off-thread worker pool parsing & main-thread interaction latency (4× 64×48×64 concurrent)
+  const schematicModuleUrl = pathToFileURL(
+    resolve(repoRoot, 'src/renderer/src/entities/viewer/lib/render/schematic.ts')
+  ).href
+  const fourLarge = [1, 2, 3, 4].map((v) =>
+    encodeLitematic(makeSyntheticGrid([64, 48, 64], 200 + v))
+  )
+  const workerPool = new SchematicParserPool({
+    maxWorkers: 2,
+    idleTimeoutMs: 0,
+    createWorker: () => makeNodeParserWorker(schematicModuleUrl)
+  })
+  try {
+    const mainThreadStalls: number[] = []
+    const mainThreadBatch = await measureMetric({
+      name: '4× large parse (main thread)',
+      unit: 'ms',
+      direction: 'lower-is-better',
+      warmup: 1,
+      samples,
+      run: async (phase) => {
+        const res = await measureMainThreadMaxStall(async () => {
+          await Promise.all(fourLarge.map((b) => readSchematic(b)))
+        })
+        if (phase === 'warm') mainThreadStalls.push(res.maxStallMs)
+        return res.elapsedMs
+      }
+    })
+
+    const workerStalls: number[] = []
+    const workerBatch = await measureMetric({
+      name: '4× large parse (worker pool, transferable)',
+      unit: 'ms',
+      direction: 'lower-is-better',
+      warmup: 1,
+      samples,
+      run: async (phase) => {
+        const res = await measureMainThreadMaxStall(async () => {
+          await Promise.all(fourLarge.map((b) => workerPool.parse(b)))
+        })
+        if (phase === 'warm') workerStalls.push(res.maxStallMs)
+        return res.elapsedMs
+      }
+    })
+
+    scenarios.push({
+      id: 'schematic-worker-parse',
+      title: 'Off-thread worker pool parsing & main-thread stall (4× 64×48×64 .litematic)',
+      params: {
+        versions: 4,
+        voxelsPerVersion: litematicVoxels,
+        workers: 2
+      },
+      metrics: [
+        mainThreadBatch,
+        workerBatch,
+        {
+          name: 'main-thread max stall (inline)',
+          unit: 'ms',
+          direction: 'lower-is-better',
+          warm: summarizeSamples(mainThreadStalls)
+        },
+        {
+          name: 'main-thread max stall (worker pool)',
+          unit: 'ms',
+          direction: 'lower-is-better',
+          warm: summarizeSamples(workerStalls)
+        }
+      ]
+    })
+  } finally {
+    workerPool.dispose()
+  }
 
   // 2. Chunked meshing & incremental brush edits
   const mats = [0, 1, 2, 3].map(() => new THREE.MeshBasicMaterial())

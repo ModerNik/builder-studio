@@ -8,15 +8,8 @@ import { selectionPass } from './selection'
 import { N8AOPass } from 'n8ao'
 import { BUCKETS, Mesher, type BlockColorMap } from './mesher'
 import { CUTOUT, LIQUID, OPAQUE, TRANSLUCENT, type Resources } from './resources'
-import {
-  blockAt,
-  grow,
-  isAir,
-  readSchematic,
-  setBlock,
-  type Schematic,
-  type Vec3
-} from './schematic'
+import { blockAt, grow, isAir, setBlock, type Schematic, type Vec3 } from './schematic'
+import { getDefaultSchematicParser, isAbortError, type SchematicParser } from './schematic-worker'
 
 export type Projection = 'perspective' | 'isometric'
 export interface SSAOPreset {
@@ -333,6 +326,7 @@ export interface RendererOptions {
   resources: Resources | null // null: color-only cubes from `colors`
   colors?: BlockColorMap | null
   pixelRatio?: number
+  parser?: SchematicParser
 }
 
 export class Renderer {
@@ -344,6 +338,9 @@ export class Renderer {
   colors: BlockColorMap | null
   fps = 0
   private objects = new Map<string, SchematicObject>()
+  private activeLoads = new Map<string, AbortController>()
+  private parser: SchematicParser
+  private disposed = false
   private dirty = true
   private raf = 0
   private frames: number[] = []
@@ -360,6 +357,7 @@ export class Renderer {
   ) {
     this.resources = opts.resources
     this.colors = opts.colors ?? null
+    this.parser = opts.parser ?? getDefaultSchematicParser()
     this.gl = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
@@ -483,26 +481,71 @@ export class Renderer {
     this.fps = this.frames.length
   }
 
+  private cancelLoad(id: string): void {
+    const prev = this.activeLoads.get(id)
+    if (!prev) return
+    this.activeLoads.delete(id)
+    prev.abort()
+  }
+
+  private cancelAllLoads(): void {
+    for (const ac of this.activeLoads.values()) ac.abort()
+    this.activeLoads.clear()
+  }
+
   async loadSchematic(
     id: string,
     buf: ArrayBuffer | Uint8Array,
-    opts: { onProgress?: (frac: number) => void; stale?: () => boolean } = {}
+    opts: {
+      onProgress?: (frac: number) => void
+      stale?: () => boolean
+      signal?: AbortSignal
+      transfer?: boolean
+    } = {}
   ): Promise<SchematicObject | null> {
-    const schematic = await readSchematic(buf)
-    if (opts.stale?.()) return null
-    const obj = new SchematicObject(id, schematic, this.resources)
-    obj.mesher = new Mesher(schematic, this.resources, this.colors)
-    const done = await obj.mesher.build(obj.group, obj.materials, opts.onProgress, opts.stale)
-    if (!done || opts.stale?.()) {
-      obj.dispose()
-      return null
+    if (this.disposed || opts.stale?.() || opts.signal?.aborted) return null
+    this.cancelLoad(id)
+    const ac = new AbortController()
+    this.activeLoads.set(id, ac)
+    const onExternalAbort = (): void => ac.abort()
+    opts.signal?.addEventListener('abort', onExternalAbort, { once: true })
+    const isStale = (): boolean =>
+      this.disposed ||
+      ac.signal.aborted ||
+      this.activeLoads.get(id) !== ac ||
+      Boolean(opts.stale?.())
+
+    try {
+      let schematic: Schematic
+      try {
+        schematic = await this.parser.parse(buf, {
+          signal: ac.signal,
+          stale: isStale,
+          transfer: opts.transfer ?? buf instanceof ArrayBuffer
+        })
+      } catch (err) {
+        if (isStale() && isAbortError(err)) return null
+        throw err
+      }
+      if (isStale()) return null
+
+      const obj = new SchematicObject(id, schematic, this.resources)
+      obj.mesher = new Mesher(schematic, this.resources, this.colors)
+      const done = await obj.mesher.build(obj.group, obj.materials, opts.onProgress, isStale)
+      if (!done || isStale()) {
+        obj.dispose()
+        return null
+      }
+      this.objects.get(id)?.dispose()
+      this.objects.set(id, obj)
+      this.scene.add(obj.group)
+      this.syncCameraBounds()
+      this.invalidate()
+      return obj
+    } finally {
+      opts.signal?.removeEventListener('abort', onExternalAbort)
+      if (this.activeLoads.get(id) === ac) this.activeLoads.delete(id)
     }
-    this.removeSchematic(id)
-    this.objects.set(id, obj)
-    this.scene.add(obj.group)
-    this.syncCameraBounds()
-    this.invalidate()
-    return obj
   }
   private syncCameraBounds(): void {
     const box = new THREE.Box3()
@@ -516,16 +559,20 @@ export class Renderer {
     return [...this.objects.values()]
   }
   removeSchematic(id: string): void {
+    this.cancelLoad(id)
     this.objects.get(id)?.dispose()
     this.objects.delete(id)
     this.syncCameraBounds()
     this.invalidate()
   }
   removeAll(): void {
+    this.cancelAllLoads()
     for (const id of [...this.objects.keys()]) this.removeSchematic(id)
   }
 
   dispose(): void {
+    this.disposed = true
+    this.cancelAllLoads()
     cancelAnimationFrame(this.raf)
     this.paused = true // nothing schedules a frame after this
     this.removeAll()
