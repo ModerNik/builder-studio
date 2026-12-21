@@ -2,7 +2,9 @@ import { mkdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { z } from 'zod'
 import {
+  CAPABILITIES,
   EFFORTS,
+  type AgentCapabilities,
   type AgentModel,
   type AgentCommand,
   type AgentMode,
@@ -73,6 +75,7 @@ export interface CodexDeps extends AgentDeps {
 }
 
 export class CodexAgent {
+  readonly capabilities: AgentCapabilities
   state: AgentState
   private rpc: CodexConnection | null = null
   private minecraftVersion: string | undefined
@@ -94,7 +97,8 @@ export class CodexAgent {
     readonly provider: 'codex' | 'ollama',
     readonly lane: string | null = null
   ) {
-    this.state = offState(this.provider)
+    this.capabilities = CAPABILITIES[this.provider]
+    this.state = offState(this.provider, this.capabilities)
     this.asks = new AskQueue((p) => this.d.emit('agent:ask', p))
   }
 
@@ -463,7 +467,7 @@ export class CodexAgent {
     this.loginStarting = false
     this.edits.clear()
     this.threadPlanMode = false
-    this.set(offState(this.provider))
+    this.set(offState(this.provider, this.capabilities))
   }
   async interrupt(): Promise<void> {
     this.abort.abort()
