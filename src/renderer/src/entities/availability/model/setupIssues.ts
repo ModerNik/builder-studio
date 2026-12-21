@@ -4,6 +4,7 @@ import type { Availability, Repair, Requirement, RuntimeAction } from '@shared/a
 
 export const SECTIONS = [
   'general',
+  'shortcuts',
   'minecraft',
   'linter',
   'ai',
