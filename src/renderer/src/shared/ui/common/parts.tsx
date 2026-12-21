@@ -1,7 +1,8 @@
 import { forwardRef, type ComponentProps, type ReactElement } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
-import { formatKeys } from '@/shared/lib/shortcuts'
+import { executeCommand, useCommand } from '@/shared/lib/commands'
+import { ariaKeyShortcuts, formatKeys } from '@/shared/lib/shortcuts'
 import { Tip } from './Tip'
 import { chromeButton } from './styles'
 
@@ -54,22 +55,42 @@ type IconButtonProps = Omit<ComponentProps<'button'>, 'children'> & {
   icon: LucideIcon
   label: string
   keys?: string
+  /** Optional command ID from the unified registry: synchronizes shortcut hints, disabled state, and click handler. */
+  commandId?: string
   showLabel?: boolean
   /** Compact `sm` fits 44px chrome bars (32px fine, 40px touch); `default` is `--density-icon-button`. */
   size?: 'default' | 'sm'
 }
 
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { icon: Icon, label, keys, showLabel, size = 'default', className, ...rest },
+  {
+    icon: Icon,
+    label,
+    keys,
+    commandId,
+    showLabel,
+    size = 'default',
+    className,
+    disabled,
+    onClick,
+    ...rest
+  },
   ref
 ) {
+  const cmd = useCommand(commandId)
+  const resolvedKeys = keys ?? cmd?.keys
+  const resolvedDisabled = disabled ?? (cmd ? !cmd.enabled : undefined)
+  const handleClick =
+    onClick ?? (commandId ? () => void executeCommand(commandId, 'button') : undefined)
   return (
-    <Tip label={keys ? `${label} (${formatKeys(keys).join(' ')})` : label}>
+    <Tip label={resolvedKeys ? `${label} (${formatKeys(resolvedKeys).join(' ')})` : label}>
       <button
         ref={ref}
         type="button"
         aria-label={showLabel ? undefined : label}
-        aria-keyshortcuts={keys?.replaceAll('Ctrl', 'Control')}
+        aria-keyshortcuts={ariaKeyShortcuts(resolvedKeys)}
+        disabled={resolvedDisabled}
+        onClick={handleClick}
         className={cn(
           chromeButton,
           size === 'sm'

@@ -2,7 +2,8 @@ import type { ReactElement, ReactNode } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { Boxes, Check, ChevronDown, ChevronRight, Ellipsis, Search } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
-import { formatKeys } from '@/shared/lib/shortcuts'
+import { COMMAND_IDS, useCommandKeys } from '@/shared/lib/commands'
+import { ariaKeyShortcuts, formatKeys } from '@/shared/lib/shortcuts'
 import { useWorkbench } from '../model/context'
 import { Tip } from '@/shared/ui/common/Tip'
 import { IconButton, Kbd } from '@/shared/ui/common/parts'
@@ -96,6 +97,7 @@ export function TitleBar({
   overflow?: ReactNode
 }): ReactElement {
   const { tier } = useWorkbench()
+  const paletteKeys = useCommandKeys(COMMAND_IDS.appPalette, 'Ctrl+K')
   const compact = tier === 'tablet' || tier === 'phone'
   const phone = tier === 'phone'
   const hasSwitcher = crumbs.some((c) => !!c.menu)
@@ -156,11 +158,15 @@ export function TitleBar({
 
       <div className="workbench-title-actions flex shrink-0 items-center gap-2">
         {onSearch && (
-          <Tip label={`${searchLabel} (${formatKeys('Ctrl+K').join(' ')})`}>
+          <Tip
+            label={
+              paletteKeys ? `${searchLabel} (${formatKeys(paletteKeys).join(' ')})` : searchLabel
+            }
+          >
             <button
               type="button"
               onClick={onSearch}
-              aria-keyshortcuts="Control+K"
+              aria-keyshortcuts={ariaKeyShortcuts(paletteKeys)}
               aria-label={searchLabel}
               className={cn(
                 'workbench-title-search-trigger inline-flex h-[max(2rem,var(--density-control-sm))] w-56 min-w-0 shrink items-center gap-2 rounded-lg border border-border-default bg-surface-sunken px-2.5 text-fg-muted',
@@ -172,9 +178,11 @@ export function TitleBar({
               <span className="workbench-search-label flex-1 truncate text-left text-sm">
                 Search…
               </span>
-              <span className="workbench-search-label">
-                <Kbd keys="Ctrl+K" />
-              </span>
+              {paletteKeys && (
+                <span className="workbench-search-label">
+                  <Kbd keys={paletteKeys} />
+                </span>
+              )}
             </button>
           </Tip>
         )}

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { focusRing } from '@/shared/ui/common/styles'
+import { COMMAND_IDS } from '@/shared/lib/commands'
 import { ConfirmDestructive } from '@/shared/ui/feedback/ConfirmDestructive'
 import { IconButton } from '@/shared/ui/primitives/icon-button'
 import {
@@ -61,6 +62,7 @@ export function HistoryList({
         </h3>
         <IconButton
           label="Undo"
+          commandId={COMMAND_IDS.editorUndo}
           shortcut="Ctrl+Z"
           size="icon-sm"
           disabled={!cursor}
@@ -70,6 +72,7 @@ export function HistoryList({
         </IconButton>
         <IconButton
           label="Redo"
+          commandId={COMMAND_IDS.editorRedo}
           shortcut="Ctrl+Y"
           size="icon-sm"
           disabled={cursor === edits.length}
