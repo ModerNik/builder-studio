@@ -4,7 +4,14 @@ import { reloadWorkspace } from './settings'
 import { useDetected } from '@/entities/settings/model/detected'
 import type { Settings } from '@shared/api'
 
-const RELOAD_KEYS = ['provider', 'codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const
+const RELOAD_KEYS = [
+  'provider',
+  'claudeAuth',
+  'codex',
+  'gitBash',
+  'ollamaEndpoint',
+  'ollamaModel'
+] as const
 // saves run one after another, each on top of the last saved settings
 let queue: Promise<unknown> = Promise.resolve()
 
@@ -44,6 +51,7 @@ export type PathKey = Exclude<
   | 'importSource'
   | 'setup'
   | 'provider'
+  | 'claudeAuth'
   | 'previousRuntime'
   | 'browser'
   | 'git'

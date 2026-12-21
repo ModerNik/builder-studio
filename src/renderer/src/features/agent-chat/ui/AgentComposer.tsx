@@ -153,7 +153,7 @@ export function AgentComposer({
       onStop={() => void interrupt()}
       running={running}
       disabledReason={disabledReason}
-      sigils={provider === 'claude' ? ['/'] : ['$', '/']}
+      sigils={provider === 'claude' || provider === 'antigravity' ? ['/'] : ['$', '/']}
       commands={commands.data ?? []}
       onCommand={(name, args) => {
         if (name === 'skills') {
@@ -236,7 +236,7 @@ export function AgentComposer({
       suggestion={suggestion}
       onDismissSuggestion={dismissSuggestion}
       draftRequest={draftRequest}
-      placeholder={`Ask the agent (/ for commands${provider === 'claude' ? '' : ', $ for skills'})`}
+      placeholder={`Ask the agent (/ for commands${provider === 'claude' || provider === 'antigravity' ? '' : ', $ for skills'})`}
     />
   )
 }

@@ -58,9 +58,9 @@ export default function RadioGroupSection(): ReactElement {
               value="claude"
               title="Claude Code"
               description="Anthropic's agent, run on this computer"
-              badge={<Badge variant="success">Ready</Badge>}
+              badge={<Badge variant="success">Signed in</Badge>}
             >
-              <p className="font-mono text-sm text-fg-secondary">claude 2.1.4 · signed in</p>
+              <p className="text-sm text-fg-secondary">Signed in through Claude Code</p>
               <Button size="sm" variant="outline" className="self-start">
                 Check again
               </Button>
@@ -76,6 +76,19 @@ export default function RadioGroupSection(): ReactElement {
               </Button>
             </RadioCard>
             <RadioCard
+              value="antigravity"
+              title="Antigravity"
+              description="Google · Antigravity CLI"
+              badge={<Badge variant="outline">Not installed</Badge>}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm">Install Antigravity CLI</Button>
+                <Button size="sm" variant="outline">
+                  Check again
+                </Button>
+              </div>
+            </RadioCard>
+            <RadioCard
               value="ollama"
               title="Ollama"
               description="Local models; no account"
@@ -83,9 +96,9 @@ export default function RadioGroupSection(): ReactElement {
             />
             <RadioCard
               value="other"
-              title="Disabled card"
-              description="Not available on this computer"
-              badge={<Badge variant="secondary">Checking…</Badge>}
+              title="Git for Windows"
+              description="Claude Code needs Git Bash"
+              badge={<Badge variant="secondary">Installing…</Badge>}
               disabled
             />
           </RadioGroup>
