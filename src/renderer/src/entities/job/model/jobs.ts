@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { type Job, type JobUpdate, type McbEvent } from '@shared/api'
 import { MAX_JOB_LOG, MAX_JOBS } from '@shared/constants'
-import { queryClient, studio } from '@/shared/api/studio'
+import { studio } from '@/shared/api/studio'
 
 interface JobStore {
   jobs: Job[]
@@ -41,7 +41,6 @@ export const useJobs = create<JobStore>((set) => ({
 void studio.jobs.list().then((jobs) => useJobs.setState({ jobs }))
 studio.jobs.onUpdate((u) => {
   useJobs.getState().apply(u)
-  if (u.kind === 'end') void queryClient.invalidateQueries({ queryKey: ['builds'] })
 })
 
 export function lastOf(job: Job | undefined): {

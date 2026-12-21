@@ -406,6 +406,28 @@ export interface BuildSummary {
   mtime: number
 }
 
+export type BuildChangeArea = 'summary' | 'design' | 'review' | 'refs' | 'out' | 'site'
+export type BuildChangeEventKind = 'add' | 'change' | 'unlink' | 'addDir' | 'unlinkDir' | 'ipc'
+export type BuildsFullRefreshReason =
+  'workspace-switch' | 'workspace-operation' | 'ambiguous' | 'watcher-recovery'
+
+export interface BuildChange {
+  /** Build id relative to builds/ (e.g. `castle`, `_examples/showcase`). */
+  build: string
+  /**
+   * Updated summary on disk, `null` when the build was removed/archived/invalidated,
+   * or `undefined` when summary fields were unaffected (e.g. only `refs/` or `review/` changed).
+   */
+  summary?: BuildSummary | null
+  /** Affected areas within the build, used for targeted query invalidation. */
+  areas: BuildChangeArea[]
+  /** Coalesced filesystem or IPC event kinds observed for this build. */
+  events: BuildChangeEventKind[]
+}
+
+export type BuildsChangedEvent =
+  { kind: 'full'; reason: BuildsFullRefreshReason } | { kind: 'delta'; changes: BuildChange[] }
+
 export type LintWhere = [string, number, [number, number, number]][]
 interface LintResult {
   counts: Record<string, number>
@@ -937,7 +959,7 @@ export interface StudioApi {
     create(name: string, minecraftVersion?: string): Promise<string>
     upgrade(name: string, version: string): Promise<void>
     list(): Promise<BuildSummary[]>
-    onChanged(cb: () => void): () => void
+    onChanged(cb: (event: BuildsChangedEvent) => void): () => void
     deleteVersion(path: string): Promise<void> // the .litematic and its _3d/ renders, to the Recycle Bin
     rename(name: string, to: string): Promise<string>
     archive(name: string): Promise<string> // out/ to the Recycle Bin, the sources to builds/_archive/
