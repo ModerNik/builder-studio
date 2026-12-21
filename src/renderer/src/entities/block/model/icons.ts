@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { THREE, type Resources } from '@/entities/viewer/lib/render'
 import { acquirePack, releasePack } from '@/entities/viewer/lib/pack'
-import { BUCKETS, Mesher } from '@/entities/viewer/lib/render/mesher'
+import { BUCKETS, Mesher, disposeChunkGeometry } from '@/entities/viewer/lib/render/mesher'
 import { CUTOUT, OPAQUE } from '@/entities/viewer/lib/render/resources'
 
 const SIZE = 64
@@ -55,7 +55,7 @@ function draw(res: Resources, materials: THREE.Material[], state: string): strin
   scene.add(group)
   gl.render(scene, camera)
   scene.remove(group)
-  for (const m of group.children as THREE.Mesh[]) m.geometry.dispose()
+  for (const m of group.children as THREE.Mesh[]) disposeChunkGeometry(m.geometry)
   // read in the same task as the render, so the drawing buffer needs no preserving
   return gl.domElement.toDataURL('image/png')
 }

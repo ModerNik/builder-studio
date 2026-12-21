@@ -1,155 +1,106 @@
 import * as THREE from 'three'
-import { mat4 } from 'gl-matrix'
 import {
-  BlockColors,
-  type Color,
-  BlockState,
-  Cull,
-  Identifier,
-  Mesh,
-  SpecialRenderers,
-  type BlockModel
-} from 'deepslate'
-import { CUTOUT, LIQUID, OPAQUE, TRANSLUCENT, type Resources } from './resources'
-import { isAir, type Schematic, type Vec3 } from './schematic'
+  BUCKETS,
+  CHUNK,
+  ChunkMesherEngine,
+  DIRS,
+  STRIDE,
+  VertexBuf,
+  buildBlockInfo,
+  buildBlockTemplate,
+  buildQuadIndices,
+  chunkBoundsSphere,
+  extractChunkSlice,
+  needsFaceCull,
+  type BlockColorMap,
+  type BlockInfo,
+  type BucketGeometryBuffer,
+  type ChunkMeshResult,
+  type Template
+} from './mesher-core'
+import {
+  computeChunkPriority,
+  extractCameraHint,
+  getDefaultChunkMesher,
+  type ChunkMesher,
+  type ChunkPriorityHint
+} from './mesher-worker'
+import { CUTOUT, OPAQUE, type Resources } from './resources'
+import type { Schematic, Vec3 } from './schematic'
+import { isAbortError } from './schematic-worker'
 
-export const BUCKETS = [OPAQUE, CUTOUT, TRANSLUCENT, LIQUID]
-const CHUNK = 16
-const STRIDE = 11 // per vertex: x y z, nx ny nz, u v, r g b
-// neighbor bits, in this order: up, down, north (-z), south (+z), west (-x), east (+x)
-const DIRS = [
-  ['up', 0, 1, 0],
-  ['down', 0, -1, 0],
-  ['north', 0, 0, -1],
-  ['south', 0, 0, 1],
-  ['west', -1, 0, 0],
-  ['east', 1, 0, 0]
-] as const
+export { BUCKETS, type BlockColorMap }
 
-interface Info {
-  state: BlockState
-  air: boolean
-  opaque: boolean // a full cube of opaque texels: hides its neighbors' faces
-  selfCull: boolean // hides faces against the same block (glass, water)
-  wet: boolean
-}
-type Template = Float32Array[] // per bucket, quads of 4 vertices
+const INITIAL_SHARED_QUADS = 32768
+let sharedQuadIndex: THREE.BufferAttribute | null = null
+let sharedQuadIndexCapacity = 0
 
-/** Block colors by id (0..1 rgb), for the color-only fallback. */
-export type BlockColorMap = Record<string, number[]>
-
-class Buf {
-  f = new Float32Array(1024)
-  n = 0
-  push(src: Float32Array, dx: number, dy: number, dz: number): void {
-    if (this.n + src.length > this.f.length) {
-      const g = new Float32Array(Math.max(this.f.length * 2, this.n + src.length))
-      g.set(this.f.subarray(0, this.n))
-      this.f = g
-    }
-    this.f.set(src, this.n)
-    for (let i = this.n; i < this.n + src.length; i += STRIDE) {
-      this.f[i] += dx
-      this.f[i + 1] += dy
-      this.f[i + 2] += dz
-    }
-    this.n += src.length
+/** Return a shared GPU quad index BufferAttribute covering at least `quadCount` quads. */
+export function ensureSharedQuadIndex(quadCount: number): THREE.BufferAttribute {
+  if (sharedQuadIndex && quadCount <= sharedQuadIndexCapacity) {
+    return sharedQuadIndex
   }
+  const nextQuads = Math.max(quadCount, sharedQuadIndexCapacity * 2, INITIAL_SHARED_QUADS)
+  sharedQuadIndex = new THREE.BufferAttribute(buildQuadIndices(nextQuads), 1)
+  sharedQuadIndexCapacity = nextQuads
+  return sharedQuadIndex
 }
 
-function geometry(buf: Buf): THREE.BufferGeometry {
-  const data = buf.f.slice(0, buf.n)
-  const ib = new THREE.InterleavedBuffer(data, STRIDE)
-  const quads = buf.n / STRIDE / 4
-  const index = new Uint32Array(quads * 6)
-  for (let q = 0; q < quads; q++)
-    index.set(
-      [0, 1, 2, 0, 2, 3].map((k) => 4 * q + k),
-      6 * q
-    )
+/** Dispose a BufferGeometry while detaching any shared quad index so it is never freed from WebGL. */
+export function disposeChunkGeometry(geo: THREE.BufferGeometry): void {
+  if (geo.userData?.sharedIndex) geo.setIndex(null)
+  geo.dispose()
+}
+
+/** Build a Three.js BufferGeometry directly from a worker/inline `BucketGeometryBuffer` (zero vertex copy). */
+export function buildChunkGeometry(buf: BucketGeometryBuffer): THREE.BufferGeometry {
+  const ib = new THREE.InterleavedBuffer(buf.vertices, STRIDE)
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.InterleavedBufferAttribute(ib, 3, 0))
   g.setAttribute('normal', new THREE.InterleavedBufferAttribute(ib, 3, 3))
   g.setAttribute('uv', new THREE.InterleavedBufferAttribute(ib, 2, 6))
   g.setAttribute('color', new THREE.InterleavedBufferAttribute(ib, 3, 8))
-  g.setIndex(new THREE.BufferAttribute(index, 1))
-  g.computeBoundingBox()
-  g.computeBoundingSphere()
+  g.setIndex(ensureSharedQuadIndex(buf.quadCount))
+  g.setDrawRange(0, buf.quadCount * 6)
+  g.userData.sharedIndex = true
+  const [minX, minY, minZ, maxX, maxY, maxZ] = buf.bounds
+  g.boundingBox = new THREE.Box3(
+    new THREE.Vector3(minX, minY, minZ),
+    new THREE.Vector3(maxX, maxY, maxZ)
+  )
+  g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere())
   return g
 }
 
-/** Flatten deepslate quads into per-bucket vertex arrays (block units, 0..1). */
-function flatten(mesh: Mesh, res: Resources | null): Template {
-  const out: number[][] = BUCKETS.map(() => [])
-  for (const q of mesh.quads) {
-    const n = q.normal()
-    const lim = q.v1.textureLimit
-    const kind =
-      res && lim ? res.spriteAt((lim[0] + lim[2]) / 2, (lim[1] + lim[3]) / 2).kind : OPAQUE
-    for (const v of q.vertices()) {
-      const t = v.texture ?? [0, 0]
-      out[kind].push(v.pos.x, v.pos.y, v.pos.z, n.x, n.y, n.z, t[0], t[1], ...v.color)
-    }
+export function buildChunkMeshes(
+  result: ChunkMeshResult,
+  materials: THREE.Material[]
+): THREE.Mesh[] {
+  const meshes: THREE.Mesh[] = []
+  for (let i = 0; i < result.buckets.length; i++) {
+    const b = result.buckets[i]
+    if (!b.quadCount || !b.vertices.length) continue
+    const m = new THREE.Mesh(buildChunkGeometry(b), materials[b.bucket])
+    m.castShadow = m.receiveShadow = true
+    m.renderOrder = b.bucket // translucent after cutout after opaque
+    meshes.push(m)
   }
-  return out.map((a) => new Float32Array(a))
+  return meshes
 }
 
-// The game's default uvs for a face, from where its vertex sits (block pixels): uvlock keeps these after a turn.
-function uvlock(mesh: Mesh, res: Resources): void {
-  for (const q of mesh.quads) {
-    const n = q.normal()
-    const lim = q.v1.textureLimit
-    if (!lim) continue
-    const [u0, v0, u1, v1] = res.spriteAt((lim[0] + lim[2]) / 2, (lim[1] + lim[3]) / 2).uv
-    const [ax, ay, az] = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)]
-    for (const v of q.vertices()) {
-      const { x, y, z } = v.pos
-      const [s, t] =
-        ay >= ax && ay >= az
-          ? n.y > 0
-            ? [x, z]
-            : [x, 16 - z]
-          : az >= ax
-            ? n.z < 0
-              ? [16 - x, 16 - y]
-              : [x, 16 - y]
-            : n.x < 0
-              ? [z, 16 - y]
-              : [16 - z, 16 - y]
-      v.texture = [u0 + ((u1 - u0) * s) / 16, v0 + ((v1 - v0) * t) / 16]
-    }
-  }
+export interface MesherBuildOptions {
+  signal?: AbortSignal
+  camera?: THREE.Camera | null
+  priorityHint?: ChunkPriorityHint | null
+  tier?: number
+  pool?: ChunkMesher
+  batchId?: string
+  /** Optional frame-budgeted GPU mount scheduler (provided by Renderer). */
+  enqueueMount?: (priority: number, mount: () => void, isStale: () => boolean) => Promise<void>
+  /** Optional hook called immediately after a chunk's meshes are mounted into `group`. */
+  onChunkMounted?: (meshes: THREE.Mesh[]) => void
 }
 
-/** Every face of a quad lies on the unit cube's surface and the six cover it: a full cube. */
-function fullCube(t: Template): boolean {
-  const all = t.flatMap((a) => [...a])
-  if (all.length !== 6 * 4 * STRIDE) return false
-  const faces = new Set<string>()
-  for (let q = 0; q < 6; q++) {
-    const vs = [0, 1, 2, 3].map((k) => all.slice((q * 4 + k) * STRIDE, (q * 4 + k) * STRIDE + 3))
-    const axis = [0, 1, 2].find((a) =>
-      vs.every((v) => v[a] === vs[0][a] && (v[a] === 0 || v[a] === 1))
-    )
-    if (axis === undefined) return false
-    const others = [0, 1, 2].filter((a) => a !== axis)
-    if (!others.every((a) => vs.some((v) => v[a] === 0) && vs.some((v) => v[a] === 1))) return false
-    faces.add(`${axis}${vs[0][axis]}`)
-  }
-  return faces.size === 6
-}
-
-// deepslate's tint table, with grass and foliage in the plains biome's colors (the engine sheets' sky too)
-const DS_GRASS = BlockColors.grass_block?.({})
-const DS_FOLIAGE = BlockColors.oak_leaves?.({})
-const rgb = (c: number): Color => [(c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255]
-const [GRASS, FOLIAGE] = [rgb(0x91bd59), rgb(0x77ab2f)]
-function tintOf(path: string, props: Record<string, string>): Color | undefined {
-  const t = BlockColors[path]?.(props)
-  return t === DS_GRASS ? GRASS : t === DS_FOLIAGE ? FOLIAGE : t
-}
-
-const WATER = new BlockState('minecraft:water', { level: '0' })
 const HERE = [['here', 0, 0, 0] as const, ...DIRS]
 
 /** The chunks a change to `cells` (local coordinates) re-meshes: theirs and the ones beside them, whose faces
@@ -167,9 +118,15 @@ export function chunksAround(size: Vec3, cells: Vec3[]): Set<number> {
 }
 
 export class Mesher {
-  private infos: Info[] = [] // per palette entry, made as the palette grows
+  private infos: BlockInfo[] = [] // per palette entry, made as the palette grows (used by cap & sync fallback)
   private templates = new Map<number, Template>()
   private chunks = new Map<number, THREE.Mesh[]>()
+  private chunkGen = new Map<number, number>()
+  private inlineEngine = new ChunkMesherEngine()
+  private nextGen = 1
+  private activeBatchId: string | null = null
+  private activeHint: ChunkPriorityHint | null = null
+  private activeHintVersion = 0
 
   constructor(
     private s: Schematic,
@@ -178,102 +135,31 @@ export class Mesher {
     private cullData: Uint16Array | null = null
   ) {}
 
-  private info(p: number): Info {
+  get currentBatchId(): string | null {
+    return this.activeBatchId
+  }
+
+  /** Update camera/frustum priority hint while a background build is in flight. */
+  reprioritize(hint: ChunkPriorityHint, pool?: ChunkMesher): void {
+    this.activeHint = hint
+    this.activeHintVersion++
+    if (this.activeBatchId) {
+      ;(pool ?? getDefaultChunkMesher()).reprioritizeBatch(this.activeBatchId, hint)
+    }
+  }
+
+  private bumpChunkGen(id: number): number {
+    const g = this.nextGen++
+    this.chunkGen.set(id, g)
+    return g
+  }
+
+  private info(p: number): BlockInfo {
     while (this.infos.length <= p) {
       const name = this.s.palette[this.infos.length]
-      const state = BlockState.parse(name)
-      const info: Info = {
-        state,
-        air: isAir(name),
-        opaque: false,
-        selfCull: false,
-        wet: state.isWaterlogged()
-      }
-      if (!info.air && !this.res) info.opaque = true
-      else if (!info.air) {
-        const t = this.template(info, 0)
-        const cube = fullCube(t)
-        info.opaque = cube && t[OPAQUE].length === 6 * 4 * STRIDE
-        info.selfCull = state.isFluid() || (cube && !state.getName().path.endsWith('leaves'))
-      }
-      this.infos.push(info)
+      this.infos.push(buildBlockInfo(name, this.res, this.colors))
     }
     return this.infos[p]
-  }
-
-  private template(info: Info, mask: number): Template {
-    const cull: Cull = {}
-    DIRS.forEach(([d], i) => (cull[d] = !!(mask & (1 << i))))
-    if (!this.res) return this.cube(info, cull)
-    const res = this.res
-    const name = info.state.getName()
-    const props = info.state.getProperties()
-    const mesh = new Mesh()
-    let empty = true
-    try {
-      const def = res.getBlockDefinition(name)
-      const tint = tintOf(name.path, props)
-      for (const v of def?.getModelVariants(props) ?? []) {
-        const model: BlockModel | null = res.getBlockModel(Identifier.parse(v.model))
-        if (!model) continue
-        const m = model.getMesh(res, Cull.rotate(cull, v.x ?? 0, v.y ?? 0), tint)
-        if (v.x || v.y) {
-          const t = mat4.create()
-          mat4.translate(t, t, [8, 8, 8])
-          mat4.rotateY(t, t, (-(v.y ?? 0) * Math.PI) / 180)
-          mat4.rotateX(t, t, (-(v.x ?? 0) * Math.PI) / 180)
-          mat4.translate(t, t, [-8, -8, -8])
-          m.transform(t)
-          if (v.uvlock) uvlock(m, res)
-        }
-        if (!m.isEmpty()) empty = false
-        mesh.merge(m)
-      }
-    } catch (e) {
-      console.warn(`render: ${info.state}`, e)
-    }
-    mesh.transform(mat4.fromScaling(mat4.create(), [1 / 16, 1 / 16, 1 / 16]))
-    // blocks the pack draws no model for (chests, skulls, banners, shulkers, liquids): deepslate's box models,
-    // textured from the pack's entity textures; a model-drawn waterlogged block only adds its water
-    const special = empty || info.state.is('bell')
-    const extra = special ? info.state : info.wet && !info.state.isFluid() ? WATER : null
-    if (extra) {
-      try {
-        mesh.merge(SpecialRenderers.getBlockMesh(extra, undefined, res, cull))
-      } catch (e) {
-        console.warn(`render: ${info.state}`, e)
-      }
-    }
-    return flatten(mesh, res)
-  }
-
-  private cube(info: Info, cull: Cull): Template {
-    const c = this.colors?.[info.state.getName().toString()] ?? [0.6, 0.6, 0.6]
-    const faces: Record<string, number[]> = {
-      up: [0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 0],
-      down: [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1],
-      north: [1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0],
-      south: [0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1],
-      west: [0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0],
-      east: [1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 1, 1]
-    }
-    const out: number[] = []
-    for (const [d, dx, dy, dz] of DIRS) {
-      if (cull[d]) continue
-      const p = faces[d]
-      for (let k = 0; k < 4; k++)
-        out.push(p[3 * k], p[3 * k + 1], p[3 * k + 2], dx, dy, dz, 0, 0, ...c)
-    }
-    return [new Float32Array(out), new Float32Array(), new Float32Array(), new Float32Array()]
-  }
-
-  private needsCull(a: Info, q: number, dir: number): boolean {
-    if (q <= 0) return false
-    const b = this.info(q)
-    if (b.air) return false
-    if (b.selfCull && a.state.getName().equals(b.state.getName())) return true
-    if (b.opaque) return !(dir === 0 && a.wet)
-    return a.wet && b.wet
   }
 
   /** The up faces of layer `ly` (local) that a block above hid: drawn while a clip plane cuts the layers above. */
@@ -281,101 +167,261 @@ export class Mesher {
     const { size, min, data } = this.s
     const [sx, sy, sz] = size
     if (ly < 0 || ly >= sy - 1) return []
-    const bufs = [new Buf(), new Buf()] // opaque, cutout: translucent faces are never culled by a different block
+    const bufs = [new VertexBuf(), new VertexBuf()] // opaque, cutout: translucent faces are never culled by a different block
     for (let z = 0; z < sz; z++)
       for (let x = 0; x < sx; x++) {
         const p = data[(ly * sz + z) * sx + x]
+        if (!p) continue
         const info = this.info(p)
-        if (!p || info.air || !this.needsCull(info, data[((ly + 1) * sz + z) * sx + x], 0)) continue
-        const key = p * 64 + 62 // every side culled but up
+        if (info.air) continue
+        const above = data[((ly + 1) * sz + z) * sx + x]
+        if (above <= 0 || !needsFaceCull(info, this.info(above), 0)) continue
+        const key = (p << 6) | 62 // every side culled but up
         let t = this.templates.get(key)
-        if (!t) this.templates.set(key, (t = this.template(info, 62)))
-        const [ox, oy, oz] = [x + min[0] - 0.5, ly + min[1] - 0.5, z + min[2] - 0.5]
-        for (const k of [OPAQUE, CUTOUT]) if (t[k].length) bufs[k].push(t[k], ox, oy, oz)
+        if (!t) {
+          t = buildBlockTemplate(info, 62, this.res, this.colors)
+          this.templates.set(key, t)
+        }
+        const ox = x + min[0] - 0.5
+        const oy = ly + min[1] - 0.5
+        const oz = z + min[2] - 0.5
+        if (t[OPAQUE].length) bufs[OPAQUE].push(t[OPAQUE], ox, oy, oz)
+        if (t[CUTOUT].length) bufs[CUTOUT].push(t[CUTOUT], ox, oy, oz)
       }
-    return bufs.flatMap((b, k) => (b.n ? [new THREE.Mesh(geometry(b), materials[k])] : []))
+    const meshes: THREE.Mesh[] = []
+    for (const k of [OPAQUE, CUTOUT]) {
+      const bucket = bufs[k].toBucketBuffer(k)
+      if (bucket) meshes.push(new THREE.Mesh(buildChunkGeometry(bucket), materials[k]))
+    }
+    return meshes
   }
 
-  private chunk(id: number, materials: THREE.Material[]): THREE.Mesh[] {
-    const { size, min, data } = this.s
-    const [sx, sy, sz] = size
-    const [nx, , nz] = size.map((n) => Math.ceil(n / CHUNK))
-    const [cx, cz, cy] = [id % nx, Math.floor(id / nx) % nz, Math.floor(id / nx / nz)].map(
-      (c) => c * CHUNK
-    )
-    const neighbors = this.cullData ?? data
-    const at = (x: number, y: number, z: number): number =>
-      x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz
-        ? -1
-        : neighbors[(y * sz + z) * sx + x]
-    const bufs = BUCKETS.map(() => new Buf())
-    for (let y = cy; y < Math.min(cy + CHUNK, sy); y++)
-      for (let z = cz; z < Math.min(cz + CHUNK, sz); z++)
-        for (let x = cx; x < Math.min(cx + CHUNK, sx); x++) {
-          const p = data[(y * sz + z) * sx + x]
-          const info = this.info(p)
-          if (!p || info.air) continue
-          let mask = 0
-          DIRS.forEach(([, dx, dy, dz], d) => {
-            if (this.needsCull(info, at(x + dx, y + dy, z + dz), d)) mask |= 1 << d
-          })
-          const key = p * 64 + mask
-          let t = this.templates.get(key)
-          if (!t) this.templates.set(key, (t = this.template(info, mask)))
-          // cells are centered on integer coordinates: cell y spans [y - 0.5, y + 0.5]
-          const [ox, oy, oz] = [x + min[0] - 0.5, y + min[1] - 0.5, z + min[2] - 0.5]
-          t.forEach((a, b) => a.length && bufs[b].push(a, ox, oy, oz))
-        }
-    return bufs.flatMap((b, k) => {
-      if (!b.n) return []
-      const m = new THREE.Mesh(geometry(b), materials[k])
-      m.castShadow = m.receiveShadow = true
-      m.renderOrder = k // translucent after cutout after opaque
-      return [m]
-    })
+  private meshChunkInline(id: number): ChunkMeshResult {
+    const slice = extractChunkSlice(this.s, id, this.cullData)
+    if (!slice) return { chunkId: id, buckets: [] }
+    return this.inlineEngine.meshSlice(slice, null, this.colors, this.res)
   }
 
   private place(group: THREE.Group | null, id: number, meshes: THREE.Mesh[]): void {
     for (const m of this.chunks.get(id) ?? []) {
       m.removeFromParent()
-      m.geometry.dispose()
+      disposeChunkGeometry(m.geometry)
     }
     this.chunks.set(id, meshes)
     if (meshes.length) group?.add(...meshes)
   }
 
-  /** Mesh every chunk into `group` (cell centers on integer schematic coordinates). Yields to the event loop
-   *  now and then; stops early (returning false) once `stale` says so. */
+  private async meshChunkIds(
+    group: THREE.Group,
+    materials: THREE.Material[],
+    chunkIds: number[],
+    onProgress?: (frac: number) => void,
+    stale?: () => boolean,
+    opts?: MesherBuildOptions
+  ): Promise<boolean> {
+    const total = chunkIds.length
+    if (total === 0) {
+      onProgress?.(1)
+      return true
+    }
+
+    const signal = opts?.signal
+    const isStale = (): boolean => Boolean(stale?.() || signal?.aborted)
+    if (isStale()) return false
+
+    const pool = opts?.pool ?? getDefaultChunkMesher()
+    const canUsePool = this.res === null || typeof this.res.toWorkerResources === 'function'
+    const workerBacked = canUsePool && (pool.usesWorkers ? pool.usesWorkers(this.res) : true)
+    const initialHint = opts?.priorityHint ?? extractCameraHint(opts?.camera, opts?.tier ?? 1)
+    const batchId = opts?.batchId ?? `mesh-${this.nextGen++}`
+    this.activeBatchId = batchId
+    this.activeHint = initialHint
+    let seenHintVersion = this.activeHintVersion
+
+    // Build lightweight chunk descriptors without pre-allocating halo slices for the entire build
+    const queue: {
+      id: number
+      gen: number
+      priority: number
+      sphere: { center: Vec3; radius: number }
+    }[] = new Array(total)
+    for (let i = 0; i < total; i++) {
+      const id = chunkIds[i]
+      const gen = this.bumpChunkGen(id)
+      const sphere = chunkBoundsSphere(this.s.min, this.s.size, id)
+      const priority = computeChunkPriority(sphere.center, sphere.radius, initialHint)
+      queue[i] = { id, gen, priority, sphere }
+    }
+    queue.sort((a, b) => a.priority - b.priority || a.id - b.id)
+
+    let completed = 0
+    let lastProgressAt = performance.now()
+    const reportProgress = (): void => {
+      const now = performance.now()
+      if (completed === total || now - lastProgressAt >= 25) {
+        lastProgressAt = now
+        onProgress?.(completed / total)
+      }
+    }
+
+    const mountResult = async (
+      id: number,
+      gen: number,
+      priority: number,
+      result: ChunkMeshResult
+    ): Promise<void> => {
+      const mountNow = (): void => {
+        if (isStale() || this.chunkGen.get(id) !== gen) return
+        const meshes = buildChunkMeshes(result, materials)
+        this.place(group, id, meshes)
+        if (meshes.length) opts?.onChunkMounted?.(meshes)
+      }
+      if (opts?.enqueueMount) {
+        await opts.enqueueMount(
+          priority,
+          mountNow,
+          () => isStale() || this.chunkGen.get(id) !== gen
+        )
+      } else {
+        mountNow()
+      }
+    }
+
+    if (!workerBacked) {
+      let lastYield = performance.now()
+      for (let i = 0; i < queue.length; i++) {
+        if (isStale()) return false
+        const t = queue[i]
+        const slice = extractChunkSlice(this.s, t.id, this.cullData)
+        if (!slice) {
+          this.place(group, t.id, [])
+        } else {
+          const result = this.inlineEngine.meshSlice(slice, null, this.colors, this.res)
+          await mountResult(t.id, t.gen, t.priority, result)
+        }
+        completed++
+        if (performance.now() - lastYield > 20) {
+          onProgress?.(completed / total)
+          await new Promise((r) => setTimeout(r))
+          lastYield = performance.now()
+          if (isStale()) return false
+        }
+      }
+      onProgress?.(1)
+      return !isStale()
+    }
+
+    // Bounded sliding dispatch window: keeps all pool workers saturated while capping in-flight halo RAM
+    // and allowing live reprioritization when the camera orbits mid-load.
+    let cursor = 0
+    const takeNext = (): (typeof queue)[number] | null => {
+      if (cursor >= queue.length) return null
+      if (seenHintVersion !== this.activeHintVersion && this.activeHint) {
+        seenHintVersion = this.activeHintVersion
+        const remaining = queue.slice(cursor)
+        for (let i = 0; i < remaining.length; i++) {
+          const item = remaining[i]
+          item.priority = computeChunkPriority(
+            item.sphere.center,
+            item.sphere.radius,
+            this.activeHint
+          )
+        }
+        remaining.sort((a, b) => a.priority - b.priority || a.id - b.id)
+        for (let i = 0; i < remaining.length; i++) queue[cursor + i] = remaining[i]
+      }
+      return queue[cursor++]
+    }
+
+    const windowSize = Math.min(total, 8)
+    const runFeeder = async (): Promise<void> => {
+      while (!isStale()) {
+        const t = takeNext()
+        if (!t) return
+        const slice = extractChunkSlice(this.s, t.id, this.cullData)
+        if (!slice) {
+          if (!isStale() && this.chunkGen.get(t.id) === t.gen) {
+            this.place(group, t.id, [])
+          }
+          completed++
+          reportProgress()
+          continue
+        }
+        const result = await pool.meshChunk(slice, this.res, this.colors, {
+          priority: t.priority,
+          batchId,
+          sphere: t.sphere,
+          signal,
+          stale: () => isStale() || this.chunkGen.get(t.id) !== t.gen,
+          fallbackSlice: () => extractChunkSlice(this.s, t.id, this.cullData)
+        })
+        if (isStale() || this.chunkGen.get(t.id) !== t.gen) return
+        await mountResult(t.id, t.gen, t.priority, result)
+        completed++
+        reportProgress()
+      }
+    }
+
+    try {
+      await Promise.all(Array.from({ length: windowSize }, () => runFeeder()))
+      return !isStale()
+    } catch (err) {
+      if (isStale() || isAbortError(err)) {
+        pool.cancelBatch(batchId)
+        return false
+      }
+      throw err
+    } finally {
+      if (this.activeBatchId === batchId) this.activeBatchId = null
+    }
+  }
+
+  /** Mesh every chunk into `group` (cell centers on integer schematic coordinates).
+   *  Runs off-thread in the shared bounded `ChunkMesherPool` when available, prioritizing visible geometry
+   *  and respecting per-frame GPU mount budgets; returns false when cancelled or stale. */
   async build(
     group: THREE.Group,
     materials: THREE.Material[],
     onProgress?: (frac: number) => void,
-    stale?: () => boolean
+    stale?: () => boolean,
+    opts?: MesherBuildOptions
   ): Promise<boolean> {
     const [nx, ny, nz] = this.s.size.map((n) => Math.ceil(n / CHUNK))
     const count = nx * ny * nz
-    let last = performance.now()
-    for (let id = 0; id < count; id++) {
-      this.place(group, id, this.chunk(id, materials))
-      if (performance.now() - last > 25) {
-        onProgress?.((id + 1) / count)
-        await new Promise((r) => setTimeout(r))
-        last = performance.now()
-        if (stale?.()) return false
-      }
-    }
-    return true
+    const ids = new Array<number>(count)
+    for (let id = 0; id < count; id++) ids[id] = id
+    return this.meshChunkIds(group, materials, ids, onProgress, stale, opts)
   }
 
-  /** Re-mesh after `cells` (local coordinates) changed in the grid. */
+  /** Re-mesh after `cells` (local coordinates) changed in the grid (synchronous path for icons & sync callers). */
   rebuild(group: THREE.Group, materials: THREE.Material[], cells: Vec3[]): void {
-    for (const id of chunksAround(this.s.size, cells))
-      this.place(group, id, this.chunk(id, materials))
+    for (const id of chunksAround(this.s.size, cells)) {
+      this.bumpChunkGen(id)
+      this.place(group, id, buildChunkMeshes(this.meshChunkInline(id), materials))
+    }
+  }
+
+  /** Re-mesh chunks touched by `cells` asynchronously with highest priority (tier 0) via the worker pool. */
+  async rebuildAsync(
+    group: THREE.Group,
+    materials: THREE.Material[],
+    cells: Vec3[],
+    opts?: MesherBuildOptions
+  ): Promise<boolean> {
+    const ids = [...chunksAround(this.s.size, cells)]
+    if (!ids.length) return true
+    return this.meshChunkIds(group, materials, ids, undefined, undefined, {
+      tier: 0,
+      ...opts
+    })
   }
 
   /** Swap in a resized grid with the same palette (schematic `grow`); build() meshes it again. */
   reset(s: Schematic): void {
-    for (const id of this.chunks.keys()) this.place(null, id, [])
+    for (const id of this.chunks.keys()) {
+      this.bumpChunkGen(id)
+      this.place(null, id, [])
+    }
     this.chunks.clear()
     this.s = s
   }
