@@ -34,8 +34,13 @@ import { Input } from '@/shared/ui/primitives/input'
 import { Transcript as KitTranscript } from '@/features/agent-chat/ui/Transcript'
 import { SystemNote, type MessageBubbleEditState } from '@/features/agent-chat/ui/Messages'
 import { buildUrl } from '@/shared/lib/urls'
-import { useShow } from '@/entities/build/model/builds'
+import { useAvailability } from '@/entities/availability/model/availability'
+import { useBuild, useShow } from '@/entities/build/model/builds'
+import { versionName, type BuildVersion } from '@/entities/build/model/workspace'
+import { blank, useReview } from '@/entities/review/model/review'
 import { openSheetViewer } from '@/features/render-studio/model/store'
+import { threadArtifactScope } from '../model/turn-artifacts'
+import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 import {
   busy,
   copyToolOutput,
@@ -64,7 +69,6 @@ import type { Item } from '@/features/agent-chat/model/transcript'
 import { type PermissionAsk, type Permit, type SessionRef } from '@shared/api'
 import { DEFAULT_LINTER_SETTINGS } from '@shared/constants'
 import { hasEnabledLintRule, lintProblems } from '@/shared/lib/format'
-import { useBuild } from '@/entities/build/model/builds'
 import { useCurrentBuild } from '@/entities/build/model/current-build'
 import { useSettings } from '@/entities/settings/model/settings'
 import { useBriefDialog } from './BriefDialog'
@@ -419,7 +423,12 @@ function ActiveTranscript({
   onRewind(point: string): void
 }): ReactElement {
   const id = useThread((t) => t.id)
-  const displayName = useBuild(build).data?.displayName || build
+  const buildData = useBuild(build).data
+  const displayName = buildData?.displayName || build
+  const settings = useSettings().data
+  const targetVersion =
+    buildData?.minecraftVersion ?? settings?.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
+  const engine = !!useAvailability().data?.features.engine.ok
   const session = useThread((t) => t.session)
   const items = useThread((t) => t.items)
   const asks = useThread((t) => t.asks)
@@ -477,6 +486,10 @@ function ActiveTranscript({
   return (
     <Transcript
       owner={{ id, build, state, session }}
+      artifactScope={threadArtifactScope(id)}
+      versions={buildData?.versions}
+      targetVersion={targetVersion}
+      engine={engine}
       items={items}
       asks={asks}
       working={working}
@@ -592,10 +605,23 @@ function ActiveTranscript({
   )
 }
 
-const reveal = (path: string): void => useShow.setState({ path, sheet: null, t: Date.now() })
+const reveal = (path: string): void =>
+  useShow.setState({ path, sheet: null, compare: null, t: Date.now() })
+
+const revealCompare = (base: string, target: string): void =>
+  useShow.setState({
+    path: null,
+    sheet: null,
+    compare: { base, target, mode: 'changes' },
+    t: Date.now()
+  })
 
 export function Transcript({
   owner,
+  artifactScope,
+  versions,
+  targetVersion,
+  engine,
   items,
   asks,
   working = false,
@@ -615,6 +641,10 @@ export function Transcript({
   children
 }: {
   owner?: Owner
+  artifactScope?: string
+  versions?: readonly BuildVersion[]
+  targetVersion?: string
+  engine?: boolean
   items: Item[]
   asks: PermissionAsk[]
   working?: boolean
@@ -642,6 +672,10 @@ export function Transcript({
   return (
     <KitTranscript
       owner={owner}
+      artifactScope={artifactScope}
+      versions={versions}
+      targetVersion={targetVersion}
+      engine={engine}
       items={items}
       asks={asks}
       working={working}
@@ -670,6 +704,20 @@ export function Transcript({
         }
         reveal(path)
         void navigate({ to: '/build/$name', params: { name: build } })
+      }}
+      onCompareFile={(base, target) => {
+        const build = /^builds\/(.+?)\/out\//.exec(target)?.[1]
+        if (!build) return
+        revealCompare(base, target)
+        void navigate({ to: '/build/$name', params: { name: build } })
+      }}
+      onReviewFile={(path) => {
+        const build = /^builds\/(.+?)\/out\//.exec(path)?.[1]
+        if (!build) return
+        useReview
+          .getState()
+          .set(build, { ...blank([path]), question: `Review ${versionName(path)}` })
+        void navigate({ to: '/build/$name/review', params: { name: build } })
       }}
       lintProblems={countLint}
       fileUrl={buildUrl}
