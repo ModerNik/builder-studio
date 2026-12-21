@@ -8,6 +8,8 @@ import {
   type ReactElement,
   type ReactNode
 } from 'react'
+import type { Owner } from '../model/drafts'
+import type { PlanResult } from './PlanCard'
 import { ArrowDown } from 'lucide-react'
 import type { PermissionAsk, Permit } from '@shared/api'
 import { activity, isBuildRun, jobSummary, type Item } from '@/features/agent-chat/model/transcript'
@@ -46,14 +48,15 @@ function DiffView(props: ComponentProps<typeof LazyDiffView>): ReactElement {
 }
 
 export interface TranscriptProps {
+  owner?: Owner
   items: Item[]
   asks: PermissionAsk[]
   working?: boolean
-  onPermit: (p: Permit) => void
+  onPermit: (p: Permit) => PlanResult
   onSwitchToAuto?: () => void
   planMode?: Permit['mode']
-  onImplementPlan?: (editedPlan?: string) => void
-  onRevisePlan?: (feedback: string) => void
+  onImplementPlan?: (editedPlan?: string) => PlanResult
+  onRevisePlan?: (feedback: string) => PlanResult
   onShowFile?: (path: string, sheet: boolean) => void
   /** Lint problems in an @mcb lint event; every count by default, undefined hides the badge. */
   lintProblems?: (counts: Record<string, number>) => number | undefined
@@ -206,6 +209,8 @@ function Items(
         return (
           <PlanCard
             key={i.id}
+            owner={p.owner}
+            planId={i.id}
             plan={i.text}
             revision={meta?.revision}
             previousPlan={meta?.previousPlan}
@@ -318,12 +323,15 @@ function ToolItem({
 function Ask({
   ask,
   planMeta,
+  owner,
   onPermit,
   onSwitchToAuto,
   planMode
 }: TranscriptProps & { ask: PermissionAsk; planMeta?: PlanRevisionInfo }): ReactElement {
-  const permit = (decision: Permit['decision'], extra?: Omit<Permit, 'id' | 'decision'>): void =>
-    onPermit({ id: ask.id, decision, ...extra })
+  const permit = (
+    decision: Permit['decision'],
+    extra?: Omit<Permit, 'id' | 'decision'>
+  ): PlanResult => onPermit({ id: ask.id, decision, ...extra })
   if (ask.kind === 'question' || (ask.questions && ask.questions.length > 0))
     return (
       <QuestionCard
@@ -335,6 +343,8 @@ function Ask({
   if (ask.tool === 'ExitPlanMode')
     return (
       <PlanCard
+        owner={owner}
+        planId={ask.id}
         plan={String(ask.input.plan ?? '')}
         revision={planMeta?.revision}
         previousPlan={planMeta?.previousPlan}
