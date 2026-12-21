@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { useLayoutEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { ConfirmDestructive } from '@/shared/ui/feedback/ConfirmDestructive'
 import { Paperclip, Send, Square } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
 import {
@@ -121,7 +122,9 @@ export function Composer({
   onEffortChange,
   suggestion = null,
   onDismissSuggestion,
-  draftRequest = null,
+  draft,
+  onDiscard,
+  draftWarning,
   initialText = '',
   variant = 'default',
   placeholder,
@@ -151,41 +154,73 @@ export function Composer({
   onEffortChange?: (effort: string) => void
   suggestion?: string | null
   onDismissSuggestion?: () => void
-  draftRequest?: { id: number; text: string } | null
+  draft?: {
+    text: string
+    selection: [number, number, 'forward' | 'backward' | 'none']
+    change: (
+      text: string,
+      start: number,
+      end: number,
+      direction: 'forward' | 'backward' | 'none'
+    ) => void
+    inputRef?: React.RefObject<HTMLTextAreaElement | null>
+  }
+  onDiscard?: () => void
+  draftWarning?: string
   initialText?: string
   variant?: 'default' | 'compact'
   placeholder?: string
   className?: string
 }): ReactElement {
   const compact = variant === 'compact'
-  const [text, setText] = useState(initialText)
+  const [localText, setLocalText] = useState(initialText)
+  const [discarding, setDiscarding] = useState(false)
+  const text = draft?.text ?? localText
+  const setText = (value: string, input?: HTMLTextAreaElement): void => {
+    if (draft)
+      draft.change(
+        value,
+        input?.selectionStart ?? value.length,
+        input?.selectionEnd ?? value.length,
+        input?.selectionDirection ?? 'none'
+      )
+    else setLocalText(value)
+  }
   const [hidden, setHidden] = useState(false) // Escape closed the picker until the text changes
   const [active, setActive] = useState(0)
   const [drag, setDrag] = useState(false)
   const [skillPicker, setSkillPicker] = useState(false)
   const [modelOpen, setModelOpen] = useState(false)
-  const [appliedDraftId, setAppliedDraftId] = useState<number | null>(null)
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const ownRef = useRef<HTMLTextAreaElement>(null)
+  const textareaRef = draft?.inputRef ?? ownRef
   const id = useId()
-
-  if (draftRequest && draftRequest.id !== appliedDraftId) {
-    setAppliedDraftId(draftRequest.id)
-    setText(draftRequest.text)
-    setSkillPicker(false)
-    setHidden(false)
-    setActive(0)
-  }
-
-  useEffect(() => {
-    if (appliedDraftId === null) return
-    const frame = requestAnimationFrame(() => {
-      const el = textareaRef.current
-      if (!el) return
-      el.focus()
-      el.setSelectionRange(el.value.length, el.value.length)
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [appliedDraftId])
+  const selection = draft?.selection
+  useLayoutEffect(() => {
+    const input = textareaRef.current
+    if (
+      input &&
+      selection &&
+      (input.selectionStart !== selection[0] ||
+        input.selectionEnd !== selection[1] ||
+        input.selectionDirection !== selection[2])
+    )
+      input.setSelectionRange(...selection)
+  }, [selection, textareaRef])
+  useLayoutEffect(() => {
+    const input = textareaRef.current
+    if (!input || !draft) return
+    const capture = (): void => {
+      if (input.value === draft.text)
+        draft.change(
+          input.value,
+          input.selectionStart,
+          input.selectionEnd,
+          input.selectionDirection
+        )
+    }
+    input.addEventListener('selectionchange', capture)
+    return () => input.removeEventListener('selectionchange', capture)
+  }, [draft, textareaRef])
 
   const local = onCommand && !skillPicker && text.startsWith('/')
   const offered = skillPicker
@@ -227,7 +262,7 @@ export function Composer({
       return
     }
     onSend(text.trim())
-    setText('')
+    if (!draft) setText('')
     setSkillPicker(false)
   }
   const insert = (c: Command): void => {
@@ -240,7 +275,7 @@ export function Composer({
     setSkillPicker(false)
     setHidden(false)
     setActive(0)
-    setText((prev) => (prev.startsWith('/') ? prev : '/'))
+    if (!text.startsWith('/')) setText('/')
     requestAnimationFrame(() => {
       const el = textareaRef.current
       if (!el) return
@@ -284,11 +319,35 @@ export function Composer({
       }}
     >
       <DropOverlay active={drag} label={`Drop files to attach (up to ${maxFiles})`} />
+      {draftWarning && (
+        <p role="status" className="text-sm text-warning-text">
+          {draftWarning}
+        </p>
+      )}
+      {onDiscard && (
+        <div className="flex justify-end">
+          <Button size="xs" variant="ghost" onClick={() => setDiscarding(true)}>
+            Discard draft
+          </Button>
+          <ConfirmDestructive
+            open={discarding}
+            onOpenChange={setDiscarding}
+            title="Discard this draft?"
+            action="Discard"
+            onConfirm={onDiscard}
+          >
+            <p>
+              Remove the unsent message, attached context and plan feedback from this thread.
+              Uploaded files stay on disk.
+            </p>
+          </ConfirmDestructive>
+        </div>
+      )}
       {hasChips && (
         <div className="flex flex-wrap items-center gap-1.5">
-          {attachments.map((a) => (
+          {attachments.map((a, i) => (
             <AttachmentChip
-              key={a.path}
+              key={a.uploading ? i : a.path}
               file={a}
               onRemove={
                 onRemoveAttachment && !a.uploading ? () => onRemoveAttachment(a.path) : undefined
@@ -362,7 +421,7 @@ export function Composer({
           aria-activedescendant={open ? `${id}-opt-${at}` : undefined}
           aria-describedby={describedBy || undefined}
           onChange={(e) => {
-            setText(e.target.value)
+            setText(e.target.value, e.target)
             if (!e.target.value.startsWith(sigil)) setSkillPicker(false)
             setHidden(false)
             setActive(0)

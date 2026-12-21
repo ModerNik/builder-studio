@@ -1,4 +1,3 @@
-import { create } from 'zustand'
 import type { PartInfo } from '@shared/api'
 
 export function partsContext(version: string, parts: PartInfo[]): string {
@@ -23,7 +22,3 @@ export function pickPart(selected: string[], name: string, add: boolean): string
   if (add) return selected.includes(name) ? selected.filter((n) => n !== name) : [...selected, name]
   return selected.length === 1 && selected[0] === name ? [] : [name]
 }
-
-export const useAskParts = create<{
-  ask: { build: string; version: string; parts: PartInfo[] } | null
-}>(() => ({ ask: null }))
