@@ -1,6 +1,13 @@
 // Parallel variant lanes must never edit the same files: laneGuard (lanes.ts) restricts each lane <L> to
 // builds/<build>/<stem>_<L>.<ext> and --name <name>_<L> on every tool call or approval request.
-import type { AgentState, Permit, PermissionAsk, Provider, VariantStart } from '@shared/api'
+import {
+  CAPABILITIES,
+  type AgentState,
+  type Permit,
+  type PermissionAsk,
+  type Provider,
+  type VariantStart
+} from '@shared/api'
 import type { AgentDeps } from './agent'
 import type { Service } from './provider-agent'
 
@@ -34,6 +41,16 @@ export class VariantService {
 
   async start(v: VariantStart): Promise<void> {
     const provider = this.provider()
+    const capabilities = CAPABILITIES[provider]
+    if (!capabilities.variants)
+      throw new Error('The selected provider cannot isolate parallel variant edits.')
+    if (v.from && !capabilities.fork)
+      throw new Error('Forking conversations is unavailable for this provider.')
+    if (v.effort && !capabilities.effort)
+      throw new Error('Reasoning effort is unavailable for this provider.')
+    const mode = v.mode === 'plan' ? 'default' : (v.mode ?? 'default')
+    if (!capabilities.modes.includes(mode))
+      throw new Error(`Permission mode "${mode}" is unavailable for this provider.`)
     const lanes: string[] = v.lanes.map((x) => x.lane)
     const busy = this.running()
     if (new Set(lanes).size !== lanes.length) throw new Error('each variant needs its own letter')

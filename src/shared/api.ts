@@ -19,7 +19,9 @@ import {
   type LinterSettings,
   type LintRule,
   type LintRuleToggles,
-  type Provider
+  type Provider,
+  type SessionRemoveMode,
+  type SkillPrefix
 } from './constants'
 
 const rule =
@@ -47,7 +49,9 @@ export {
   type LinterSettings,
   type LintRule,
   type LintRuleToggles,
-  type Provider
+  type Provider,
+  type SessionRemoveMode,
+  type SkillPrefix
 }
 
 export const ProviderSchema = z.enum(PROVIDERS)

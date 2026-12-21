@@ -10,20 +10,22 @@ import type {
   Query,
   SDKUserMessage
 } from '@anthropic-ai/claude-agent-sdk'
-import type {
-  AgentCommand,
-  AgentModel,
-  AgentMode,
-  AgentMsg,
-  AgentRewindPoint,
-  AgentSend,
-  AgentSession,
-  AgentState,
-  Effort,
-  McpStatus,
-  PermissionAsk,
-  Permit,
-  Settings
+import {
+  CAPABILITIES,
+  type AgentCapabilities,
+  type AgentCommand,
+  type AgentModel,
+  type AgentMode,
+  type AgentMsg,
+  type AgentRewindPoint,
+  type AgentSend,
+  type AgentSession,
+  type AgentState,
+  type Effort,
+  type McpStatus,
+  type PermissionAsk,
+  type Permit,
+  type Settings
 } from '@shared/api'
 import { STUDIO_TOOLS, type McpDeps } from './mcp'
 import { AskQueue, offState, parseQuestions, targetInstruction, trimAnswers } from './ask-queue'
@@ -140,7 +142,8 @@ type Sdk = typeof import('@anthropic-ai/claude-agent-sdk')
 let sdkLoad: Promise<Sdk> | undefined
 const sdk = (): Promise<Sdk> => (sdkLoad ??= import('@anthropic-ai/claude-agent-sdk'))
 export class AgentService {
-  state: AgentState = offState('claude')
+  readonly capabilities: AgentCapabilities = CAPABILITIES.claude
+  state: AgentState = offState('claude', this.capabilities)
   private q: Query | null = null
   private box: ReturnType<typeof inbox> | null = null
   private asks: AskQueue
@@ -318,7 +321,7 @@ export class AgentService {
     this.box = box
     this.tagged = !!a.resume
     this.set({
-      ...offState('claude'),
+      ...offState('claude', this.capabilities),
       build: a.build,
       sessionId: a.resume?.id ?? null,
       status: 'starting',
@@ -419,7 +422,7 @@ export class AgentService {
     this.box = null
     this.asks.denyAll()
     q?.close()
-    this.set(offState('claude'))
+    this.set(offState('claude', this.capabilities))
   }
 
   async configure(model: string | null, effort: Effort | null): Promise<void> {
