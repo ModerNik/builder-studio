@@ -18,7 +18,7 @@ import { bootstrapWorkspace, validateWorkspace } from '../workspace/workspace'
 import { prepareFolders, prepareTools } from '../runtime/setup'
 import type { IpcContext } from '../index'
 import { none, pickPath, type Handle } from './guard'
-import { perfEnabled, perfSample } from '../app/perf'
+import { perfEnabled, perfResetIpc, perfSample } from '../app/perf'
 
 export function registerSetup(ctx: IpcContext, handle: Handle): void {
   const {
@@ -41,7 +41,10 @@ export function registerSetup(ctx: IpcContext, handle: Handle): void {
     else state.win.maximize()
   })
   handle('window:close', none, () => void state.win?.close())
-  if (perfEnabled) handle('perf:sample', none, perfSample)
+  if (perfEnabled) {
+    handle('perf:sample', none, perfSample)
+    handle('perf:reset', none, perfResetIpc)
+  }
   handle('setup:suggestion', none, () => join(app.getPath('userData'), 'workspace'))
   handle('runtime:delivery', none, () => source.delivery())
   handle('setup:prepare', none, () => {
