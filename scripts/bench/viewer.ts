@@ -1,0 +1,527 @@
+import { gzipSync } from 'node:zlib'
+import * as THREE from 'three'
+import { NbtWriter, packLongsBigInt } from '../../src/main/testing/nbt-writer'
+import { Mesher } from '../../src/renderer/src/entities/viewer/lib/render/mesher'
+import {
+  readSchematic,
+  setBlock,
+  type Schematic,
+  type Vec3
+} from '../../src/renderer/src/entities/viewer/lib/render/schematic'
+import {
+  meshHires,
+  meshLowres
+} from '../../src/renderer/src/entities/world-map/lib/world-mesher.worker'
+import {
+  BIOME_FOREST,
+  BIOME_PLAINS,
+  encodeHiresChunk,
+  encodeLowresTile,
+  FLAG_GRASS,
+  FLAG_WATER,
+  LOWRES_CELLS,
+  LOWRES_GRID,
+  LOWRES_STEP
+} from '../../src/shared/world-tiles'
+import {
+  measureMetric,
+  mulberry32,
+  summarizeSamples,
+  type BenchReport,
+  type BenchScenarioResult
+} from '../../src/shared/perf-bench'
+import { collectHardwareMetadata, parseCliArgs, writeBenchReport } from './common.mts'
+
+const PALETTE = [
+  'minecraft:air',
+  'minecraft:stone_bricks',
+  'minecraft:oak_planks',
+  'minecraft:cobblestone',
+  'minecraft:glass',
+  'minecraft:deepslate_tiles',
+  'minecraft:spruce_log[axis=y]',
+  'minecraft:water[level=0]',
+  'minecraft:sea_lantern'
+]
+
+function makeSyntheticGrid(size: Vec3, seed: number): Schematic {
+  const [sx, sy, sz] = size
+  const data = new Uint16Array(sx * sy * sz)
+  const rng = mulberry32(seed)
+  for (let y = 0; y < sy; y++) {
+    const floor = y === 0 || y % 12 === 0
+    for (let z = 0; z < sz; z++) {
+      for (let x = 0; x < sx; x++) {
+        const edgeX = x === 0 || x === sx - 1 || x % 16 === 0
+        const edgeZ = z === 0 || z === sz - 1 || z % 16 === 0
+        const idx = (y * sz + z) * sx + x
+        if (y === 0) {
+          data[idx] = x > 4 && x < 12 && z > 4 && z < 12 ? 7 : 3
+        } else if (floor && (x % 2 === 0 || z % 2 === 0)) {
+          data[idx] = 2
+        } else if (edgeX || edgeZ) {
+          const isWindow = y % 6 === 3 && ((x + z) & 3) === 1
+          if (isWindow) data[idx] = 4
+          else if ((x === 0 || x === sx - 1) && (z === 0 || z === sz - 1)) data[idx] = 6
+          else data[idx] = y > sy - 6 ? 5 : 1
+        } else if (y % 12 === 1 && x % 8 === 4 && z % 8 === 4) {
+          data[idx] = 8
+        } else if (rng() < 0.04) {
+          data[idx] = 1 + Math.floor(rng() * (PALETTE.length - 1))
+        }
+      }
+    }
+  }
+  return { min: [0, 0, 0], size, palette: [...PALETTE], data }
+}
+
+function encodeLitematic(s: Schematic): Uint8Array {
+  const [sx, sy, sz] = s.size
+  const bits = Math.max(2, (s.palette.length - 1).toString(2).length)
+  const longs = packLongsBigInt(Array.from(s.data), bits, false)
+  const w = new NbtWriter()
+  w.compound('', () => {
+    w.tInt('Version', 6)
+    w.compound('Regions', () => {
+      w.compound('main', () => {
+        w.compound('Position', () => {
+          w.tInt('x', s.min[0])
+          w.tInt('y', s.min[1])
+          w.tInt('z', s.min[2])
+        })
+        w.compound('Size', () => {
+          w.tInt('x', sx)
+          w.tInt('y', sy)
+          w.tInt('z', sz)
+        })
+        w.list('BlockStatePalette', 10, s.palette.length)
+        for (const state of s.palette) {
+          const [name, propStr] = state.split('[')
+          w.tStr('Name', name)
+          if (propStr) {
+            w.compound('Properties', () => {
+              for (const kv of propStr.replace(/\]$/, '').split(',')) {
+                const [k, v] = kv.split('=')
+                w.tStr(k, v)
+              }
+            })
+          }
+          w.byte(0)
+        }
+        w.longArray('BlockStates', longs)
+      })
+    })
+  })
+  return w.gzip()
+}
+
+function encodeSpongeSchem(s: Schematic): Uint8Array {
+  const [sx, sy, sz] = s.size
+  const varints: number[] = []
+  for (let i = 0; i < s.data.length; i++) {
+    let val = s.data[i]
+    while (val >= 0x80) {
+      varints.push((val & 0x7f) | 0x80)
+      val >>>= 7
+    }
+    varints.push(val)
+  }
+  const w = new NbtWriter()
+  w.compound('Schematic', () => {
+    w.tInt('Version', 2)
+    w.tag(2, 'Width')
+    w.short(sx)
+    w.tag(2, 'Height')
+    w.short(sy)
+    w.tag(2, 'Length')
+    w.short(sz)
+    w.compound('Palette', () => {
+      s.palette.forEach((name, idx) => w.tInt(name, idx))
+    })
+    w.byteArray('BlockData', new Int8Array(varints) as unknown as Uint8Array)
+  })
+  return gzipSync(w.finish())
+}
+
+function disposeGroup(group: THREE.Group): { meshes: number; quads: number } {
+  let meshes = 0
+  let quads = 0
+  for (const child of [...group.children]) {
+    if (child instanceof THREE.Mesh) {
+      meshes++
+      const pos = child.geometry.getAttribute('position')
+      if (pos) quads += pos.count / 4
+      child.geometry.dispose()
+    }
+    group.remove(child)
+  }
+  return { meshes, quads }
+}
+
+function makeWorldFixtures(): { lowres: ArrayBuffer; hires: ArrayBuffer[] } {
+  const rng = mulberry32(9001)
+  const surfaceY = new Int16Array(LOWRES_CELLS)
+  const oceanFloorY = new Int16Array(LOWRES_CELLS)
+  const topBlock = new Uint16Array(LOWRES_CELLS)
+  const flags = new Uint8Array(LOWRES_CELLS)
+  const palette = [
+    'minecraft:grass_block',
+    'minecraft:stone',
+    'minecraft:sand',
+    'minecraft:oak_leaves'
+  ]
+
+  for (let gz = 0; gz < LOWRES_GRID; gz++) {
+    for (let gx = 0; gx < LOWRES_GRID; gx++) {
+      const i = gz * LOWRES_GRID + gx
+      const hill = Math.round(
+        64 + Math.sin(gx * 0.08) * 14 + Math.cos(gz * 0.07) * 12 + (rng() - 0.5) * 2
+      )
+      if (hill < 62) {
+        surfaceY[i] = 62
+        oceanFloorY[i] = hill
+        topBlock[i] = 2
+        flags[i] = FLAG_WATER | (BIOME_PLAINS << 4)
+      } else {
+        surfaceY[i] = hill
+        oceanFloorY[i] = hill
+        topBlock[i] = hill > 76 ? 1 : 0
+        flags[i] =
+          (topBlock[i] === 0 ? FLAG_GRASS : 0) | ((gx > 128 ? BIOME_FOREST : BIOME_PLAINS) << 4)
+      }
+    }
+  }
+  const lowresBytes = encodeLowresTile({
+    rx: 0,
+    rz: 0,
+    step: LOWRES_STEP,
+    grid: LOWRES_GRID,
+    palette,
+    surfaceY,
+    oceanFloorY,
+    topBlock,
+    flags
+  })
+  const lowres = lowresBytes.buffer.slice(
+    lowresBytes.byteOffset,
+    lowresBytes.byteOffset + lowresBytes.byteLength
+  )
+
+  const hires: ArrayBuffer[] = []
+  const hiresPalette = [
+    'minecraft:air',
+    'minecraft:stone',
+    'minecraft:dirt',
+    'minecraft:grass_block',
+    'minecraft:water'
+  ]
+  const height = 64
+  for (let cz = 0; cz < 4; cz++) {
+    for (let cx = 0; cx < 4; cx++) {
+      const colY = new Int16Array(256)
+      const blocks = new Uint16Array(16 * 16 * height)
+      for (let lz = 0; lz < 16; lz++) {
+        for (let lx = 0; lx < 16; lx++) {
+          const top = Math.min(
+            height - 2,
+            Math.max(
+              8,
+              Math.round(
+                32 + Math.sin((cx * 16 + lx) * 0.12) * 8 + Math.cos((cz * 16 + lz) * 0.12) * 8
+              )
+            )
+          )
+          colY[lz * 16 + lx] = top
+          for (let ly = 0; ly <= top; ly++) {
+            const b = ly === top ? 3 : ly > top - 4 ? 2 : 1
+            blocks[(ly * 16 + lz) * 16 + lx] = b
+          }
+        }
+      }
+      const bytes = encodeHiresChunk({
+        cx,
+        cz,
+        minY: 0,
+        height,
+        palette: hiresPalette,
+        surfaceY: colY,
+        blocks
+      })
+      hires.push(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))
+    }
+  }
+  return { lowres, hires }
+}
+
+export async function run(repoRoot: string, argv: string[]): Promise<void> {
+  const opts = parseCliArgs(argv)
+  const warmup = opts.warmup ?? 2
+  const samples = opts.samples ?? 5
+
+  const largeGrid = makeSyntheticGrid([64, 48, 64], 42)
+  const largeLitematic = encodeLitematic(largeGrid)
+  const mediumGrid = makeSyntheticGrid([48, 32, 48], 84)
+  const mediumSchem = encodeSpongeSchem(mediumGrid)
+  const fourVersions = [1, 2, 3, 4].map((v) =>
+    encodeLitematic(makeSyntheticGrid([48, 32, 48], 100 + v))
+  )
+  const world = makeWorldFixtures()
+
+  const scenarios: BenchScenarioResult[] = []
+
+  // 1. Large schematic parsing (.litematic & .schem)
+  const litematicVoxels = largeGrid.size[0] * largeGrid.size[1] * largeGrid.size[2]
+  const parseLitematic = await measureMetric({
+    name: 'parse .litematic',
+    unit: 'ms',
+    direction: 'lower-is-better',
+    warmup,
+    samples,
+    run: async () => {
+      const t0 = performance.now()
+      await readSchematic(largeLitematic)
+      return performance.now() - t0
+    }
+  })
+
+  const parseSchem = await measureMetric({
+    name: 'parse .schem',
+    unit: 'ms',
+    direction: 'lower-is-better',
+    warmup,
+    samples,
+    run: async () => {
+      const t0 = performance.now()
+      await readSchematic(mediumSchem)
+      return performance.now() - t0
+    }
+  })
+
+  scenarios.push({
+    id: 'schematic-parse',
+    title: 'Large schematic parsing (.litematic 64×48×64, .schem 48×32×48)',
+    params: {
+      litematicVoxels,
+      litematicBytes: largeLitematic.byteLength,
+      schemVoxels: mediumGrid.size[0] * mediumGrid.size[1] * mediumGrid.size[2],
+      schemBytes: mediumSchem.byteLength
+    },
+    metrics: [
+      parseLitematic,
+      {
+        name: 'litematic parse throughput',
+        unit: 'Mvox/s',
+        direction: 'higher-is-better',
+        warm: summarizeSamples(
+          parseLitematic.warm.samples.map((ms) => (ms > 0 ? litematicVoxels / (ms * 1000) : 0))
+        )
+      },
+      parseSchem
+    ]
+  })
+
+  // 2. Chunked meshing & incremental brush edits
+  const mats = [0, 1, 2, 3].map(() => new THREE.MeshBasicMaterial())
+  const chunkCount = largeGrid.size.reduce((acc, n) => acc * Math.ceil(n / 16), 1)
+  let emittedQuads = 0
+  let peakMeshHeapMB = 0
+
+  try {
+    const meshBuild = await measureMetric({
+      name: 'full chunked mesh build',
+      unit: 'ms',
+      direction: 'lower-is-better',
+      warmup,
+      samples,
+      run: async () => {
+        const group = new THREE.Group()
+        const mesher = new Mesher(largeGrid, null, null)
+        const before = process.memoryUsage().heapUsed
+        const t0 = performance.now()
+        await mesher.build(group, mats)
+        const elapsed = performance.now() - t0
+        const after = process.memoryUsage().heapUsed
+        peakMeshHeapMB = Math.max(peakMeshHeapMB, Math.max(0, (after - before) / 1048576))
+        emittedQuads = disposeGroup(group).quads
+        return elapsed
+      }
+    })
+
+    // Incremental 3x3x3 brush edits crossing chunk boundaries
+    const editGrid: Schematic = {
+      ...largeGrid,
+      palette: [...largeGrid.palette],
+      data: new Uint16Array(largeGrid.data)
+    }
+    const editGroup = new THREE.Group()
+    const editMesher = new Mesher(editGrid, null, null)
+    await editMesher.build(editGroup, mats)
+
+    const brushMetric = await measureMetric({
+      name: 'brush edit remesh (3×3×3 at boundary)',
+      unit: 'ms',
+      direction: 'lower-is-better',
+      warmup: 3,
+      samples: Math.max(samples, 15),
+      run: (_phase, idx) => {
+        const cx = 15 + (idx % 2) * 16
+        const cy = 15
+        const cz = 15 + ((idx >>> 1) % 2) * 16
+        const block = idx % 2 === 0 ? 'minecraft:cobblestone' : 'minecraft:stone_bricks'
+        const cells: Vec3[] = []
+        const t0 = performance.now()
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dz = -1; dz <= 1; dz++)
+            for (let dx = -1; dx <= 1; dx++) {
+              setBlock(editGrid, cx + dx, cy + dy, cz + dz, block)
+              cells.push([cx + dx, cy + dy, cz + dz])
+            }
+        editMesher.rebuild(editGroup, mats, cells)
+        return performance.now() - t0
+      }
+    })
+    disposeGroup(editGroup)
+
+    scenarios.push({
+      id: 'viewer-meshing',
+      title: 'Large schematic chunked meshing and brush edits (64×48×64)',
+      params: { chunks: chunkCount, emittedQuads },
+      metrics: [
+        meshBuild,
+        {
+          name: 'mesh chunk throughput',
+          unit: 'chunks/s',
+          direction: 'higher-is-better',
+          warm: summarizeSamples(
+            meshBuild.warm.samples.map((ms) => (ms > 0 ? (chunkCount / ms) * 1000 : 0))
+          )
+        },
+        {
+          name: 'mesh quad throughput',
+          unit: 'kquads/s',
+          direction: 'higher-is-better',
+          warm: summarizeSamples(
+            meshBuild.warm.samples.map((ms) => (ms > 0 ? emittedQuads / ms : 0))
+          )
+        },
+        brushMetric,
+        {
+          name: 'peak mesh heap delta',
+          unit: 'MB',
+          direction: 'lower-is-better',
+          warm: summarizeSamples([peakMeshHeapMB])
+        }
+      ]
+    })
+
+    // 3. Four-version concurrent comparison load
+    let peakCompareHeapMB = 0
+    const compareLoad = await measureMetric({
+      name: '4-version parse + mesh',
+      unit: 'ms',
+      direction: 'lower-is-better',
+      warmup: 1,
+      samples,
+      run: async () => {
+        const before = process.memoryUsage().heapUsed
+        const t0 = performance.now()
+        const groups: THREE.Group[] = []
+        for (const buf of fourVersions) {
+          const parsed = await readSchematic(buf)
+          const group = new THREE.Group()
+          await new Mesher(parsed, null, null).build(group, mats)
+          groups.push(group)
+        }
+        const elapsed = performance.now() - t0
+        const after = process.memoryUsage().heapUsed
+        peakCompareHeapMB = Math.max(peakCompareHeapMB, Math.max(0, (after - before) / 1048576))
+        for (const g of groups) disposeGroup(g)
+        return elapsed
+      }
+    })
+
+    scenarios.push({
+      id: 'version-compare-4x',
+      title: 'Four-version comparison load (4× 48×32×48)',
+      params: { versions: 4, chunksPerVersion: 18 },
+      metrics: [
+        compareLoad,
+        {
+          name: 'peak heap delta',
+          unit: 'MB',
+          direction: 'lower-is-better',
+          warm: summarizeSamples([peakCompareHeapMB])
+        }
+      ]
+    })
+  } finally {
+    mats.forEach((m) => m.dispose())
+  }
+
+  // 4. World traversal chunk meshing (LOD-1 region + 16 hires chunks)
+  let lowresQuads = 0
+  const lowresMetric = await measureMetric({
+    name: 'world lowres tile mesh (256×256)',
+    unit: 'ms',
+    direction: 'lower-is-better',
+    warmup,
+    samples,
+    run: () => {
+      const t0 = performance.now()
+      const res = meshLowres(1, world.lowres, 0)
+      const elapsed = performance.now() - t0
+      lowresQuads = res.terrain.quadCount + res.water.quadCount
+      return elapsed
+    }
+  })
+
+  let hiresQuads = 0
+  const hiresMetric = await measureMetric({
+    name: 'world hires batch mesh (16 chunks)',
+    unit: 'ms',
+    direction: 'lower-is-better',
+    warmup,
+    samples,
+    run: () => {
+      const t0 = performance.now()
+      let q = 0
+      for (let i = 0; i < world.hires.length; i++) {
+        const res = meshHires(i, world.hires[i])
+        q += res.buckets.reduce((sum, b) => sum + b.quadCount, 0)
+      }
+      const elapsed = performance.now() - t0
+      hiresQuads = q
+      return elapsed
+    }
+  })
+
+  scenarios.push({
+    id: 'world-traversal',
+    title: 'World map terrain chunk meshing (1 lowres region + 16 hires chunks)',
+    params: { lowresQuads, hiresQuads, hiresChunks: world.hires.length },
+    metrics: [
+      lowresMetric,
+      hiresMetric,
+      {
+        name: 'hires chunk throughput',
+        unit: 'chunks/s',
+        direction: 'higher-is-better',
+        warm: summarizeSamples(
+          hiresMetric.warm.samples.map((ms) => (ms > 0 ? (world.hires.length / ms) * 1000 : 0))
+        )
+      }
+    ]
+  })
+
+  const report: BenchReport = {
+    schemaVersion: 1,
+    product: 'minecraft',
+    suite: 'viewer',
+    timestamp: new Date().toISOString(),
+    hardware: collectHardwareMetadata(repoRoot),
+    config: { warmup, samples },
+    scenarios
+  }
+
+  writeBenchReport(repoRoot, report, opts.out, opts.json)
+}
