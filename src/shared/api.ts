@@ -57,6 +57,18 @@ export {
 export const ProviderSchema = z.enum(PROVIDERS)
 export const SessionRefSchema = z.object({ provider: ProviderSchema, id: z.uuid() })
 export type SessionRef = z.infer<typeof SessionRefSchema>
+export const HistoryPageRequestSchema = z.object({
+  ref: SessionRefSchema,
+  cursor: z.string().min(1).max(512).nullable().optional(),
+  limit: z.number().int().min(1).max(500).optional()
+})
+export type HistoryPageRequest = z.infer<typeof HistoryPageRequestSchema>
+export interface HistoryPage {
+  messages: AgentMsg[]
+  /** Opaque cursor to request the previous (older) page, or null when at the beginning. */
+  cursor: string | null
+  hasMore: boolean
+}
 export type ProviderInstall = 'claude' | 'codex' | 'antigravity' | 'gitBash'
 export interface ProviderDiagnostic {
   install?: ProviderInstall
@@ -1047,6 +1059,10 @@ export interface StudioApi {
     permit(thread: string, p: Permit): Promise<void>
     sessions(build: string): Promise<AgentSession[]> // tagged with the build, newest first
     history(ref: SessionRef): Promise<AgentMsg[]>
+    historyPage(
+      ref: SessionRef,
+      opts?: { cursor?: string | null; limit?: number }
+    ): Promise<HistoryPage>
     fork(ref: SessionRef, build: string, point?: string): Promise<SessionRef>
     rewindPoints(ref: SessionRef): Promise<AgentRewindPoint[]>
     rewindPreview(ref: SessionRef, build: string, point: string): Promise<AgentRewindPreview>
@@ -1258,6 +1274,7 @@ export type Channel =
   | 'agent:permit'
   | 'agent:sessions'
   | 'agent:history'
+  | 'agent:historyPage'
   | 'agent:fork'
   | 'agent:rewindPoints'
   | 'agent:rewindPreview'

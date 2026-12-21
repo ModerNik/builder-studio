@@ -13,6 +13,7 @@ import {
   type AgentSession,
   type AgentState,
   type Effort,
+  type HistoryPage,
   type McpStatus,
   type PermissionAsk,
   type Permit
@@ -20,6 +21,7 @@ import {
 import type { AgentDeps } from './agent'
 import { AskQueue, offState, parseQuestions, targetInstruction, trimAnswers } from './ask-queue'
 import { agentResources } from './agent-resources'
+import { DEFAULT_HISTORY_PAGE_TURNS } from './history-page'
 import {
   codexArgs,
   codexMcp,
@@ -789,8 +791,8 @@ export class CodexAgent {
       }))
       .sort((a, b) => b.modified - a.modified)
   }
-  async history(id: string): Promise<AgentMsg[]> {
-    return (await this.turns(id)).flatMap((t) => {
+  private turnsToMessages(turns: Thread['turns']): AgentMsg[] {
+    return turns.flatMap((t) => {
       let tagged = false
       return [
         ...t.items.flatMap((i) =>
@@ -810,6 +812,30 @@ export class CodexAgent {
         }
       ]
     })
+  }
+  async history(id: string): Promise<AgentMsg[]> {
+    return this.turnsToMessages(await this.turns(id))
+  }
+  async historyPage(
+    id: string,
+    opts?: { cursor?: string | null; limit?: number }
+  ): Promise<HistoryPage> {
+    this.owned(id)
+    const limit = Math.max(1, Math.floor(opts?.limit ?? DEFAULT_HISTORY_PAGE_TURNS))
+    const page = await (
+      await this.ready()
+    ).request<{ data: Thread['turns']; nextCursor: string | null }>('thread/turns/list', {
+      threadId: id,
+      sortDirection: 'desc',
+      itemsView: 'full',
+      limit,
+      cursor: opts?.cursor ?? null
+    })
+    return {
+      messages: this.turnsToMessages([...page.data].reverse()),
+      cursor: page.nextCursor,
+      hasMore: page.nextCursor !== null
+    }
   }
 
   private async paginate<T>(
