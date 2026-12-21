@@ -10,7 +10,7 @@ import {
   type RenderImageFormat
 } from '@shared/api'
 import { resolved } from '../app/settings'
-import { buildDir } from '../workspace/projects'
+import { buildDir, createBuildDeltaEvent } from '../workspace/projects'
 import { under, VERSION_PATH, writeAtomic } from '../workspace/paths'
 import { noLinks } from '../workspace/workspace'
 import type { IpcContext } from '../index'
@@ -102,7 +102,7 @@ export function registerRender(ctx: IpcContext, handle: Handle): void {
       await mkdir(join(repo, 'builds', build, 'out', `${stem}_3d`), { recursive: true })
       await noLinks(dest)
       writeAtomic(dest, Buffer.from(data))
-      broadcast('builds:changed')
+      broadcast('builds:changed', await createBuildDeltaEvent(repo, build, ['summary', 'out']))
       return rel
     }
   )

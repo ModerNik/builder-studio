@@ -64,7 +64,14 @@ const state = {
 const broadcast = (channel: string, payload?: unknown): void =>
   state.win?.webContents.send(channel, payload)
 
-const jobs = new JobService((u: JobUpdate) => broadcast('jobs:update', u))
+const jobs = new JobService((u: JobUpdate) => {
+  broadcast('jobs:update', u)
+  if (u.kind === 'end') {
+    const job = jobs.list().find((j) => j.id === u.id)
+    if (job?.spec.build)
+      void projects.notifyBuild(resolved().workspace, job.spec.build, ['summary', 'out'])
+  }
+})
 const bridge = new PythonBridge()
 const partsBridge = new PythonBridge(true)
 const versionBridges = new Map<string, PythonBridge>()
@@ -101,7 +108,7 @@ const front = (): void => {
   if (state.win?.isMinimized()) state.win.restore()
   state.win?.focus()
 }
-const projects = new ProjectService(() => broadcast('builds:changed'))
+const projects = new ProjectService((event) => broadcast('builds:changed', event))
 const reviews = new ReviewQueue(
   (req) => {
     broadcast('review:request', req)
@@ -253,7 +260,7 @@ const workspaceOperation = async <T>(fn: () => Promise<T>, closeAgents = true): 
       await projects.watch(resolved().workspace)
     } finally {
       state.workspaceBusy = false
-      broadcast('builds:changed')
+      broadcast('builds:changed', { kind: 'full', reason: 'workspace-operation' })
     }
   }
 }
@@ -433,7 +440,7 @@ const saveSettings = (s: Settings, checked = false): Settings => {
     jobs.clear()
     state.appState = null
     if (!state.workspaceBusy) void projects.watch(now.workspace)
-    broadcast('builds:changed')
+    broadcast('builds:changed', { kind: 'full', reason: 'workspace-switch' })
   }
   return saved
 }

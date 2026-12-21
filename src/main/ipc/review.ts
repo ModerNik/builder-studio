@@ -3,7 +3,7 @@ import { existsSync } from 'fs'
 import { isAbsolute, join, relative, resolve } from 'path'
 import { z } from 'zod'
 import { ReviewRoundSchema } from '@shared/api'
-import { buildDir } from '../workspace/projects'
+import { buildDir, createBuildDeltaEvent } from '../workspace/projects'
 import { readFile } from 'fs/promises'
 import { listRounds, saveRound, writeDesign } from '../workspace/review'
 import { projectSettings, resolved } from '../app/settings'
@@ -15,15 +15,20 @@ import type { IpcContext } from '../index'
 import { none, RecentPaths, revealPath, type Handle } from './guard'
 
 export function registerReview(ctx: IpcContext, handle: Handle): void {
-  const { jobs, reviews, idle } = ctx
+  const { broadcast, jobs, reviews, idle } = ctx
   const exportedPaths = new RecentPaths()
   handle('review:list', z.string(), (build) => listRounds(resolved().workspace, build))
   handle(
     'review:save',
     z.object({ round: ReviewRoundSchema, requestId: z.string().nullable() }),
     async ({ round, requestId }) => {
-      const saved = await saveRound(resolved().workspace, round)
+      const repo = resolved().workspace
+      const saved = await saveRound(repo, round)
       if (requestId) reviews.answer(requestId, saved)
+      broadcast(
+        'builds:changed',
+        await createBuildDeltaEvent(repo, round.build, ['summary', 'design', 'review'])
+      )
       return saved
     }
   )
@@ -32,8 +37,14 @@ export function registerReview(ctx: IpcContext, handle: Handle): void {
   handle('design:read', z.string(), (build) =>
     readFile(join(buildDir(resolved().workspace, build), 'DESIGN.md'), 'utf8').catch(() => '')
   )
-  handle('design:write', z.object({ build: z.string(), base: z.string(), md: z.string() }), (a) =>
-    writeDesign(resolved().workspace, a.build, a.base, a.md)
+  handle(
+    'design:write',
+    z.object({ build: z.string(), base: z.string(), md: z.string() }),
+    async (a) => {
+      const repo = resolved().workspace
+      await writeDesign(repo, a.build, a.base, a.md)
+      broadcast('builds:changed', await createBuildDeltaEvent(repo, a.build, ['summary', 'design']))
+    }
   )
   handle('design:reveal', z.string(), (build) => {
     const dir = buildDir(resolved().workspace, build)
@@ -68,7 +79,11 @@ export function registerReview(ctx: IpcContext, handle: Handle): void {
       title: z.string().min(1),
       rows: z.array(z.tuple([z.string(), z.string()]))
     }),
-    (a) => appendResults(resolved().workspace, a.build, a.title, a.rows)
+    async (a) => {
+      const repo = resolved().workspace
+      await appendResults(repo, a.build, a.title, a.rows)
+      broadcast('builds:changed', await createBuildDeltaEvent(repo, a.build, ['summary', 'design']))
+    }
   )
   handle('ship:commit', z.object({ build: z.string(), message: z.string().min(1) }), (a) => {
     idle(a.build)

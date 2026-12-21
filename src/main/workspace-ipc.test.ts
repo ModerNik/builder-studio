@@ -96,15 +96,21 @@ vi.mock('./app/settings', () => ({
   pythonEnv: () => ({ MCB_WORKSPACE: state.settings!.workspace })
 }))
 vi.mock('./workspace/projects', () => ({
+  ALL_BUILD_AREAS: ['summary', 'design', 'review', 'refs', 'out', 'site'],
   buildDir: (workspace: string, name: string) => join(workspace, 'builds', name),
   projectMinecraftVersion: () => state.minecraftVersion,
   draftMinecraftVersion: () => '26.3',
   listBuilds: async () => [
     { name: 'starter', versions: [{ path: 'builds/starter/out/draft.litematic' }] }
   ],
+  createBuildDeltaEvent: async (_repo: string, build: string, areas: string[]) => ({
+    kind: 'delta',
+    changes: [{ build, summary: null, areas, events: ['ipc'] }]
+  }),
   ProjectService: class {
     watch = state.watch
     dispose = state.dispose
+    notifyBuild = vi.fn(async () => {})
   }
 }))
 vi.mock('./engine/jobs', () => ({
