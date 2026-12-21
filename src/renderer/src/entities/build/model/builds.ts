@@ -111,18 +111,42 @@ export const buildDisplayName = (
   id: string
 ): string => builds?.find((b) => b.name === id)?.displayName || id
 
-export type ShowRequest = { path: string | null; sheet: string | null; t: number }
+export type ShowCompareRequest = {
+  base: string
+  target: string
+  mode?: 'changes' | 'side-by-side'
+}
 
-const EMPTY_SHOW: ShowRequest = { path: null, sheet: null, t: 0 }
+export type ShowRequest = {
+  path: string | null
+  sheet: string | null
+  compare?: ShowCompareRequest | null
+  t: number
+}
 
-/** A one-shot request to open a version (MCP show) or preview sheet (show_sheet) in the workspace. */
+const EMPTY_SHOW: ShowRequest = { path: null, sheet: null, compare: null, t: 0 }
+
+/** A one-shot request to open a version (MCP show), preview sheet (show_sheet), or comparison in the workspace. */
 export const useShow = create<ShowRequest>(() => EMPTY_SHOW)
 
 export function matchShow(
   shown: ShowRequest,
   build: string
-): { path: string } | { sheet: string } | null {
+):
+  | { path: string }
+  | { sheet: string }
+  | { compare: { base: string; target: string; mode: 'changes' | 'side-by-side' } }
+  | null {
   const prefix = `builds/${build}/out/`
+  if (shown.compare?.base.startsWith(prefix) && shown.compare.target.startsWith(prefix)) {
+    return {
+      compare: {
+        base: shown.compare.base,
+        target: shown.compare.target,
+        mode: shown.compare.mode ?? 'changes'
+      }
+    }
+  }
   if (shown.path?.startsWith(prefix)) return { path: shown.path }
   if (shown.sheet?.startsWith(prefix)) return { sheet: shown.sheet }
   return null

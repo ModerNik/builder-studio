@@ -29,7 +29,10 @@ import { useWorkbench } from '@/widgets/workbench-shell/model/context'
 import { buildUrl } from '@/shared/lib/urls'
 import { useAvailability } from '@/entities/availability/model/availability'
 import { useBuild, useShow } from '@/entities/build/model/builds'
+import { versionName, type BuildVersion } from '@/entities/build/model/workspace'
 import { openSheetViewer } from '@/features/render-studio/model/store'
+import { variantArtifactScope } from '@/features/agent-chat/model/turn-artifacts'
+import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 import { useSettings } from '@/entities/settings/model/settings'
 import {
   busy,
@@ -58,7 +61,11 @@ export function Variants(): ReactElement {
   const mine = build === name ? Object.keys(lanes).sort() : []
   const [setup, setSetup] = useState(false)
   const [view, setView] = useState<string | undefined>()
-  const versions = useBuild(name).data?.versions
+  const buildData = useBuild(name).data
+  const versions = buildData?.versions
+  const settings = useSettings().data
+  const targetVersion =
+    buildData?.minecraftVersion ?? settings?.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
   const navigate = useNavigate()
   const working = mine.some((l) => lanes[l].state && busy(lanes[l].state!))
   const files = laneFiles(versions ?? [], mine)
@@ -144,6 +151,9 @@ export function Variants(): ReactElement {
               key={current}
               build={name}
               lane={current}
+              otherLanes={mine.filter((x) => x !== current)}
+              versions={versions}
+              targetVersion={targetVersion}
               data={lanes[current]}
               tries={round?.tries[current]}
             />
@@ -153,7 +163,16 @@ export function Variants(): ReactElement {
         <div className="min-h-0 flex-1 px-4 pb-4 [&>div]:h-full">
           <LaneColumns aria-label="Variant lanes" className="h-full">
             {mine.map((l) => (
-              <LaneColumn key={l} build={name} lane={l} data={lanes[l]} tries={round?.tries[l]} />
+              <LaneColumn
+                key={l}
+                build={name}
+                lane={l}
+                otherLanes={mine.filter((x) => x !== l)}
+                versions={versions}
+                targetVersion={targetVersion}
+                data={lanes[l]}
+                tries={round?.tries[l]}
+              />
             ))}
           </LaneColumns>
         </div>
@@ -371,16 +390,24 @@ function Setup({
 function LaneColumn({
   build,
   lane,
+  otherLanes,
+  versions,
+  targetVersion,
   data,
   tries
 }: {
   build: string
   lane: string
+  otherLanes: readonly string[]
+  versions?: readonly BuildVersion[]
+  targetVersion: string
   data: Lane
   tries?: string
 }): ReactElement {
   const navigate = useNavigate()
-  const available = useAvailability().data?.features.variants.ok
+  const availability = useAvailability().data
+  const available = availability?.features.variants.ok
+  const engine = !!availability?.features.engine.ok
   const linter = useSettings().data?.linter ?? DEFAULT_LINTER_SETTINGS
   const s = data.state
   const running = !!s && busy(s)
@@ -419,6 +446,12 @@ function LaneColumn({
       )}
       <Transcript
         scrollKey={`variant:${build}:${lane}`}
+        artifactScope={variantArtifactScope(build, lane)}
+        lane={lane}
+        otherLanes={otherLanes}
+        versions={versions}
+        targetVersion={targetVersion}
+        engine={engine}
         className="min-h-0 flex-1"
         items={data.items}
         asks={data.asks}
@@ -434,8 +467,27 @@ function LaneColumn({
             openSheetViewer({ build, path, mtime: Date.now() })
             return
           }
-          useShow.setState({ path, sheet: null, t: Date.now() })
+          useShow.setState({ path, sheet: null, compare: null, t: Date.now() })
           void navigate({ to: '/build/$name', params: { name: build } })
+        }}
+        onCompareFile={(base, target) => {
+          const build = /^builds\/(.+?)\/out\//.exec(target)?.[1]
+          if (!build) return
+          useShow.setState({
+            path: null,
+            sheet: null,
+            compare: { base, target, mode: 'changes' },
+            t: Date.now()
+          })
+          void navigate({ to: '/build/$name', params: { name: build } })
+        }}
+        onReviewFile={(path) => {
+          const build = /^builds\/(.+?)\/out\//.exec(path)?.[1]
+          if (!build) return
+          useReview
+            .getState()
+            .set(build, { ...blank([path]), question: `Review ${versionName(path)}` })
+          void navigate({ to: '/build/$name/review', params: { name: build } })
         }}
         lintProblems={(counts) =>
           linter.enabled && hasEnabledLintRule(linter.rules)
