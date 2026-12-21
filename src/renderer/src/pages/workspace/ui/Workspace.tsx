@@ -138,6 +138,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         title: 'Editor',
         icon: PencilRuler,
         keys: 'Ctrl+I',
+        scope: 'workspace',
         size: '--dock-editor',
         defaultOpen: true,
         content: editorPanel.content
@@ -148,6 +149,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         title: 'Activity',
         icon: Activity,
         keys: 'Ctrl+`',
+        scope: 'workspace',
         size: '--dock-activity',
         badge: activityBadgeTone ? 'dot' : undefined,
         badgeTone: activityBadgeTone,

@@ -45,6 +45,7 @@ export function WorkbenchShell({
   panels,
   skipLabel = 'Skip to the screen',
   shortcuts = true,
+  onCustomizeShortcuts,
   preview,
   className,
   children
@@ -57,6 +58,7 @@ export function WorkbenchShell({
   panels: WorkbenchPanel[]
   skipLabel?: string
   shortcuts?: boolean
+  onCustomizeShortcuts?: () => void
   /** Kit preview: draws the caption inset at a fixed width, without a window drag region, and no landmarks. */
   preview?: { captionInset: number }
   className?: string
@@ -136,7 +138,7 @@ export function WorkbenchShell({
               keys: p.keys!,
               label: p.title,
               category: 'Panels' as const,
-              scope: 'build' as const,
+              scope: p.scope ?? ('build' as const),
               keywords: ['panel', 'dock', 'toggle', p.id, p.title.toLowerCase()],
               icon: p.icon,
               run: () => dock({ type: 'toggle', id: p.id })
@@ -335,14 +337,19 @@ export function WorkbenchShell({
             <ShortcutsDialog
               open={help}
               onOpenChange={setHelp}
+              onCustomize={preview ? undefined : onCustomizeShortcuts}
               container={preview ? rootEl : undefined}
-              extra={[
-                {
-                  keys: `Ctrl+1`,
-                  label: `Screen by position (Ctrl 1 to ${Math.min(screens.length, 7)})`,
-                  group: 'Screens'
-                }
-              ]}
+              extra={
+                screens.length > 0
+                  ? [
+                      {
+                        keys: `Ctrl+1`,
+                        label: `Screen by position (Ctrl 1 to ${Math.min(screens.length, 7)})`,
+                        group: 'Screens'
+                      }
+                    ]
+                  : []
+              }
             />
           </Suspense>
         )}

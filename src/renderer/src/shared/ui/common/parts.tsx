@@ -1,7 +1,7 @@
 import { forwardRef, type ComponentProps, type ReactElement } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
-import { executeCommand, useCommand } from '@/shared/lib/commands'
+import { executeCommand, useCommand, useCommandKeys } from '@/shared/lib/commands'
 import { ariaKeyShortcuts, formatKeys } from '@/shared/lib/shortcuts'
 import { Tip } from './Tip'
 import { chromeButton } from './styles'
@@ -78,7 +78,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
   ref
 ) {
   const cmd = useCommand(commandId)
-  const resolvedKeys = keys ?? cmd?.keys
+  const resolvedKeys = useCommandKeys(commandId, keys)
   const resolvedDisabled = disabled ?? (cmd ? !cmd.enabled : undefined)
   const handleClick =
     onClick ?? (commandId ? () => void executeCommand(commandId, 'button') : undefined)

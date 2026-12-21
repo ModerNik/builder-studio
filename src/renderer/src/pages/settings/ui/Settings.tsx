@@ -4,6 +4,7 @@ import {
   Bot,
   Cable,
   Gamepad2,
+  Keyboard,
   ScanSearch,
   Settings2,
   SlidersHorizontal,
@@ -22,6 +23,7 @@ import {
   type Section
 } from '@/entities/availability/model/setupIssues'
 import { General } from './General'
+import { Shortcuts } from './Shortcuts'
 import { Minecraft } from './Minecraft'
 import { Linter } from './Linter'
 import { Ai } from './Ai'
@@ -35,6 +37,11 @@ const SECTION: Record<Section, { label: string; icon: typeof Bot; lead: string }
     label: 'General',
     icon: Settings2,
     lead: 'How the app looks, where your builds are kept, and app updates.'
+  },
+  shortcuts: {
+    label: 'Keyboard shortcuts',
+    icon: Keyboard,
+    lead: 'Customize shortcuts by command, review conflicts by scope, and reset to defaults.'
   },
   minecraft: {
     label: 'Minecraft',
@@ -131,6 +138,7 @@ export function SettingsPage(): ReactElement {
             }
           />
           {section === 'general' && <General settings={data} />}
+          {section === 'shortcuts' && <Shortcuts settings={data} />}
           {section === 'minecraft' && <Minecraft settings={data} />}
           {section === 'linter' && <Linter settings={data} />}
           {section === 'ai' && <Ai settings={data} />}

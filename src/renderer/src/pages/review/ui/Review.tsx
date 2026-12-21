@@ -83,6 +83,7 @@ export function Review(): ReactElement {
     title: 'Review',
     icon: ClipboardCheck,
     keys: 'Ctrl+I',
+    scope: 'review',
     size: '--dock-review',
     defaultOpen: true
   })
