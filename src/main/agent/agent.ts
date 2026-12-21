@@ -22,6 +22,7 @@ import {
   type AgentSession,
   type AgentState,
   type Effort,
+  type HistoryPage,
   type McpStatus,
   type PermissionAsk,
   type Permit,
@@ -33,6 +34,7 @@ import { guard, ruleAllows, suggestRule } from './permissions'
 import { laneGuard } from './lanes'
 import { pythonEnv } from '../app/settings'
 import { agentResources } from './agent-resources'
+import { sliceHistoryMessages } from './history-page'
 import { claudeEvents } from './claude-events'
 import { claudePrerequisites } from './provider-config'
 import { filesText, imageType, splitAttachments } from '../workspace/refs'
@@ -575,6 +577,13 @@ export class AgentService {
   async history(id: string): Promise<AgentMsg[]> {
     const msgs = await (await sdk()).getSessionMessages(id, { dir: this.d.settings().workspace })
     return msgs.flatMap((m) => claudeEvents({ ...m }))
+  }
+
+  async historyPage(
+    id: string,
+    opts?: { cursor?: string | null; limit?: number }
+  ): Promise<HistoryPage> {
+    return sliceHistoryMessages(await this.history(id), opts)
   }
 
   private async findMessage(
