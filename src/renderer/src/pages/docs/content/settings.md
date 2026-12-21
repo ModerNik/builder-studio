@@ -42,7 +42,7 @@ skips automatic checks in the workspace and makes the lint step optional in **Ex
 
 ## AI assistant
 
-The provider (Claude, Codex or Ollama), its status, the Anthropic API key for Claude (saved
+The provider (Claude, Codex, Antigravity or Ollama), its installation and sign-in status, the Claude Code account option, the Anthropic API key for Claude (saved
 encrypted, shown only as set or not set), Ollama's server address and model,
 and **Variants drafted at once** (2–6, default 3). See [AI assistant](ai-assistant.md).
 
@@ -116,7 +116,8 @@ Older settings files are migrated automatically and backed up to `settings.json.
 | `schematics`       | path                                                      | `""`                                    | Export destination                                                               |
 | `jar`              | path                                                      | `""`                                    | Minecraft client jar                                                             |
 | `claude`           | path                                                      | `""` (detected)                         | `claude.exe`                                                                     |
-| `provider`         | `"claude"` \| `"codex"` \| `"ollama"`                     | `"claude"`                              | AI assistant                                                                     |
+| `provider`         | `"claude"` \| `"codex"` \| `"antigravity" \| "ollama"`                     | `"claude"`                              | AI assistant                                                                     |
+| `claudeAuth` | `"cli"` or `"apiKey"` | `"cli"` on new installs | Existing settings keep API billing until you switch |
 | `codex`            | path                                                      | `""` (detected)                         | `codex.exe`                                                                      |
 | `gitBash`          | path                                                      | `""` (detected)                         | Git Bash, needed by Claude Code on Windows                                       |
 | `ollamaEndpoint`   | URL                                                       | `"http://127.0.0.1:11434"`              | Ollama server                                                                    |

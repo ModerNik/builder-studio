@@ -6,7 +6,7 @@ export const PROJECT_NAME_MAX_LENGTH = 100
 export const MCP_PORT = 7341
 export const MCP_URL = `http://127.0.0.1:${MCP_PORT}/mcp`
 
-export const PROVIDERS = ['claude', 'codex', 'ollama'] as const
+export const PROVIDERS = ['claude', 'codex', 'antigravity', 'ollama'] as const
 export type Provider = (typeof PROVIDERS)[number]
 // the Claude SDK's PermissionMode names: Manual, Accept edits, Auto (a classifier approves), Plan
 export const MODES = ['default', 'acceptEdits', 'auto', 'plan'] as const
@@ -42,6 +42,15 @@ const CODEX = {
 export const CAPABILITIES: Record<Provider, AgentCapabilities> = {
   claude: CLAUDE,
   codex: CODEX,
+  antigravity: {
+    ...CODEX,
+    variants: false,
+    fork: false,
+    compact: false,
+    effort: false,
+    mcpToggle: false,
+    modes: CLAUDE.modes
+  },
   ollama: { ...CODEX, effort: false }
 }
 export const SETUP_STEPS = ['welcome', 'workspace', 'runtime', 'minecraft', 'ai', 'verify'] as const

@@ -404,7 +404,7 @@ const saveSettings = (s: Settings, checked = false): Settings => {
     JSON.stringify(old.minecraftFiles) !== JSON.stringify(next.minecraftFiles)
   if (changed && !checked) servicesIdle()
   const providerChanged = (
-    ['provider', 'codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const
+    ['provider', 'claudeAuth', 'codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const
   ).some((key) => old[key] !== next[key])
   if (
     providerChanged &&
@@ -596,6 +596,7 @@ app.whenReady().then(() => {
     imports.cancel()
     runtime.cancel()
     disposeWorldPool()
+    void agent.cancelLogin().catch(() => {})
     mcp.close()
     agent.closeAll()
     variants.closeAll()

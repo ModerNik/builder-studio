@@ -53,7 +53,10 @@ export {
 export const ProviderSchema = z.enum(PROVIDERS)
 export const SessionRefSchema = z.object({ provider: ProviderSchema, id: z.uuid() })
 export type SessionRef = z.infer<typeof SessionRefSchema>
+export type ProviderInstall = 'claude' | 'codex' | 'antigravity' | 'gitBash'
 export interface ProviderDiagnostic {
+  install?: ProviderInstall
+  signIn?: boolean
   provider: Provider
   ok: boolean
   detail: string
@@ -135,6 +138,7 @@ export const SettingsSchema = z.object({
     )
     .optional(),
   claude: z.string().default(''), // claude.exe; empty = detected (main/detect.ts)
+  claudeAuth: z.enum(['cli', 'apiKey']).default('apiKey'),
   provider: ProviderSchema.default('claude'),
   codex: z.string().default(''), // codex.exe; empty = detected (main/detect.ts)
   gitBash: z.string().default(''), // Claude's separate Windows prerequisite, never MinGit
@@ -1002,7 +1006,8 @@ export interface StudioApi {
   }
   agent: {
     diagnose(): Promise<ProviderDiagnostic[]>
-    login(): Promise<void> // Codex only: Sign in with ChatGPT
+    install(tool: ProviderInstall): Promise<void>
+    login(): Promise<void>
     cancelLogin(): Promise<void>
     hasApiKey(): Promise<boolean> // whether an Anthropic API key is saved; the key is never sent back
     setApiKey(key: string): Promise<void> // '' removes it
@@ -1191,6 +1196,7 @@ export type Channel =
   | 'bridge:log'
   | 'agent:send'
   | 'agent:diagnose'
+  | 'agent:install'
   | 'agent:login'
   | 'agent:cancelLogin'
   | 'agent:hasApiKey'
