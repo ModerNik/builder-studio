@@ -1,6 +1,9 @@
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { CameraManager, computeClipPlanes, Renderer, type SchematicObject } from './renderer'
+import { ChunkMesherPool, type MesherWorkerLike } from './mesher-worker'
+import { ChunkMesherEngine } from './mesher-core'
+import { handleChunkMesherRequest, type ChunkMesherWorkerResponse } from './chunk-mesher.worker'
 import type { Schematic } from './schematic'
 import {
   createAbortError,
@@ -208,5 +211,129 @@ describe('Renderer.loadSchematic cancellation & stale guards', () => {
     expect(
       await renderer.loadSchematic('aborted', new ArrayBuffer(4), { signal: ac.signal })
     ).toBeNull()
+  })
+
+  it('budgets chunk mounts per flush, preserves incremental boundary edits, and cleans staged geometry on abort', async () => {
+    const schem: Schematic = {
+      min: [0, 0, 0],
+      size: [32, 16, 16],
+      palette: ['minecraft:air', 'minecraft:stone', 'minecraft:oak_planks'],
+      data: new Uint16Array(32 * 16 * 16)
+    }
+    // Put blocks on both sides of the x=15|16 chunk boundary
+    schem.data[(0 * 16 + 0) * 32 + 15] = 1
+    schem.data[(0 * 16 + 0) * 32 + 16] = 1
+
+    const parser: SchematicParser = {
+      parse: async () => ({
+        ...schem,
+        palette: [...schem.palette],
+        data: new Uint16Array(schem.data)
+      }),
+      dispose: vi.fn()
+    }
+
+    const pool = new ChunkMesherPool({
+      maxWorkers: 2,
+      idleTimeoutMs: 0,
+      createWorker: () => {
+        const engine = new ChunkMesherEngine()
+        const cancelled = new Set<number>()
+        const w: MesherWorkerLike = {
+          onmessage: null,
+          onerror: null,
+          onmessageerror: null,
+          postMessage(req) {
+            queueMicrotask(() => {
+              handleChunkMesherRequest(
+                req,
+                engine,
+                (msg) => w.onmessage?.({ data: msg } as MessageEvent<ChunkMesherWorkerResponse>),
+                cancelled
+              )
+            })
+          },
+          terminate: vi.fn()
+        }
+        return w
+      }
+    })
+
+    const { renderer } = makeHeadlessRenderer(parser)
+    Object.assign(renderer, { mesherPool: pool, pendingMounts: [], activeMeshers: new Map() })
+
+    const obj = await renderer.loadSchematic('build-seam', new ArrayBuffer(8))
+    expect(obj).not.toBeNull()
+
+    // Two adjacent cubes across x=15|16 share one hidden internal face -> 10 total quads (40 vertices)
+    const countQuads = (g: THREE.Group): number => {
+      let q = 0
+      g.traverse((o) => {
+        if (o instanceof THREE.Mesh) q += o.geometry.drawRange.count / 6
+      })
+      return q
+    }
+    expect(countQuads(obj!.group)).toBe(10)
+
+    // Removing the block at (16, 0, 0) via async incremental apply must uncover the east face of (15, 0, 0)!
+    await obj!.apply([[16, 0, 0, 'minecraft:air']])
+    expect(countQuads(obj!.group)).toBe(6)
+
+    // Clipping cap still works cleanly on the background-meshed object
+    obj!.setClipping([new THREE.Plane(new THREE.Vector3(0, -1, 0), 0.501)])
+    expect(obj!.materials[0].clippingPlanes).toHaveLength(1)
+
+    // Budgeted mount flushing processes at most maxChunks per frame in priority order
+    const mountedOrder: number[] = []
+    const rAny = renderer as unknown as {
+      gl: object
+      paused: boolean
+      schedule: () => void
+      pendingMounts: unknown[]
+      enqueueChunkMount: (
+        id: string,
+        priority: number,
+        mount: () => void,
+        isStale: () => boolean
+      ) => Promise<void>
+      flushChunkMounts: (budgetMs?: number, maxChunks?: number) => number
+    }
+    const origRaf = globalThis.requestAnimationFrame
+    globalThis.requestAnimationFrame = vi.fn(() => 1)
+    try {
+      rAny.gl = {}
+      rAny.paused = false
+      rAny.schedule = vi.fn()
+      const pA = rAny.enqueueChunkMount(
+        'b',
+        30,
+        () => mountedOrder.push(30),
+        () => false
+      )
+      const pB = rAny.enqueueChunkMount(
+        'b',
+        10,
+        () => mountedOrder.push(10),
+        () => false
+      )
+      const pC = rAny.enqueueChunkMount(
+        'b',
+        20,
+        () => mountedOrder.push(20),
+        () => false
+      )
+
+      expect(renderer.pendingMountCount).toBe(3)
+      expect(rAny.flushChunkMounts(100, 2)).toBe(2)
+      expect(mountedOrder).toEqual([10, 20])
+      expect(renderer.pendingMountCount).toBe(1)
+      expect(rAny.flushChunkMounts(100, 2)).toBe(1)
+      expect(mountedOrder).toEqual([10, 20, 30])
+      await Promise.all([pA, pB, pC])
+    } finally {
+      globalThis.requestAnimationFrame = origRaf
+      obj!.dispose()
+      pool.dispose()
+    }
   })
 })

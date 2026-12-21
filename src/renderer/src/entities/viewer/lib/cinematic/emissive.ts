@@ -110,7 +110,9 @@ export async function buildEmissiveLayer(
   schematic: Schematic,
   resources: Resources | null,
   colors: BlockColorMap | null,
-  maxClusters = 6
+  maxClusters = 6,
+  stale?: () => boolean,
+  signal?: AbortSignal
 ): Promise<EmissiveLayer> {
   const paletteSpecs = schematic.palette.map((state) => emissiveInfo(state))
   const hasAny = paletteSpecs.some(Boolean)
@@ -208,7 +210,20 @@ export async function buildEmissiveLayer(
     }
     // Cull emissive faces against the full schematic so buried glow faces never bleed through solid walls.
     const mesher = new Mesher(subSchematic, resources, colors, schematic.data)
-    await mesher.build(group, materials)
+    const built = await mesher.build(group, materials, undefined, stale, {
+      signal,
+      tier: 2
+    })
+    if (!built || stale?.() || signal?.aborted) {
+      disposeObject(group, { materials: false, remove: true })
+      return {
+        group,
+        materials,
+        clusters: [],
+        blockCount: 0,
+        dispose: () => materials.forEach((m) => m.dispose())
+      }
+    }
     group.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.castShadow = false
