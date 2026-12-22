@@ -1,4 +1,15 @@
 import { z } from 'zod'
+import {
+  defineIpcContract,
+  type IpcAuthMetadata,
+  type IpcContract,
+  type IpcContractAuth,
+  type IpcContractChannel,
+  type IpcContractRequest,
+  type IpcContractResponse,
+  type IpcPathPolicy,
+  type IpcSenderPolicy
+} from './ipc-contract'
 import { EXPORT_FORMATS, isMinecraftVersion } from './minecraft'
 import { buildFolderIssue, projectNameIssue } from './project-name'
 import {
@@ -379,10 +390,65 @@ export interface ReviewRequest {
   parts: string[]
 }
 
-export interface SavedRound {
-  round: ReviewRound
-  path: string // repo-relative review/round_N.json
+export {
+  defineIpcContract,
+  type IpcAuthMetadata,
+  type IpcContract,
+  type IpcContractAuth,
+  type IpcContractChannel,
+  type IpcContractRequest,
+  type IpcContractResponse,
+  type IpcPathPolicy,
+  type IpcSenderPolicy
 }
+
+export const ReviewSaveRequestSchema = z.object({
+  round: ReviewRoundSchema,
+  requestId: z.string().min(1).nullable()
+})
+
+export const SavedRoundSchema = z.object({
+  round: ReviewRoundSchema,
+  path: RepoPath
+})
+
+/** Pilot contract-driven IPC operation: derives request/response types, Zod validation, and auth/path checks. */
+export const ReviewSaveContract = defineIpcContract<
+  'review:save',
+  typeof ReviewSaveRequestSchema,
+  typeof SavedRoundSchema,
+  Feature
+>({
+  channel: 'review:save',
+  request: ReviewSaveRequestSchema,
+  response: SavedRoundSchema,
+  auth: {
+    sender: 'main-window',
+    feature: 'browse',
+    requireWorkspace: true,
+    allowDuringWorkspaceBusy: false,
+    blockDuringRuntimeBusy: false,
+    paths: {
+      build: ({ round }) => round.build,
+      repoPaths: ({ round }) => [
+        ...round.files.flatMap((f) => [f.path, f.sheet]),
+        ...round.pins.map((p) => ('sheet' in p ? p.sheet : null))
+      ]
+    }
+  }
+})
+
+export const IPC_CONTRACTS = {
+  'review:save': ReviewSaveContract
+} as const
+
+export type IpcContracts = typeof IPC_CONTRACTS
+export type ContractChannel = keyof IpcContracts
+export type ContractRequest<C extends ContractChannel> = IpcContractRequest<IpcContracts[C]>
+export type ContractResponse<C extends ContractChannel> = IpcContractResponse<IpcContracts[C]>
+
+export type ReviewSaveRequest = ContractRequest<'review:save'>
+export type SavedRound = ContractResponse<'review:save'>
 
 /** What the renderer reports to main for the MCP status() tool. */
 export const AppStateSchema = z.object({
@@ -1055,7 +1121,10 @@ export interface StudioApi {
   }
   review: {
     list(build: string): Promise<ReviewRound[]>
-    save(round: ReviewRound, requestId: string | null): Promise<SavedRound> // main numbers the round
+    save(
+      round: ContractRequest<'review:save'>['round'],
+      requestId: ContractRequest<'review:save'>['requestId']
+    ): Promise<ContractResponse<'review:save'>> // main numbers the round
     cancel(requestId: string): Promise<void> // the agent's request_review returns without a round
     pending(): Promise<ReviewRequest[]>
     onRequest(cb: (r: ReviewRequest) => void): () => void
@@ -1252,6 +1321,7 @@ export interface PerfSample {
 }
 
 export type Channel =
+  | ContractChannel
   | 'window:state'
   | 'window:minimize'
   | 'window:toggleMaximize'
@@ -1296,7 +1366,6 @@ export type Channel =
   | 'jobs:cancel'
   | 'jobs:list'
   | 'review:list'
-  | 'review:save'
   | 'review:cancel'
   | 'review:pending'
   | 'design:read'
