@@ -33,6 +33,20 @@ describe('readSchematic', () => {
     expect(blockAt(s, -1, 0, 0)).toBeNull()
     expect(blockAt(s, 0, s.size[1], 0)).toBeNull()
   })
+
+  it('rejects empty, corrupt gzip, truncated NBT, and unknown schematic payloads with clear errors', async () => {
+    await expect(readSchematic(new Uint8Array())).rejects.toThrow(/Empty schematic buffer/)
+    await expect(readSchematic(new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0xff]))).rejects.toThrow(
+      /Malformed gzip schematic/
+    )
+    await expect(readSchematic(new Uint8Array([0x01, 0x00]))).rejects.toThrow(/not an NBT compound/)
+    // Compound tag (10) with truncated name length
+    await expect(readSchematic(new Uint8Array([10, 0x00]))).rejects.toThrow(/Truncated NBT/)
+    // Valid empty root compound -> unrecognized schematic
+    await expect(readSchematic(new Uint8Array([10, 0, 0, 0]))).rejects.toThrow(
+      /unrecognized schematic/
+    )
+  })
 })
 
 describe('setBlock and grow', () => {

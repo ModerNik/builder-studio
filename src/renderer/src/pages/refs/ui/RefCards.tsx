@@ -46,10 +46,10 @@ function EditCardFrame(p: {
     >
       {p.children}
       <div className="flex justify-end gap-2">
-        <Button type="button" size="sm" variant="ghost" onClick={p.onCancel}>
+        <Button type="button" variant="ghost" onClick={p.onCancel}>
           Cancel
         </Button>
-        <Button type="button" size="sm" disabled={p.saving || !p.canSave} onClick={p.onSave}>
+        <Button type="button" disabled={p.saving || !p.canSave} onClick={p.onSave}>
           {p.saving ? 'Saving…' : 'Save'}
         </Button>
       </div>

@@ -1,10 +1,8 @@
-import type { Provider, ProviderDiagnostic } from '@shared/api'
+import type { Provider } from '@shared/api'
 
 export const PROVIDER_TEXT: Record<Provider, { name: string; meta: string }> = {
-  claude: { name: 'Claude', meta: 'Anthropic · your own API key · runs online' },
-  codex: { name: 'Codex', meta: 'OpenAI · runs online' },
+  claude: { name: 'Claude', meta: 'Anthropic · Claude Code account or API key' },
+  antigravity: { name: 'Antigravity', meta: 'Google · Antigravity CLI' },
+  codex: { name: 'Codex', meta: 'OpenAI · ChatGPT account' },
   ollama: { name: 'Ollama', meta: 'Runs on your PC · uses a server you already run' }
 }
-
-export const signInNeeded = (p: ProviderDiagnostic): boolean =>
-  !p.ok && /sign|log ?in|auth/i.test(p.detail)

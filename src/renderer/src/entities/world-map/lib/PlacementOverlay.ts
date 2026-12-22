@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
 import {
-  readSchematic,
+  isAbortError,
+  parseSchematic,
   SchematicObject,
   type BlockColorMap,
   type Resources,
@@ -82,10 +83,12 @@ export class PlacementOverlay {
 
   private loadedSrc: string | null = null
   private loadedSchematic: Schematic | null = null
+  private loadController: AbortController | null = null
   private buildObj: SchematicObject | null = null
   private resources: Resources | null = null
   private colors: BlockColorMap | null = null
   private remeshGen = 0
+  private remeshController: AbortController | null = null
   private draggingHandle = false
 
   private onOriginDrag?: (origin: Vec3) => void
@@ -173,8 +176,12 @@ export class PlacementOverlay {
 
   async setBuildSrc(src: string | null): Promise<void> {
     if (src === this.loadedSrc) return
+    this.loadController?.abort()
+    this.loadController = null
     this.loadedSrc = src
     this.remeshGen++
+    this.remeshController?.abort()
+    this.remeshController = null
     this.disposeBuildMesh()
     this.loadedSchematic = null
     this.onBuildLoaded?.(null)
@@ -183,24 +190,36 @@ export class PlacementOverlay {
       this.worldScene.invalidate()
       return
     }
+    const ac = new AbortController()
+    this.loadController = ac
     try {
-      const res = await fetch(src)
-      if (!res.ok || this.loadedSrc !== src) return
-      const schem = await readSchematic(await res.arrayBuffer())
-      if (this.loadedSrc !== src) return
+      const res = await fetch(src, { signal: ac.signal })
+      if (!res.ok || this.loadedSrc !== src || ac.signal.aborted) return
+      const schem = await parseSchematic(await res.arrayBuffer(), {
+        signal: ac.signal,
+        stale: () => this.loadedSrc !== src,
+        transfer: true
+      })
+      if (this.loadedSrc !== src || ac.signal.aborted) return
       this.loadedSchematic = schem
       this.buildSize = [...schem.size]
       this.onBuildLoaded?.([...schem.size])
       await this.remeshBuild(schem)
       this.rebuildOutlines()
       this.worldScene.invalidate()
-    } catch {
+    } catch (err) {
+      if (isAbortError(err)) return
       // Ignore unreadable drafts; footprint box still works
+    } finally {
+      if (this.loadController === ac) this.loadController = null
     }
   }
 
   private async remeshBuild(schem: Schematic): Promise<void> {
     const gen = ++this.remeshGen
+    this.remeshController?.abort()
+    const ac = new AbortController()
+    this.remeshController = ac
     this.disposeBuildMesh()
     const obj = new SchematicObject('placed-build', schem, this.resources)
     const mesher = new Mesher(schem, this.resources, this.colors)
@@ -209,8 +228,14 @@ export class PlacementOverlay {
       obj.group,
       obj.materials,
       undefined,
-      () => gen !== this.remeshGen || this.loadedSchematic !== schem
+      () => gen !== this.remeshGen || this.loadedSchematic !== schem || ac.signal.aborted,
+      {
+        signal: ac.signal,
+        camera: this.worldScene.activeCamera,
+        tier: 1
+      }
     )
+    if (this.remeshController === ac) this.remeshController = null
     if (!ok || gen !== this.remeshGen || this.loadedSchematic !== schem) {
       obj.dispose()
       return
@@ -403,6 +428,10 @@ export class PlacementOverlay {
   }
 
   dispose(): void {
+    this.loadController?.abort()
+    this.loadController = null
+    this.remeshController?.abort()
+    this.remeshController = null
     this.remeshGen++
     this.loadedSrc = null
     this.loadedSchematic = null

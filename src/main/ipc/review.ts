@@ -2,38 +2,28 @@ import { shell } from 'electron'
 import { existsSync } from 'fs'
 import { isAbsolute, join, relative, resolve } from 'path'
 import { z } from 'zod'
-import { ReviewRoundSchema } from '@shared/api'
+import { ReviewSaveContract } from '@shared/api'
 import { buildDir } from '../workspace/projects'
-import { readFile } from 'fs/promises'
-import { listRounds, saveRound, writeDesign } from '../workspace/review'
 import { projectSettings, resolved } from '../app/settings'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
-import { appendResults, commitBuild, finalizeStaged, validateExportDir } from '../workspace/ship'
+import { commitBuild, finalizeStaged, validateExportDir } from '../workspace/ship'
 import { under } from '../workspace/paths'
 import { installedGit } from '../runtime/runtime'
 import type { IpcContext } from '../index'
 import { none, RecentPaths, revealPath, type Handle } from './guard'
 
 export function registerReview(ctx: IpcContext, handle: Handle): void {
-  const { jobs, reviews, idle } = ctx
+  const { jobs, reviewService, idle } = ctx
   const exportedPaths = new RecentPaths()
-  handle('review:list', z.string(), (build) => listRounds(resolved().workspace, build))
-  handle(
-    'review:save',
-    z.object({ round: ReviewRoundSchema, requestId: z.string().nullable() }),
-    async ({ round, requestId }) => {
-      const saved = await saveRound(resolved().workspace, round)
-      if (requestId) reviews.answer(requestId, saved)
-      return saved
-    }
+  handle('review:list', z.string(), (build) => reviewService.listRounds(build))
+  handle.contract(ReviewSaveContract, ({ round, requestId }) =>
+    reviewService.saveRound({ round, requestId })
   )
-  handle('review:cancel', z.string(), (id) => reviews.answer(id, null))
-  handle('review:pending', none, () => reviews.list())
-  handle('design:read', z.string(), (build) =>
-    readFile(join(buildDir(resolved().workspace, build), 'DESIGN.md'), 'utf8').catch(() => '')
-  )
+  handle('review:cancel', z.string(), (id) => reviewService.cancelReview(id))
+  handle('review:pending', none, () => reviewService.pendingReviews())
+  handle('design:read', z.string(), (build) => reviewService.readDesign(build))
   handle('design:write', z.object({ build: z.string(), base: z.string(), md: z.string() }), (a) =>
-    writeDesign(resolved().workspace, a.build, a.base, a.md)
+    reviewService.writeDesign(a)
   )
   handle('design:reveal', z.string(), (build) => {
     const dir = buildDir(resolved().workspace, build)
@@ -68,7 +58,9 @@ export function registerReview(ctx: IpcContext, handle: Handle): void {
       title: z.string().min(1),
       rows: z.array(z.tuple([z.string(), z.string()]))
     }),
-    (a) => appendResults(resolved().workspace, a.build, a.title, a.rows)
+    async (a) => {
+      await reviewService.appendResults(a)
+    }
   )
   handle('ship:commit', z.object({ build: z.string(), message: z.string().min(1) }), (a) => {
     idle(a.build)

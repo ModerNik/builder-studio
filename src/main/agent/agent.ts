@@ -1,7 +1,4 @@
-// Runs the user's unmodified `claude` binary with ANTHROPIC_API_KEY, which Claude Code prefers over any
-// subscription login; subscription sessions are rejected before the first turn and on init (subscription users
-// connect via the companion MCP server instead). Keeps the user's CLAUDE_CONFIG_DIR so their settings, skills,
-// and sessions remain visible—key precedence and the init guard already keep subscriptions out.
+// The signed-in CLI and explicit API key are separate billing choices. Never fall back between them.
 import { existsSync, readdirSync, readFileSync } from 'fs'
 import { randomUUID } from 'crypto'
 import { homedir } from 'os'
@@ -13,20 +10,23 @@ import type {
   Query,
   SDKUserMessage
 } from '@anthropic-ai/claude-agent-sdk'
-import type {
-  AgentCommand,
-  AgentModel,
-  AgentMode,
-  AgentMsg,
-  AgentRewindPoint,
-  AgentSend,
-  AgentSession,
-  AgentState,
-  Effort,
-  McpStatus,
-  PermissionAsk,
-  Permit,
-  Settings
+import {
+  CAPABILITIES,
+  type AgentCapabilities,
+  type AgentCommand,
+  type AgentModel,
+  type AgentMode,
+  type AgentMsg,
+  type AgentRewindPoint,
+  type AgentSend,
+  type AgentSession,
+  type AgentState,
+  type Effort,
+  type HistoryPage,
+  type McpStatus,
+  type PermissionAsk,
+  type Permit,
+  type Settings
 } from '@shared/api'
 import { STUDIO_TOOLS, type McpDeps } from './mcp'
 import { AskQueue, offState, parseQuestions, targetInstruction, trimAnswers } from './ask-queue'
@@ -34,6 +34,7 @@ import { guard, ruleAllows, suggestRule } from './permissions'
 import { laneGuard } from './lanes'
 import { pythonEnv } from '../app/settings'
 import { agentResources } from './agent-resources'
+import { sliceHistoryMessages } from './history-page'
 import { claudeEvents } from './claude-events'
 import { claudePrerequisites } from './provider-config'
 import { filesText, imageType, splitAttachments } from '../workspace/refs'
@@ -58,11 +59,17 @@ const MODELS = [
   { value: 'haiku', name: 'Haiku' }
 ]
 
-/** init apiKeySource values that mean a Claude subscription or claude.ai login: never used here. */
+/** Sources reported by Claude Code for its locally managed account. */
 const SUBSCRIPTION: readonly string[] = ['none', 'oauth', '/login managed key']
 const SUBSCRIBED = 'Claude tried to use a subscription login, so the session was ended.'
-export const NO_KEY =
-  'Claude needs your own Anthropic API key. Add it in Settings → AI, or connect Claude Code or Claude Desktop to Builder Studio over MCP to use your subscription.'
+export const NO_KEY = 'Choose Claude Code sign-in or add your Anthropic API key in Settings → AI.'
+function billingError(source: string | undefined, local: boolean): string | null {
+  if (local)
+    return SUBSCRIPTION.includes(source ?? 'none')
+      ? null
+      : 'Claude Code reported a different billing source. Check your CLI login and API key settings.'
+  return SUBSCRIPTION.includes(source ?? 'none') ? SUBSCRIBED + ' ' + NO_KEY : null
+}
 
 function inbox(): {
   push(m: SDKUserMessage): void
@@ -130,14 +137,15 @@ export interface AgentDeps {
   addRule(build: string, rule: string): void
   tools: McpDeps
   apiKey(): string | null // the user's Anthropic API key, decrypted on demand; Claude only
-  checkpoint?(session: string, turn: string): void
+  checkpoint?(session: string, turn: string): void | Promise<void>
 }
 
 type Sdk = typeof import('@anthropic-ai/claude-agent-sdk')
 let sdkLoad: Promise<Sdk> | undefined
 const sdk = (): Promise<Sdk> => (sdkLoad ??= import('@anthropic-ai/claude-agent-sdk'))
 export class AgentService {
-  state: AgentState = offState('claude')
+  readonly capabilities: AgentCapabilities = CAPABILITIES.claude
+  state: AgentState = offState('claude', this.capabilities)
   private q: Query | null = null
   private box: ReturnType<typeof inbox> | null = null
   private asks: AskQueue
@@ -175,15 +183,27 @@ export class AgentService {
       this.state.build === a.build &&
       (a.resume === null || a.resume.id === this.state.sessionId)
     const content = this.content(a)
+    if (this.q && this.state.status === 'starting')
+      throw new Error('Wait for Claude Code to finish starting.')
     if (!live) {
       const q = this.start(a, lib)
-      // the account is known before any prompt is sent: a subscription login never gets a turn
-      const { apiKeySource } = await q.accountInfo()
+      // Confirm the selected billing source before submitting the first message.
+      const { apiKeySource, apiProvider, subscriptionType } = await q
+        .accountInfo()
+        .catch((error) => {
+          if (q === this.q) this.close()
+          throw error
+        })
       if (q !== this.q) throw new Error('Agent start canceled')
-      if (SUBSCRIPTION.includes(apiKeySource ?? 'none')) {
+      const local = this.d.settings().claudeAuth === 'cli'
+      const mismatch =
+        local && (!subscriptionType || apiProvider !== 'firstParty')
+          ? 'Sign in to Claude Code with an eligible Claude account.'
+          : billingError(apiKeySource, local)
+      if (mismatch) {
         this.close()
-        this.set({ error: `${SUBSCRIBED} ${NO_KEY}` })
-        throw new Error(`${SUBSCRIBED} ${NO_KEY}`)
+        this.set({ error: mismatch })
+        throw new Error(mismatch)
       }
     } else {
       if (a.model !== this.state.model || a.effort !== this.state.effort)
@@ -227,8 +247,9 @@ export class AgentService {
     this.close()
     const s = this.d.projectSettings?.(a.build) ?? this.d.settings()
     if (!s.workspace) throw new Error('set the workspace in Settings first')
-    const key = this.d.apiKey()
-    if (!key) throw new Error(NO_KEY)
+    const local = s.claudeAuth === 'cli'
+    const key = local ? undefined : (this.d.apiKey() ?? undefined)
+    if (!local && !key) throw new Error(NO_KEY)
     const bash = claudePrerequisites(s)
     const resources = agentResources(s)
     const env: Record<string, string | undefined> = {
@@ -238,10 +259,9 @@ export class AgentService {
       CLAUDE_AGENT_SDK_CLIENT_APP: 'builder-studio/0.3',
       ANTHROPIC_API_KEY: key
     }
-    // only the user's key authenticates: no token, base URL (a host's subscription proxy), Bedrock/Vertex switch or
-    // parent Claude Code session variable from the shell reaches the child
+    // Never inherit a parent token, account override or API endpoint.
     for (const k of Object.keys(env))
-      if (/^(ANTHROPIC_|CLAUDE_CODE_|CLAUDECODE$)/.test(k) && k !== 'ANTHROPIC_API_KEY')
+      if (/^(ANTHROPIC_|CLAUDE_CODE_|CLAUDECODE$)/i.test(k) && (local || k !== 'ANTHROPIC_API_KEY'))
         delete env[k]
     if (bash) env.CLAUDE_CODE_GIT_BASH_PATH = bash
     const studio = createSdkMcpServer({
@@ -303,7 +323,7 @@ export class AgentService {
     this.box = box
     this.tagged = !!a.resume
     this.set({
-      ...offState('claude'),
+      ...offState('claude', this.capabilities),
       build: a.build,
       sessionId: a.resume?.id ?? null,
       status: 'starting',
@@ -311,17 +331,19 @@ export class AgentService {
       model: a.model,
       effort: a.effort
     })
-    void this.pump(q, a.build, s.workspace)
+    void this.pump(q, a.build, s.workspace, local)
     return q
   }
 
-  private async pump(q: Query, build: string, repo: string): Promise<void> {
+  private async pump(q: Query, build: string, repo: string, local: boolean): Promise<void> {
     try {
       for await (const m of q) {
         if (q !== this.q) return
-        if (m.type === 'system' && m.subtype === 'init' && SUBSCRIPTION.includes(m.apiKeySource)) {
+        const mismatch =
+          m.type === 'system' && m.subtype === 'init' ? billingError(m.apiKeySource, local) : null
+        if (mismatch) {
           this.close()
-          this.set({ error: `${SUBSCRIBED} ${NO_KEY}` })
+          this.set({ error: mismatch })
           return
         }
         for (const event of claudeEvents(m)) this.d.emit('agent:msg', event)
@@ -337,7 +359,7 @@ export class AgentService {
         if (m.type === 'result') {
           this.reviewAbort.abort()
           if (this.checkpoint && this.state.sessionId)
-            this.d.checkpoint?.(this.state.sessionId, this.checkpoint)
+            await this.d.checkpoint?.(this.state.sessionId, this.checkpoint)
           this.checkpoint = undefined
           this.set({
             status: 'idle',
@@ -402,7 +424,7 @@ export class AgentService {
     this.box = null
     this.asks.denyAll()
     q?.close()
-    this.set(offState('claude'))
+    this.set(offState('claude', this.capabilities))
   }
 
   async configure(model: string | null, effort: Effort | null): Promise<void> {
@@ -555,6 +577,13 @@ export class AgentService {
   async history(id: string): Promise<AgentMsg[]> {
     const msgs = await (await sdk()).getSessionMessages(id, { dir: this.d.settings().workspace })
     return msgs.flatMap((m) => claudeEvents({ ...m }))
+  }
+
+  async historyPage(
+    id: string,
+    opts?: { cursor?: string | null; limit?: number }
+  ): Promise<HistoryPage> {
+    return sliceHistoryMessages(await this.history(id), opts)
   }
 
   private async findMessage(

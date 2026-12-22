@@ -58,7 +58,9 @@ export function buildAtlasMipmaps(
         const dst = (dstRow + x) << 2
         if (aSum > 0) {
           // Weight RGB by alpha so transparent pixels never darken cutout edges (leaves, bars, rails).
-          next[dst] = Math.round((prev[i0] * a0 + prev[i1] * a1 + prev[i2] * a2 + prev[i3] * a3) / aSum)
+          next[dst] = Math.round(
+            (prev[i0] * a0 + prev[i1] * a1 + prev[i2] * a2 + prev[i3] * a3) / aSum
+          )
           next[dst + 1] = Math.round(
             (prev[i0 + 1] * a0 + prev[i1 + 1] * a1 + prev[i2 + 1] * a2 + prev[i3 + 1] * a3) / aSum
           )
@@ -82,11 +84,77 @@ export interface Sprite {
   kind: number // OPAQUE, CUTOUT, TRANSLUCENT or LIQUID
 }
 
-export interface Resources extends TextureAtlasProvider {
-  texture: THREE.Texture
+/** Pure Three.js-free resource interface needed by chunk meshers (main thread or Web Worker). */
+export interface MeshResources extends TextureAtlasProvider {
   getBlockDefinition(id: Identifier): BlockDefinition | null
   getBlockModel(id: Identifier): BlockModel | null
   spriteAt(u: number, v: number): Sprite
+}
+
+/** Structured-cloneable pack snapshot transferred once per pack to mesher workers. */
+export interface SerializedResources {
+  packId: string
+  width: number
+  height: number
+  cols: number
+  cell: Int32Array
+  uvs: Record<string, UV>
+  rects: Sprite[]
+  missing: Sprite
+  jsonFiles: Record<string, Uint8Array>
+}
+
+export interface Resources extends MeshResources {
+  texture: THREE.Texture
+  readonly packId?: string
+  toWorkerResources?(): SerializedResources
+}
+
+let nextPackSeq = 1
+
+/** Rebuild a lightweight Three.js-free `MeshResources` inside a Web Worker from a `SerializedResources` snapshot. */
+export function createWorkerResources(data: SerializedResources): MeshResources {
+  const { width: W, height: H, cols, cell, uvs, rects, missing, jsonFiles } = data
+  const rows = H / 16
+  const text = new TextDecoder()
+  const json = (path: string): unknown => {
+    const f = jsonFiles[path]
+    return f ? JSON.parse(text.decode(f)) : null
+  }
+  const defs = new Map<string, BlockDefinition | null>()
+  const models = new Map<string, BlockModel | null>()
+  const res: MeshResources = {
+    getTextureAtlas: () => {
+      throw new Error('Texture atlas pixels are unavailable in chunk mesher workers')
+    },
+    getTextureUV: (id) => uvs[id.toString()] ?? missing.uv,
+    getPixelSize: () => 1 / W,
+    spriteAt: (u, v) => {
+      const cx = Math.max(0, Math.min(cols - 1, Math.floor(u * cols)))
+      const cy = Math.max(0, Math.min(rows - 1, Math.floor(v * rows)))
+      const i = cell[cy * cols + cx]
+      return i >= 0 ? rects[i] : missing
+    },
+    getBlockDefinition(id) {
+      const key = id.toString()
+      if (!defs.has(key)) {
+        const raw = json(`blockstates/${id.path}.json`)
+        defs.set(key, raw ? BlockDefinition.fromJson(raw) : null)
+      }
+      return defs.get(key)!
+    },
+    getBlockModel(id) {
+      const key = id.toString()
+      if (!models.has(key)) {
+        const raw = json(`models/${id.path}.json`)
+        const model = raw ? BlockModel.fromJson(raw) : null
+        models.set(key, model)
+        model?.flatten(res)
+      }
+      return models.get(key)!
+    }
+  }
+  return res
 }
 
 // entity textures the special renderers (chests, skulls, banners, shulkers, ...) draw with
@@ -208,10 +276,33 @@ export async function loadResources(zip: ArrayBuffer | Uint8Array): Promise<Reso
   texture.colorSpace = THREE.NoColorSpace // the game multiplies raw texels by the light
   texture.needsUpdate = true
 
+  const packId = `mc-pack-${nextPackSeq++}`
+  let workerSnapshot: SerializedResources | null = null
   const defs = new Map<string, BlockDefinition | null>()
   const models = new Map<string, BlockModel | null>()
   const res: Resources = {
+    packId,
     texture,
+    toWorkerResources(): SerializedResources {
+      if (!workerSnapshot) {
+        const jsonFiles: Record<string, Uint8Array> = {}
+        for (const [name, bytes] of Object.entries(files)) {
+          if (name.startsWith(ROOT)) jsonFiles[name.slice(ROOT.length)] = bytes
+        }
+        workerSnapshot = {
+          packId,
+          width: W,
+          height: H,
+          cols,
+          cell,
+          uvs,
+          rects,
+          missing,
+          jsonFiles
+        }
+      }
+      return workerSnapshot
+    },
     getTextureAtlas: () => new ImageData(new Uint8ClampedArray(pixels.buffer), W, H),
     getTextureUV: (id) => uvs[id.toString()] ?? missing.uv,
     getPixelSize: () => 1 / W,
@@ -259,6 +350,9 @@ export function releaseResources(key: string): void {
   const idle = [...cache].filter(([, entry]) => !entry.refs)
   for (const [id, entry] of idle.slice(0, Math.max(0, idle.length - 2))) {
     cache.delete(id)
-    void entry.res.then(({ texture }) => texture.dispose(), () => {})
+    void entry.res.then(
+      ({ texture }) => texture.dispose(),
+      () => {}
+    )
   }
 }

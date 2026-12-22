@@ -5,11 +5,11 @@ import icon from '../../resources/icon.png?asset'
 import { type Settings, type AppState, type JobUpdate, UI_SCALES } from '@shared/api'
 import { PythonBridge } from './engine/bridge'
 import { JobService } from './engine/jobs'
-import { buildDir, draftMinecraftVersion, listBuilds, ProjectService } from './workspace/projects'
+import { createBuildDeltaEvent, draftMinecraftVersion, ProjectService } from './workspace/projects'
 import { disposeWorldPool, handleProtocols, registerSchemes } from './app/protocols'
 import { existsSync, readFileSync, statSync, writeFileSync } from 'fs'
-import { readFile } from 'fs/promises'
-import { appendGist, ReviewQueue } from './workspace/review'
+import { ReviewQueue } from './workspace/review'
+import { ReviewService } from './services/review-service'
 import { validateExportDir } from './workspace/ship'
 import { getSettings, projectSettings, pythonEnv, resolved, setSettings } from './app/settings'
 import { loadDevEnv } from './app/dev-env'
@@ -20,7 +20,7 @@ import { VariantService } from './agent/variants'
 import { startUpdater } from './app/updater'
 import { ProviderAgent } from './agent/provider-agent'
 import { ApiKeyStore } from './agent/api-key'
-import { toolPath, under, writeAtomic } from './workspace/paths'
+import { toolPath, under } from './workspace/paths'
 import {
   browserCheck,
   command,
@@ -46,6 +46,8 @@ import { registerEditor } from './ipc/editor'
 import { registerRender } from './ipc/render'
 import { perfMark } from './app/perf'
 
+perfMark('main-entry')
+
 registerSchemes()
 
 if (!app.isPackaged && !process.env['VITEST']) loadDevEnv(app.getAppPath())
@@ -64,7 +66,14 @@ const state = {
 const broadcast = (channel: string, payload?: unknown): void =>
   state.win?.webContents.send(channel, payload)
 
-const jobs = new JobService((u: JobUpdate) => broadcast('jobs:update', u))
+const jobs = new JobService((u: JobUpdate) => {
+  broadcast('jobs:update', u)
+  if (u.kind === 'end') {
+    const job = jobs.list().find((j) => j.id === u.id)
+    if (job?.spec.build)
+      void projects.notifyBuild(resolved().workspace, job.spec.build, ['summary', 'out'])
+  }
+})
 const bridge = new PythonBridge()
 const partsBridge = new PythonBridge(true)
 const versionBridges = new Map<string, PythonBridge>()
@@ -101,7 +110,7 @@ const front = (): void => {
   if (state.win?.isMinimized()) state.win.restore()
   state.win?.focus()
 }
-const projects = new ProjectService(() => broadcast('builds:changed'))
+const projects = new ProjectService((event) => broadcast('builds:changed', event))
 const reviews = new ReviewQueue(
   (req) => {
     broadcast('review:request', req)
@@ -109,6 +118,13 @@ const reviews = new ReviewQueue(
   },
   (id) => broadcast('review:closed', id)
 )
+const reviewService = new ReviewService({
+  workspace: () => resolved().workspace,
+  queue: reviews,
+  onBuildChanged: async (repo, build, areas) => {
+    broadcast('builds:changed', await createBuildDeltaEvent(repo, build, areas))
+  }
+})
 const toolDeps: McpDeps = {
   show: async (path, build) => {
     workspaceReady()
@@ -137,34 +153,32 @@ const toolDeps: McpDeps = {
       .list()
       .filter((j) => j.state === 'running')
       .map((j) => ({ id: j.id, build: j.spec.build, part: j.spec.part, stage: j.stage })),
-    reviews: reviews.list()
+    reviews: reviewService.pendingReviews()
   }),
   versions: async (build) => {
     workspaceReady()
     await availability.require('browse')
     workspaceReady()
-    const b = (await listBuilds(resolved().workspace)).find((b) => b.name === build)
-    if (!b) throw new Error(`no build ${build}`)
-    return b.versions.map((v) => {
-      toolPath(resolved().workspace, v.path)
-      return v.path
-    })
+    return reviewService.listVersions(build)
   },
   ask: (req, signal) => {
     workspaceReady()
     return availability.require('viewer').then(() => {
       workspaceReady()
-      return reviews.ask(req, signal)
+      return reviewService.askReview(req, signal)
     })
+  },
+  requestReview: async (req, signal) => {
+    workspaceReady()
+    await availability.require('viewer')
+    workspaceReady()
+    return reviewService.requestReview(req, signal)
   },
   logRound: async (build, markdown) => {
     workspaceReady()
     await availability.require('browse')
     workspaceReady()
-    const file = join(buildDir(resolved().workspace, build), 'DESIGN.md')
-    toolPath(resolved().workspace, `builds/${build}/DESIGN.md`)
-    const md = await readFile(file, 'utf8').catch(() => `# ${build}\n`)
-    writeAtomic(file, appendGist(md, markdown))
+    await reviewService.logRound({ build, markdown })
   }
 }
 const apiKey = new ApiKeyStore(join(app.getPath('userData'), 'anthropic-key.bin'), safeStorage)
@@ -199,7 +213,8 @@ const agent = new ProviderAgent(
     }
   },
   join(app.getPath('userData'), 'providers'),
-  (url) => shell.openExternal(url)
+  (url) => shell.openExternal(url),
+  { allowReplay: !app.isPackaged }
 )
 const variants = new VariantService(
   (lane, emit) => agent.lane(lane, emit),
@@ -253,7 +268,7 @@ const workspaceOperation = async <T>(fn: () => Promise<T>, closeAgents = true): 
       await projects.watch(resolved().workspace)
     } finally {
       state.workspaceBusy = false
-      broadcast('builds:changed')
+      broadcast('builds:changed', { kind: 'full', reason: 'workspace-operation' })
     }
   }
 }
@@ -404,7 +419,7 @@ const saveSettings = (s: Settings, checked = false): Settings => {
     JSON.stringify(old.minecraftFiles) !== JSON.stringify(next.minecraftFiles)
   if (changed && !checked) servicesIdle()
   const providerChanged = (
-    ['provider', 'codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const
+    ['provider', 'claudeAuth', 'codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const
   ).some((key) => old[key] !== next[key])
   if (
     providerChanged &&
@@ -433,7 +448,7 @@ const saveSettings = (s: Settings, checked = false): Settings => {
     jobs.clear()
     state.appState = null
     if (!state.workspaceBusy) void projects.watch(now.workspace)
-    broadcast('builds:changed')
+    broadcast('builds:changed', { kind: 'full', reason: 'workspace-switch' })
   }
   return saved
 }
@@ -454,6 +469,7 @@ const ctx = {
   bridgeFor,
   projects,
   reviews,
+  reviewService,
   apiKey,
   agent,
   variants,
@@ -573,6 +589,7 @@ function createWindow(): void {
   state.win.webContents.on('will-navigate', (e, url) => {
     if (!url.startsWith(process.env['ELECTRON_RENDERER_URL'] ?? 'file:')) e.preventDefault()
   })
+  perfMark('window-load')
   if (is.dev && process.env['ELECTRON_RENDERER_URL'])
     void state.win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   else void state.win.loadFile(join(__dirname, '../renderer/index.html'))
@@ -584,6 +601,7 @@ app.whenReady().then(() => {
   app.on('browser-window-created', (_, w) => optimizer.watchWindowShortcuts(w))
   handleProtocols()
   registerIpc()
+  perfMark('ipc-ready')
   applyTheme()
   nativeTheme.on('updated', paintChrome)
   createWindow()
@@ -596,8 +614,9 @@ app.whenReady().then(() => {
     imports.cancel()
     runtime.cancel()
     disposeWorldPool()
+    void agent.cancelLogin().catch(() => {})
     mcp.close()
-    agent.closeAll()
+    agent.dispose()
     variants.closeAll()
   })
   app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow())

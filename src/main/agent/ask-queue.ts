@@ -1,5 +1,6 @@
 import {
   CAPABILITIES,
+  type AgentCapabilities,
   type AgentQuestion,
   type AgentState,
   type PermissionAsk,
@@ -41,10 +42,13 @@ export class AskQueue {
   }
 }
 
-export function offState(provider: Provider): AgentState {
+export function offState(
+  provider: Provider,
+  capabilities: AgentCapabilities = CAPABILITIES[provider]
+): AgentState {
   return {
     provider,
-    capabilities: CAPABILITIES[provider],
+    capabilities,
     build: null,
     sessionId: null,
     status: 'off',
@@ -52,7 +56,7 @@ export function offState(provider: Provider): AgentState {
     model: null,
     effort: null,
     context: null,
-    cost: provider === 'claude' ? 0 : null,
+    cost: capabilities.cost ? 0 : null,
     usage: null,
     auth: null,
     error: null

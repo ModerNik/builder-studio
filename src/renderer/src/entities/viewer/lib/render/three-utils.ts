@@ -14,6 +14,7 @@ export function disposeObject(
   }
   root.traverse((o) => {
     if (o instanceof THREE.Mesh || o instanceof THREE.Line || o instanceof THREE.Points) {
+      if (o.geometry.userData?.sharedIndex) o.geometry.setIndex(null)
       o.geometry.dispose()
       if (materials) {
         if (Array.isArray(o.material)) o.material.forEach(disposeMat)

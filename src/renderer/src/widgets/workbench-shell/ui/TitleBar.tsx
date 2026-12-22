@@ -2,7 +2,8 @@ import type { ReactElement, ReactNode } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { Boxes, Check, ChevronDown, ChevronRight, Ellipsis, Search } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
-import { formatKeys } from '@/shared/lib/shortcuts'
+import { COMMAND_IDS, useCommandKeys } from '@/shared/lib/commands'
+import { ariaKeyShortcuts, formatKeys } from '@/shared/lib/shortcuts'
 import { useWorkbench } from '../model/context'
 import { Tip } from '@/shared/ui/common/Tip'
 import { IconButton, Kbd } from '@/shared/ui/common/parts'
@@ -21,7 +22,7 @@ export interface Crumb {
 
 function CrumbItem({ crumb, last }: { crumb: Crumb; last: boolean }): ReactElement {
   const layout =
-    'inline-flex h-[max(2rem,var(--density-control-sm))] min-w-0 max-w-full shrink items-center px-2 text-sm font-medium'
+    'inline-flex h-(--density-control-sm) min-w-0 max-w-full shrink items-center px-2 text-sm font-medium'
   const cls = cn(chromeButton, layout, last && 'text-fg')
   if (crumb.menu)
     return (
@@ -29,7 +30,7 @@ function CrumbItem({ crumb, last }: { crumb: Crumb; last: boolean }): ReactEleme
         <DropdownMenu.Trigger
           className={cn(
             chromeButton,
-            'h-[max(2rem,var(--density-control-sm))] min-w-0 max-w-full shrink gap-1.5 px-2.5 text-sm font-semibold text-fg [&_svg]:size-3.5'
+            'h-(--density-control-sm) min-w-0 max-w-full shrink gap-1.5 px-2.5 text-sm font-semibold text-fg [&_svg]:size-3.5'
           )}
           aria-label={`${crumb.menu.label}: ${crumb.label}`}
         >
@@ -96,6 +97,7 @@ export function TitleBar({
   overflow?: ReactNode
 }): ReactElement {
   const { tier } = useWorkbench()
+  const paletteKeys = useCommandKeys(COMMAND_IDS.appPalette, 'Ctrl+K')
   const compact = tier === 'tablet' || tier === 'phone'
   const phone = tier === 'phone'
   const hasSwitcher = crumbs.some((c) => !!c.menu)
@@ -119,7 +121,7 @@ export function TitleBar({
           >
             <span
               className={cn(
-                'inline-flex h-[max(2rem,var(--density-control-sm))] w-[max(2rem,var(--density-control-sm))] shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-panel text-primary-text transition-colors duration-fast ease-standard',
+                'inline-flex h-(--density-control-sm) w-(--density-control-sm) shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-panel text-primary-text transition-colors duration-fast ease-standard',
                 'group-hover:border-border-default group-hover:bg-surface-hover'
               )}
             >
@@ -156,14 +158,18 @@ export function TitleBar({
 
       <div className="workbench-title-actions flex shrink-0 items-center gap-2">
         {onSearch && (
-          <Tip label={`${searchLabel} (${formatKeys('Ctrl+K').join(' ')})`}>
+          <Tip
+            label={
+              paletteKeys ? `${searchLabel} (${formatKeys(paletteKeys).join(' ')})` : searchLabel
+            }
+          >
             <button
               type="button"
               onClick={onSearch}
-              aria-keyshortcuts="Control+K"
+              aria-keyshortcuts={ariaKeyShortcuts(paletteKeys)}
               aria-label={searchLabel}
               className={cn(
-                'workbench-title-search-trigger inline-flex h-[max(2rem,var(--density-control-sm))] w-56 min-w-0 shrink items-center gap-2 rounded-lg border border-border-default bg-surface-sunken px-2.5 text-fg-muted',
+                'workbench-title-search-trigger inline-flex h-(--density-control-sm) w-56 min-w-0 shrink items-center gap-2 rounded-lg border border-border-default bg-surface-sunken px-2.5 text-fg-muted',
                 'transition-colors duration-fast ease-standard hover:border-border-strong hover:text-fg-secondary',
                 focusRing
               )}
@@ -172,9 +178,11 @@ export function TitleBar({
               <span className="workbench-search-label flex-1 truncate text-left text-sm">
                 Search…
               </span>
-              <span className="workbench-search-label">
-                <Kbd keys="Ctrl+K" />
-              </span>
+              {paletteKeys && (
+                <span className="workbench-search-label">
+                  <Kbd keys={paletteKeys} />
+                </span>
+              )}
             </button>
           </Tip>
         )}

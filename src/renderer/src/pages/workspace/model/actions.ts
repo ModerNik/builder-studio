@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import type { AppState } from '@shared/api'
-import { queryClient, studio } from '@/shared/api/studio'
+import { studio } from '@/shared/api/studio'
 import { errorText } from '@/entities/build/model/workspace'
 
 /** MCP status(): what the workspace shows right now. */
@@ -38,7 +38,6 @@ export function useUpgradeTarget(
     setBusy(true)
     try {
       await studio.builds.upgrade(name, version)
-      await queryClient.invalidateQueries({ queryKey: ['builds'] })
       close()
     } catch (error) {
       toast.error(`Couldn’t upgrade the Minecraft target: ${String(error)}`)

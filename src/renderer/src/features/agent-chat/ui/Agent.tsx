@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactElement } from 'react'
+import { changeDraft, type Owner } from '../model/drafts'
+import { useRef, useEffect, useState, type ReactElement } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Bot, FileText, MoreHorizontal, Plus } from 'lucide-react'
 import { toast } from 'sonner'
@@ -13,10 +14,12 @@ import { IconButton } from '@/shared/ui/primitives/icon-button'
 import { Alert } from '@/shared/ui/feedback/Alert'
 import { EmptyState } from '@/shared/ui/feedback/EmptyState'
 import { LoadingState } from '@/shared/ui/feedback/LoadingState'
-import { IconAction, Tip } from '@/shared/ui/common/Tip'
-import { cn } from '@/shared/lib/utils'
+import { IconAction } from '@/shared/ui/common/Tip'
 import { ContextDialog, RewindDialog } from '@/features/agent-chat/ui/CommandDialogs'
-import type { ChatCommand } from '@/features/agent-chat/model/commands'
+import {
+  chatCommandUnavailableReason,
+  type ChatCommand
+} from '@/features/agent-chat/model/commands'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import {
   Dialog,
@@ -30,13 +33,22 @@ import { Input } from '@/shared/ui/primitives/input'
 import { Transcript as KitTranscript } from '@/features/agent-chat/ui/Transcript'
 import { SystemNote, type MessageBubbleEditState } from '@/features/agent-chat/ui/Messages'
 import { buildUrl } from '@/shared/lib/urls'
-import { useShow } from '@/entities/build/model/builds'
+import { useAvailability } from '@/entities/availability/model/availability'
+import { useBuild, useShow } from '@/entities/build/model/builds'
+import { versionName, type BuildVersion } from '@/entities/build/model/workspace'
+import { blank, useReview } from '@/entities/review/model/review'
 import { openSheetViewer } from '@/features/render-studio/model/store'
+import { threadArtifactScope } from '../model/turn-artifacts'
+import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 import {
   busy,
+  copyToolOutput,
+  exportToolOutput,
   follow,
   implementPlan,
+  loadOlderHistory,
   newThread,
+  readToolOutput,
   revisePlan,
   send,
   setMode,
@@ -56,12 +68,13 @@ import type { Item } from '@/features/agent-chat/model/transcript'
 import { type PermissionAsk, type Permit, type SessionRef } from '@shared/api'
 import { DEFAULT_LINTER_SETTINGS } from '@shared/constants'
 import { hasEnabledLintRule, lintProblems } from '@/shared/lib/format'
-import { useBuild } from '@/entities/build/model/builds'
 import { useCurrentBuild } from '@/entities/build/model/current-build'
 import { useSettings } from '@/entities/settings/model/settings'
 import { useBriefDialog } from './BriefDialog'
 import { AgentThreads } from './AgentThreads'
 import { AgentComposer } from './AgentComposer'
+import { ContextRing } from './Composer'
+import { ThreadStarters } from './ThreadStarters'
 import { McpButton } from './AgentMcp'
 
 export function AgentPanel(): ReactElement {
@@ -84,85 +97,6 @@ export function AgentPanel(): ReactElement {
   return <BuildAgent build={build} />
 }
 
-const STARTER_PROMPTS = [
-  {
-    label: 'Check build & lint',
-    text: 'Run a check on this build and list any lint or structural issues.'
-  },
-  {
-    label: 'Suggest block palette',
-    text: 'Suggest a cohesive block palette and material mix for this build.'
-  },
-  {
-    label: 'Draft prototype',
-    text: 'Generate a prototype build (`build.py proto`) and show the render sheet.'
-  },
-  {
-    label: 'Review proportions',
-    text: 'Review the current proportions, silhouette, and roof details and suggest improvements.'
-  }
-] as const
-
-function ContextPill({
-  context,
-  onClick
-}: {
-  context: { tokens: number; max: number }
-  onClick: () => void
-}): ReactElement | null {
-  if (!context.max) return null
-  const ratio = Math.min(1, Math.max(0, context.tokens / context.max))
-  const pct = Math.round(ratio * 100)
-  const circumference = 2 * Math.PI * 6
-  const offset = circumference * (1 - ratio)
-  const tone =
-    pct >= 90
-      ? { text: 'text-danger-text', stroke: 'stroke-danger-solid' }
-      : pct >= 75
-        ? { text: 'text-warning-text', stroke: 'stroke-warning-solid' }
-        : { text: 'text-fg-secondary', stroke: 'stroke-primary-solid' }
-  return (
-    <Tip
-      label={`Context usage: ${context.tokens.toLocaleString()} / ${context.max.toLocaleString()} tokens (${pct}%)`}
-    >
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        aria-label={`Context usage ${pct} percent`}
-        onClick={onClick}
-        className={cn(
-          'h-(--density-control-sm) shrink-0 gap-1 px-1.5 font-mono text-2xs tabular-nums',
-          tone.text
-        )}
-      >
-        <svg className="size-3.5 -rotate-90" viewBox="0 0 16 16" aria-hidden>
-          <circle
-            cx="8"
-            cy="8"
-            r="6"
-            fill="none"
-            className="stroke-surface-active"
-            strokeWidth="2"
-          />
-          <circle
-            cx="8"
-            cy="8"
-            r="6"
-            fill="none"
-            className={tone.stroke}
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={offset}
-          />
-        </svg>
-        <span>{pct}%</span>
-      </Button>
-    </Tip>
-  )
-}
-
 function BuildAgent({ build }: { build: string }): ReactElement {
   const brief = useBriefDialog(build)
   const running = useThread((t) => busy(t.state))
@@ -170,7 +104,7 @@ function BuildAgent({ build }: { build: string }): ReactElement {
     null
   )
   const [rewindPoint, setRewindPoint] = useState<string | undefined>(undefined)
-  const [draftRequest, setDraftRequest] = useState<{ id: number; text: string } | null>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const [title, setTitle] = useState('')
   const [renaming, setRenaming] = useState(false)
   const id = useThread((t) => t.id)
@@ -191,7 +125,12 @@ function BuildAgent({ build }: { build: string }): ReactElement {
       .finally(() => setRenaming(false))
   }
   const command = (name: ChatCommand, args: string): void => {
-    if (args && name !== 'rename' && !(name === 'compact' && state.provider === 'claude')) {
+    const unavailable = chatCommandUnavailableReason(name, state.capabilities)
+    if (unavailable) {
+      toast.info(unavailable)
+      return
+    }
+    if (args && name !== 'rename' && !(name === 'compact' && state.capabilities.compactArgs)) {
       toast.info(`/${name} runs without arguments.`)
       return
     }
@@ -237,17 +176,14 @@ function BuildAgent({ build }: { build: string }): ReactElement {
   }
   return (
     <div className="flex h-full min-w-0 flex-col overflow-hidden">
-      <div className="flex h-(--density-control) shrink-0 items-center gap-1 border-b border-border-subtle px-2">
+      <div className="flex h-[calc(var(--density-control)+0.75rem+1px)] shrink-0 items-center gap-0.5 border-b border-border-subtle px-2">
         <AgentThreads
           open={panel === 'threads'}
           setOpen={(open) => setPanel(open ? 'threads' : null)}
         />
         <span className="flex-1" />
-        {state.context && (
-          <ContextPill context={state.context} onClick={() => setPanel('context')} />
-        )}
         <McpButton open={panel === 'mcp'} setOpen={(open) => setPanel(open ? 'mcp' : null)} />
-        <span className="flex items-center gap-1 max-sm:hidden">
+        <span className="flex items-center gap-0.5 max-sm:hidden">
           <IconAction
             label="Brief"
             tip="Brief: write DESIGN.md §1 and start a new thread with it"
@@ -278,17 +214,32 @@ function BuildAgent({ build }: { build: string }): ReactElement {
         key={id}
         build={build}
         onBrief={() => void brief.openBrief()}
-        onStarter={(text) => setDraftRequest((prev) => ({ id: (prev?.id ?? 0) + 1, text }))}
+        onStarter={(text) => {
+          changeDraft(
+            { id, build, state, session },
+            { text, selection: [text.length, text.length, 'none'] }
+          )
+          inputRef.current?.focus()
+        }}
         onRewind={(point) => {
           setRewindPoint(point)
           setPanel('rewind')
         }}
       />
-      <AgentComposer onCommand={command} draftRequest={draftRequest} />
+      <AgentComposer
+        key={id}
+        onCommand={command}
+        inputRef={inputRef}
+        meter={
+          state.context && (
+            <ContextRing context={state.context} onClick={() => setPanel('context')} />
+          )
+        }
+      />
       {panel === 'context' && (
         <ContextDialog
           context={state.context}
-          onCompact={ref ? () => command('compact', '') : undefined}
+          onCompact={ref && state.capabilities.compact ? () => command('compact', '') : undefined}
           compactDisabled={running}
           onClose={close}
         />
@@ -400,10 +351,17 @@ function ActiveTranscript({
   onRewind(point: string): void
 }): ReactElement {
   const id = useThread((t) => t.id)
-  const displayName = useBuild(build).data?.displayName || build
+  const buildData = useBuild(build).data
+  const displayName = buildData?.displayName || build
+  const settings = useSettings().data
+  const targetVersion =
+    buildData?.minecraftVersion ?? settings?.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
+  const engine = !!useAvailability().data?.features.engine.ok
   const session = useThread((t) => t.session)
   const items = useThread((t) => t.items)
   const asks = useThread((t) => t.asks)
+  const hasOlderHistory = useThread((t) => !!t.hasOlderHistory)
+  const loadingOlderHistory = useThread((t) => !!t.loadingOlderHistory)
   const state = useThread((t) => t.state)
   const mode = useThread((t) => t.mode)
   const sibling = useSiblingBusy()
@@ -455,16 +413,28 @@ function ActiveTranscript({
   const last = items.findLast((i) => i.kind === 'user')
   return (
     <Transcript
+      owner={{ id, build, state, session }}
+      artifactScope={threadArtifactScope(id)}
+      versions={buildData?.versions}
+      targetVersion={targetVersion}
+      engine={engine}
       items={items}
       asks={asks}
       working={working}
+      hasOlderHistory={hasOlderHistory}
+      loadingOlderHistory={loadingOlderHistory}
+      onLoadOlderHistory={hasOlderHistory ? () => void loadOlderHistory(id) : undefined}
       onSwitchToAuto={
-        state.provider === 'claude' && mode !== 'auto' ? () => void setMode('auto') : undefined
+        state.capabilities.liveModeSwitch &&
+        state.capabilities.modes.includes('auto') &&
+        mode !== 'auto'
+          ? () => void setMode('auto')
+          : undefined
       }
-      onImplementPlan={(editedPlan) => void implementPlan(editedPlan)}
-      onRevisePlan={(feedback) => void revisePlan(feedback)}
+      onImplementPlan={state.capabilities.planRevision ? implementPlan : undefined}
+      onRevisePlan={state.capabilities.planRevision ? revisePlan : undefined}
       onEditMessage={
-        ref
+        ref && state.capabilities.editPrompt
           ? (item) => {
               if (!item.point) return
               setEditError(undefined)
@@ -480,7 +450,7 @@ function ActiveTranscript({
       }
       onForkMessage={ref && state.capabilities.fork ? (item) => void handleFork(item) : undefined}
       onRewindMessage={
-        ref
+        ref && state.capabilities.rewind
           ? (item) => {
               if (!item.point) return
               setEditTarget(null)
@@ -509,33 +479,12 @@ function ActiveTranscript({
         loading ? (
           <LoadingState label="Loading the conversation" layout="transcript" rows={5} />
         ) : (
-          <EmptyState
-            icon={Bot}
-            size="panel"
-            title={`Talk to the agent about ${displayName}`}
-            action={
-              <div className="flex flex-col items-center gap-3">
-                <Button variant="outline" disabled={working} onClick={onBrief}>
-                  <FileText aria-hidden /> Write a brief
-                </Button>
-                <div className="flex max-w-80 flex-wrap justify-center gap-1.5">
-                  {STARTER_PROMPTS.map((starter) => (
-                    <button
-                      key={starter.label}
-                      type="button"
-                      disabled={working}
-                      onClick={() => onStarter(starter.text)}
-                      className="focus-ring cursor-pointer rounded-full border border-border-subtle bg-surface-sunken px-2.5 py-1 text-xs text-fg-secondary transition-colors duration-fast ease-standard can-hover:border-border-default can-hover:bg-surface-hover can-hover:text-fg disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {starter.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            }
-          >
-            Write a brief, pick a starter, or ask anything below.
-          </EmptyState>
+          <ThreadStarters
+            name={displayName}
+            disabled={working}
+            onBrief={onBrief}
+            onStarter={onStarter}
+          />
         )
       }
     >
@@ -563,12 +512,29 @@ function ActiveTranscript({
   )
 }
 
-const reveal = (path: string): void => useShow.setState({ path, sheet: null, t: Date.now() })
+const reveal = (path: string): void =>
+  useShow.setState({ path, sheet: null, compare: null, t: Date.now() })
+
+const revealCompare = (base: string, target: string): void =>
+  useShow.setState({
+    path: null,
+    sheet: null,
+    compare: { base, target, mode: 'changes' },
+    t: Date.now()
+  })
 
 export function Transcript({
+  owner,
+  artifactScope,
+  versions,
+  targetVersion,
+  engine,
   items,
   asks,
   working = false,
+  hasOlderHistory = false,
+  loadingOlderHistory = false,
+  onLoadOlderHistory,
   onPermit,
   onSwitchToAuto,
   onImplementPlan,
@@ -581,13 +547,21 @@ export function Transcript({
   empty,
   children
 }: {
+  owner?: Owner
+  artifactScope?: string
+  versions?: readonly BuildVersion[]
+  targetVersion?: string
+  engine?: boolean
   items: Item[]
   asks: PermissionAsk[]
   working?: boolean
-  onPermit?: (p: Permit) => void
+  hasOlderHistory?: boolean
+  loadingOlderHistory?: boolean
+  onLoadOlderHistory?: () => void
+  onPermit?: (p: Permit) => void | Promise<boolean>
   onSwitchToAuto?: () => void
-  onImplementPlan?: (editedPlan?: string) => void
-  onRevisePlan?: (feedback: string) => void
+  onImplementPlan?: (editedPlan?: string) => void | Promise<boolean>
+  onRevisePlan?: (feedback: string) => void | Promise<boolean>
   onEditMessage?: (item: Extract<Item, { kind: 'user' }>) => void
   onForkMessage?: (item: Extract<Item, { kind: 'user' }>) => void
   onRewindMessage?: (item: Extract<Item, { kind: 'user' }>) => void
@@ -604,14 +578,25 @@ export function Transcript({
       : undefined
   return (
     <KitTranscript
+      owner={owner}
+      artifactScope={artifactScope}
+      versions={versions}
+      targetVersion={targetVersion}
+      engine={engine}
       items={items}
       asks={asks}
       working={working}
+      hasOlderHistory={hasOlderHistory}
+      loadingOlderHistory={loadingOlderHistory}
+      onLoadOlderHistory={onLoadOlderHistory}
       onPermit={(p) => (onPermit ? onPermit(p) : permitActive(p))}
       onSwitchToAuto={onSwitchToAuto}
       planMode="auto"
       onImplementPlan={onImplementPlan}
       onRevisePlan={onRevisePlan}
+      onLoadToolOutput={readToolOutput}
+      onCopyToolOutput={copyToolOutput}
+      onExportToolOutput={exportToolOutput}
       onEditMessage={onEditMessage}
       onForkMessage={onForkMessage}
       onRewindMessage={onRewindMessage}
@@ -626,6 +611,20 @@ export function Transcript({
         }
         reveal(path)
         void navigate({ to: '/build/$name', params: { name: build } })
+      }}
+      onCompareFile={(base, target) => {
+        const build = /^builds\/(.+?)\/out\//.exec(target)?.[1]
+        if (!build) return
+        revealCompare(base, target)
+        void navigate({ to: '/build/$name', params: { name: build } })
+      }}
+      onReviewFile={(path) => {
+        const build = /^builds\/(.+?)\/out\//.exec(path)?.[1]
+        if (!build) return
+        useReview
+          .getState()
+          .set(build, { ...blank([path]), question: `Review ${versionName(path)}` })
+        void navigate({ to: '/build/$name/review', params: { name: build } })
       }}
       lintProblems={countLint}
       fileUrl={buildUrl}

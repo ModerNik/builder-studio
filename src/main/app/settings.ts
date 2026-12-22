@@ -20,7 +20,7 @@ export function getSettings(): Settings {
       raw = { ...EMPTY, ...JSON.parse(readFileSync(file(), 'utf8')) }
     } catch (e) {
       if (!isMissing(e)) throw e
-      raw = { ...EMPTY }
+      raw = { ...EMPTY, claudeAuth: 'cli' }
     }
     if (!app.isPackaged) raw = applyDevEnvSettings(raw)
     // Older or hand-edited files keep every valid field; invalid ones use defaults in memory only.
@@ -54,6 +54,9 @@ export function setSettings(s: Settings): Settings {
 
 // shortcut: a PATH scan costs ~4 ms and resolved() runs on every IPC call, so the result lives 5 s; a new install shows up within that.
 let claude = { at: 0, path: '' }
+export function resetClaudeDetection(): void {
+  claude.at = 0
+}
 const detectedClaude = (): string => {
   if (Date.now() - claude.at > 5000) claude = { at: Date.now(), path: findClaude() ?? '' }
   return claude.path

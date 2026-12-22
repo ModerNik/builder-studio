@@ -3,7 +3,7 @@ import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { SettingsSchema } from '@shared/api'
-import { detected, findClaude, findCodex, findJar, shimPackage } from './detect'
+import { detected, findAntigravity, findClaude, findCodex, findJar, shimPackage } from './detect'
 import { resolveLocations } from '../app/locations'
 
 let root = ''
@@ -133,4 +133,34 @@ it('picks the client jar the engine would, and reports only what empty fields re
     cache: defaults.cache,
     assets: join(root, 'ws', 'assets')
   })
+})
+
+it('detects native and WinGet CLIs without restarting or running command shims', () => {
+  file(join(root, 'path', 'agy.cmd'))
+  expect(findAntigravity()).toBeNull()
+  const links = join(root, 'local', 'Microsoft', 'WinGet', 'Links')
+  for (const [name, find] of [
+    ['agy', findAntigravity],
+    ['claude', findClaude],
+    ['codex', findCodex]
+  ] as const) {
+    const path = file(join(links, exe(name)))
+    expect(find()).toBe(path)
+  }
+  const native = file(join(root, 'path', exe('agy')))
+  expect(findAntigravity()).toBe(native)
+})
+
+it('resolves WinGet native packages when the link is a command shim', () => {
+  const dir = join(root, 'local', 'Microsoft', 'WinGet')
+  file(join(dir, 'Links', 'claude.cmd'))
+  const native = file(
+    join(
+      dir,
+      'Packages',
+      'Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe',
+      exe('claude')
+    )
+  )
+  expect(findClaude()).toBe(native)
 })

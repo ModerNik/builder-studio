@@ -2,7 +2,24 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useParams } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { useShallow } from 'zustand/react/shallow'
-import { Activity, PencilRuler } from 'lucide-react'
+import {
+  Activity,
+  Camera,
+  Columns2,
+  Diff as ChangesIcon,
+  Download,
+  Focus,
+  Image,
+  LocateFixed,
+  PencilRuler,
+  Play,
+  Pyramid,
+  ScanSearch,
+  SlidersHorizontal,
+  Square,
+  Trash2,
+  Box
+} from 'lucide-react'
 import type { WorkbenchPanel } from '@/widgets/workbench-shell/ui/Dock'
 import { deleteVersion, useReportWorkspace } from '../model/actions'
 import { cancelJob, lastOf, PART_LABEL, useJobs } from '@/entities/job/model/jobs'
@@ -13,10 +30,11 @@ import { useSaveSettings } from '@/entities/settings/model/save'
 import { type LintRule } from '@shared/api'
 import { DEFAULT_LINTER_SETTINGS } from '@shared/constants'
 import { hasEnabledLintRule } from '@/shared/lib/format'
-import { useAgentPrefs } from '@/features/agent-chat/model/agent'
-import { useAskParts } from '@/entities/parts/model/parts'
+import { activeThread, follow, useAgent, useAgentPrefs } from '@/features/agent-chat/model/agent'
+import { changeDraft } from '@/features/agent-chat/model/drafts'
 import { comparisonBaseline } from '@/widgets/version-compare/model/comparison'
-import { useShortcuts } from '@/shared/lib/shortcuts'
+import { COMMAND_IDS, executeCommand, useCommands } from '@/shared/lib/commands'
+import { latestRenderOf, selectedPartsCenter } from '@/entities/build/model/workspace'
 import {
   usePortalHost,
   useRegisterScreenPanels
@@ -120,6 +138,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         title: 'Editor',
         icon: PencilRuler,
         keys: 'Ctrl+I',
+        scope: 'workspace',
         size: '--dock-editor',
         defaultOpen: true,
         content: editorPanel.content
@@ -130,6 +149,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         title: 'Activity',
         icon: Activity,
         keys: 'Ctrl+`',
+        scope: 'workspace',
         size: '--dock-activity',
         badge: activityBadgeTone ? 'dot' : undefined,
         badgeTone: activityBadgeTone,
@@ -155,7 +175,12 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
   if (previousShow !== shown) {
     setPreviousShow(shown)
     const match = matchShow(shown, name)
-    if (match && 'path' in match) {
+    if (match && 'compare' in match) {
+      setPicked(match.compare.target)
+      setBaseline(match.compare.base)
+      setTab('compare')
+      setMode(match.compare.mode)
+    } else if (match && 'path' in match) {
       setPicked(match.path)
       setTab('3d')
     }
@@ -237,7 +262,10 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
   }
   const askAgent = (): void => {
     if (!version) return
-    useAskParts.setState({ ask: { build: name, version: version.path, parts: a.chosen } })
+    follow(name)
+    changeDraft(activeThread(useAgent.getState()), {
+      ask: { version: version.path, mtime: version.mtime, parts: a.chosen }
+    })
     useAgentPrefs.setState({ open: true })
   }
 
@@ -251,40 +279,192 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
       initialClipY: clipY
     })
   }
+  const latestRender = latestRenderOf(build, version)
+  const openLatestRender = (): void => {
+    if (!latestRender) return
+    openSheetViewer({ build: name, path: latestRender.path, mtime: latestRender.mtime })
+  }
+  const selectedCenter = selectedPartsCenter(a.chosen)
+  const focusSelectedParts = (): void => {
+    if (!selectedCenter) return
+    ping(setFocus, selectedCenter)
+  }
+  const perspective = useProjection((s) => s.projection === 'perspective')
+  const toggleProjection = (): void => {
+    useProjection.setState({ projection: perspective ? 'isometric' : 'perspective' })
+  }
 
-  useShortcuts([
-    { keys: '1', label: '3D view', group: 'Workspace', run: () => showView('3d') },
+  useCommands([
     {
+      id: COMMAND_IDS.workspaceView3d,
+      keys: '1',
+      label: '3D view',
+      category: 'Workspace',
+      scope: 'workspace',
+      keywords: ['3d', 'canvas', 'viewport', 'model'],
+      icon: Box,
+      order: 1,
+      run: () => showView('3d')
+    },
+    {
+      id: COMMAND_IDS.workspaceCompare,
       keys: '2',
       label: 'Compare side by side',
-      group: 'Workspace',
+      category: 'Workspace',
+      scope: 'workspace',
+      keywords: ['compare', 'versions', 'side by side', 'diff'],
+      icon: Columns2,
+      order: 2,
       run: () => showView('compare', 'side-by-side')
     },
     {
+      id: COMMAND_IDS.workspaceCompareChanges,
       keys: '3',
       label: 'Highlight changes',
-      group: 'Workspace',
+      category: 'Workspace',
+      scope: 'workspace',
+      keywords: ['compare', 'diff', 'voxel', 'changes', 'highlight'],
+      icon: ChangesIcon,
+      order: 3,
       run: () => showView('compare', 'changes')
     },
     {
-      keys: 'Ctrl+Shift+E',
-      label: 'Render & export images',
-      group: 'Workspace',
-      run: () => version && openRender()
+      id: COMMAND_IDS.workspaceFocusPart,
+      keys: 'F',
+      label: 'Focus selected part',
+      category: 'Workspace',
+      scope: 'workspace',
+      keywords: ['focus', 'part', 'locate', 'camera', 'center', 'zoom'],
+      icon: LocateFixed,
+      order: 4,
+      enabled: () => !!selectedCenter,
+      run: focusSelectedParts
     },
     {
+      id: COMMAND_IDS.workspaceIsolatePart,
+      keys: 'Shift+I',
+      label: a.isolate ? 'Show all parts' : 'Isolate selected parts',
+      category: 'Workspace',
+      scope: 'workspace',
+      keywords: ['isolate', 'part', 'solo', 'focus', 'hide'],
+      icon: Focus,
+      order: 5,
+      enabled: () => a.names.length > 0 || a.isolate,
+      run: () => a.setIsolate(!a.isolate)
+    },
+    {
+      id: COMMAND_IDS.workspaceToggleProjection,
+      label: perspective ? 'Switch to isometric view' : 'Switch to perspective view',
+      category: 'Workspace',
+      scope: 'workspace',
+      keywords: ['projection', 'perspective', 'isometric', 'camera', '3d'],
+      icon: Pyramid,
+      order: 6,
+      when: () => tab === '3d',
+      run: toggleProjection
+    },
+    {
+      id: COMMAND_IDS.buildRender,
+      keys: 'Ctrl+Shift+E',
+      label: 'Render & export images',
+      category: 'Build',
+      scope: 'workspace',
+      keywords: ['render', 'studio', 'export', 'image', 'screenshot', 'photo'],
+      icon: Camera,
+      order: 3,
+      enabled: () => !!version,
+      run: openRender
+    },
+    {
+      id: COMMAND_IDS.buildLatestRender,
+      keys: 'Ctrl+Shift+L',
+      label: 'Open latest render',
+      category: 'Build',
+      scope: 'workspace',
+      keywords: ['latest', 'render', 'sheet', 'preview', 'image', 'lightbox'],
+      icon: Image,
+      order: 4,
+      enabled: () => !!latestRender,
+      run: openLatestRender
+    },
+    {
+      id: COMMAND_IDS.buildDraft,
       keys: 'Ctrl+Enter',
       label: 'Generate draft',
-      group: 'Workspace',
-      run: () => canDraft && start('proto')
+      category: 'Build',
+      scope: 'workspace',
+      keywords: ['draft', 'build', 'generate', 'proto', 'run'],
+      icon: Play,
+      order: 1,
+      enabled: () => canDraft,
+      run: () => start('proto')
     },
-    running && {
+    {
+      id: COMMAND_IDS.buildCheck,
+      label: 'Check build',
+      category: 'Build',
+      scope: 'workspace',
+      keywords: ['check', 'lint', 'verify', 'inspect'],
+      icon: ScanSearch,
+      order: 2,
+      enabled: () => canCheck,
+      run: () => start('check')
+    },
+    {
+      id: COMMAND_IDS.buildDraftSettings,
+      label: 'Draft settings',
+      category: 'Build',
+      scope: 'workspace',
+      keywords: ['draft', 'options', 'settings', 'run'],
+      icon: SlidersHorizontal,
+      order: 6,
+      run: () => setDraftOpen(true)
+    },
+    {
+      id: COMMAND_IDS.buildImportSchematic,
+      label: 'Import schematic',
+      category: 'Build',
+      scope: 'workspace',
+      keywords: ['import', 'schematic', 'litematic', 'schem'],
+      icon: Download,
+      order: 7,
+      enabled: () => !!build && engine && !running,
+      run: () => setImportOpen(true)
+    },
+    {
+      id: COMMAND_IDS.buildUpgradeTarget,
+      label: 'Change version',
+      category: 'Build',
+      scope: 'workspace',
+      keywords: ['minecraft', 'version', 'target', 'upgrade'],
+      order: 8,
+      enabled: () => !!build && !running,
+      run: () => setUpgradeOpen(true)
+    },
+    {
+      id: COMMAND_IDS.buildDeleteVersion,
+      label: 'Delete selected version',
+      category: 'Build',
+      scope: 'workspace',
+      keywords: ['delete', 'remove', 'version'],
+      icon: Trash2,
+      order: 9,
+      enabled: () => !!version && !running,
+      run: () => version && setDoomed(version.path)
+    },
+    {
+      id: COMMAND_IDS.buildStop,
       keys: 'Escape',
       label: 'Stop the running build',
-      group: 'Workspace',
-      run: (e) => {
+      category: 'Build',
+      scope: 'workspace',
+      keywords: ['stop', 'cancel', 'abort', 'build', 'job'],
+      icon: Square,
+      when: () => running,
+      run: ({ event }) => {
         // Escape that closes a menu or popover is not a request to stop
-        if (e.target instanceof Element && e.target.closest('[role=menu], [role=listbox]')) return
+        if (event?.target instanceof Element && event.target.closest('[role=menu], [role=listbox]'))
+          return
         setStopAsk(true)
       }
     }
@@ -308,8 +488,9 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
       canDraft={canDraft}
       onDraft={() => start('proto')}
       canCheck={canCheck}
-      onCheck={() => start('check')}
+      onCheck={() => void executeCommand(COMMAND_IDS.buildCheck, 'button')}
       onLocate={(cell) => ping(setFocus, cell)}
+      onFocusSelected={() => void executeCommand(COMMAND_IDS.workspaceFocusPart, 'button')}
       onAsk={askAgent}
     />
   )
@@ -333,26 +514,38 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
       <WorkspaceToolbar
         buildId={name}
         name={displayName}
-        onUpgradeTarget={() => setUpgradeOpen(true)}
+        onUpgradeTarget={() => void executeCommand(COMMAND_IDS.buildUpgradeTarget, 'menu')}
         canUpgradeTarget={!!build && !running}
         versions={build?.versions ?? []}
         version={version}
         onVersion={setPicked}
         view={tab}
-        onView={(v) => showView(v)}
+        onView={(v) =>
+          void executeCommand(
+            v === '3d' ? COMMAND_IDS.workspaceView3d : COMMAND_IDS.workspaceCompare,
+            'button'
+          )
+        }
         mode={mode}
-        onMode={setMode}
+        onMode={(m) =>
+          void executeCommand(
+            m === 'changes' ? COMMAND_IDS.workspaceCompareChanges : COMMAND_IDS.workspaceCompare,
+            'button'
+          )
+        }
         base={base}
         onBase={setBaseline}
         canRender={!!version}
-        onRender={openRender}
+        onRender={() => void executeCommand(COMMAND_IDS.buildRender, 'button')}
+        canLatestRender={!!latestRender}
+        onLatestRender={() => void executeCommand(COMMAND_IDS.buildLatestRender, 'menu')}
         canDraft={canDraft}
-        onDraft={() => start('proto')}
-        onDraftSettings={() => setDraftOpen(true)}
+        onDraft={() => void executeCommand(COMMAND_IDS.buildDraft, 'menu')}
+        onDraftSettings={() => void executeCommand(COMMAND_IDS.buildDraftSettings, 'menu')}
         canImport={!!build && engine && !running}
-        onImport={() => setImportOpen(true)}
+        onImport={() => void executeCommand(COMMAND_IDS.buildImportSchematic, 'menu')}
         canDelete={!!version && !running}
-        onDelete={() => version && setDoomed(version.path)}
+        onDelete={() => void executeCommand(COMMAND_IDS.buildDeleteVersion, 'menu')}
         moreRef={moreTrigger}
         onMenuCloseFocus={() => draftOpen || importOpen || upgradeOpen || !!doomed}
       />
@@ -371,6 +564,9 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
                   onClip={setClipY}
                   height={height}
                   focus={focus}
+                  onFocusSelected={() =>
+                    void executeCommand(COMMAND_IDS.workspaceFocusPart, 'button')
+                  }
                   onStats={setStats}
                   edit={edit}
                 />

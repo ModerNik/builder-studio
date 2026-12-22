@@ -266,7 +266,6 @@ export function Minecraft({ settings }: { settings: Settings }): ReactElement {
                 {!isTarget && (
                   <Button
                     variant="ghost"
-                    size="sm"
                     aria-label={`Remove Minecraft ${version}`}
                     onClick={() =>
                       save.mutate({ minecraftFiles: withoutVersionFiles(configured, version) })

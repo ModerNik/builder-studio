@@ -6,7 +6,10 @@ import { queryClient, studio } from '@/shared/api/studio'
 import { buildDisplayName, useShow } from '@/entities/build/model/builds'
 import { PART_LABEL, useJobs } from '@/entities/job/model/jobs'
 import { useReview } from '@/entities/review/model/review'
+import { RUNTIME_ACTION_LABEL, useRuntime } from '@/entities/availability/model/runtime'
 import { openSheetViewer } from '@/features/render-studio/model/store'
+import { activityNotifier } from '@/widgets/activity-center/model/notifications'
+import { useActivityCenter } from '@/widgets/activity-center/model/store'
 
 const buildLabel = (id: string): string =>
   buildDisplayName(queryClient.getQueryData<BuildSummary[]>(['builds']), id)
@@ -16,18 +19,29 @@ export function useAppSubscriptions(pathname: string, current: string | null): v
 
   // the agent asked for a review (MCP request_review): open it, also for requests made before a reload
   useEffect(() => {
+    let active = true
     const show = (r: ReviewRequest): void => {
+      if (!active) return
+      if (r.id && !activityNotifier.markReviewRequested(r.id)) return
       useReview.getState().open(r)
       void navigate({ to: '/build/$name/review', params: { name: r.build } })
-      toast(`The agent asks for a review of ${buildLabel(r.build)}`, { description: r.question })
+      toast(`The agent asks for a review of ${buildLabel(r.build)}`, {
+        ...(r.id ? { id: `review:${r.id}` } : {}),
+        description: r.question
+      })
     }
-    void studio.review.pending().then((rs) => rs.forEach(show))
     const stopRequest = studio.review.onRequest(show)
     const stopClosed = studio.review.onClosed((id) => {
+      activityNotifier.forgetReview(id)
       for (const [build, draft] of Object.entries(useReview.getState().drafts))
         if (draft.requestId === id) useReview.getState().set(build, { requestId: null })
     })
+    void studio.review.pending().then((rs) => {
+      if (!active) return
+      rs.forEach(show)
+    })
     return () => {
+      active = false
       stopRequest()
       stopClosed()
     }
@@ -74,19 +88,53 @@ export function useAppSubscriptions(pathname: string, current: string | null): v
     []
   )
 
+  useEffect(() => {
+    activityNotifier.seedTerminalJobs(
+      useJobs
+        .getState()
+        .jobs.filter((j) => j.state !== 'running')
+        .map((j) => j.id)
+    )
+    return studio.jobs.onUpdate((u) => {
+      if (u.kind !== 'end') return
+      if (!activityNotifier.markJobTerminal(u.id, u.state)) return
+      const job = useJobs.getState().jobs.find((j) => j.id === u.id)
+      const what = job
+        ? `${PART_LABEL[job.spec.part]}: ${buildLabel(job.spec.build)}`
+        : 'Build activity'
+      if (u.state === 'done') toast.success(`${what} complete`, { id: `job:${u.id}` })
+      else if (u.state === 'failed')
+        toast.error(`${what} failed`, {
+          id: `job:${u.id}`,
+          description:
+            'Open activity details in the build or Activity center to see what happened.',
+          action: {
+            label: 'Activity',
+            onClick: () => useActivityCenter.getState().setOpen(true)
+          }
+        })
+    })
+  }, [])
+
+  // Notify once when a runtime setup run completes or fails, regardless of which surface started it.
   useEffect(
     () =>
-      studio.jobs.onUpdate((u) => {
-        if (u.kind !== 'end') return
-        const job = useJobs.getState().jobs.find((j) => j.id === u.id)
-        const what = job
-          ? `${PART_LABEL[job.spec.part]}: ${buildLabel(job.spec.build)}`
-          : 'Build activity'
-        if (u.state === 'done') toast.success(`${what} complete`)
-        else if (u.state === 'failed')
-          toast.error(`${what} failed`, {
-            description: 'Open activity details in the build to see what happened.'
+      useRuntime.subscribe((s) => {
+        if (s.status !== 'done' && s.status !== 'failed') return
+        if (!activityNotifier.markRuntimeTerminal(s.runId, s.status)) return
+        const name = s.action ? RUNTIME_ACTION_LABEL[s.action] : 'Build tools'
+        if (s.status === 'done') {
+          toast.success(`${name} installed`, { id: `runtime:${s.runId}` })
+        } else {
+          toast.error(`${name} wasn’t installed`, {
+            id: `runtime:${s.runId}`,
+            description: s.error ?? 'Open Background activity or Tool settings to retry.',
+            action: {
+              label: 'Activity',
+              onClick: () => useActivityCenter.getState().setOpen(true)
+            }
           })
+        }
       }),
     []
   )

@@ -1,25 +1,54 @@
 import {
   lazy,
   Suspense,
+  useCallback,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentProps,
+  type KeyboardEvent,
   type ReactElement,
   type ReactNode
 } from 'react'
-import { ArrowDown } from 'lucide-react'
-import type { PermissionAsk, Permit } from '@shared/api'
+import type { Owner } from '../model/drafts'
+import type { PlanResult } from './PlanCard'
+import { ArrowDown, ArrowUp, LoaderCircle } from 'lucide-react'
+import type { PermissionAsk, Permit, ToolOutputChunk, ToolOutputExportRequest } from '@shared/api'
 import { activity, isBuildRun, jobSummary, type Item } from '@/features/agent-chat/model/transcript'
+import { toolExportName } from '@/features/agent-chat/model/tool-output'
 import { planRevisions, type PlanRevisionInfo } from '@/features/agent-chat/model/plans'
+import { endsTurn, turnFooterLabel } from '@/features/agent-chat/model/turns'
+import { isJobTool, type TurnJobArtifact } from '@/features/agent-chat/model/turn-artifacts'
+import { useTurnArtifactDiff, useTurnJobArtifacts } from '@/features/agent-chat/model/turn-diff'
+import type { BuildVersion } from '@/entities/build/model/workspace'
+import {
+  captureAnchor,
+  collectSelectedRowKeys,
+  computePrependScrollTop,
+  computeResizeScrollDelta,
+  computeVirtualWindow,
+  createTranscriptProjector,
+  createVirtualMetricsCalculator,
+  DEFAULT_VIEWPORT_HEIGHT,
+  getReadingPosition,
+  LOAD_OLDER_THRESHOLD_PX,
+  NEAR_BOTTOM_PX,
+  saveReadingPosition,
+  type ReadingPosition,
+  type ScrollAnchor
+} from '@/features/agent-chat/model/virtual'
 import { cn } from '@/shared/lib/utils'
 import { Prose } from '@/shared/ui/code/Prose'
 import { LoadingState } from '@/shared/ui/feedback/LoadingState'
+import { Button } from '@/shared/ui/primitives/button'
 import { CommandPreview, PermissionCard, PlanCard, QuestionCard, WorkingIndicator } from './Cards'
 import {
   AssistantMessage,
   MessageBubble,
   SystemNote,
+  TurnFooter,
   type Attachment,
   type MessageBubbleEditState
 } from './Messages'
@@ -46,15 +75,39 @@ function DiffView(props: ComponentProps<typeof LazyDiffView>): ReactElement {
 }
 
 export interface TranscriptProps {
+  owner?: Owner
+  /** Stable per-thread or per-lane key for preserving reading position across switches. Defaults to `owner?.id`. */
+  scrollKey?: string
   items: Item[]
   asks: PermissionAsk[]
   working?: boolean
-  onPermit: (p: Permit) => void
+  hasOlderHistory?: boolean
+  loadingOlderHistory?: boolean
+  onLoadOlderHistory?: () => void
+  onPermit: (p: Permit) => PlanResult
   onSwitchToAuto?: () => void
   planMode?: Permit['mode']
-  onImplementPlan?: (editedPlan?: string) => void
-  onRevisePlan?: (feedback: string) => void
+  onImplementPlan?: (editedPlan?: string) => PlanResult
+  onRevisePlan?: (feedback: string) => PlanResult
+  onLoadToolOutput?: (
+    id: string,
+    opts?: { offset?: number; limit?: number }
+  ) => Promise<ToolOutputChunk>
+  onCopyToolOutput?: (id: string) => Promise<void>
+  onExportToolOutput?: (req: ToolOutputExportRequest) => Promise<string | null>
   onShowFile?: (path: string, sheet: boolean) => void
+  onCompareFile?: (base: string, target: string) => void
+  onReviewFile?: (path: string) => void
+  /** Live versions of the owning build, enabling per-turn artifact links, status and voxel diffs. */
+  versions?: readonly BuildVersion[]
+  /** Target Minecraft version for voxel diff bridge calls. */
+  targetVersion?: string
+  /** Whether the local build engine is available for voxel diff computation. */
+  engine?: boolean
+  /** Live artifact capture scope (`thread:<id>` or `variant:<build>:<lane>`). */
+  artifactScope?: string
+  lane?: string
+  otherLanes?: readonly string[]
   /** Lint problems in an @mcb lint event; every count by default, undefined hides the badge. */
   lintProblems?: (counts: Record<string, number>) => number | undefined
   fileUrl?: (path: string) => string
@@ -72,74 +125,554 @@ const renderPlanDiff = (before: string, after: string): ReactElement => (
   <DiffView label="Plan revision diff" before={before} after={after} />
 )
 
+interface ScrollSnapshot {
+  scrollTop: number
+  topKey: string | null
+  anchor: ScrollAnchor | null
+  listOffsetTop: number
+}
+
+function measureListOffsetTop(box: HTMLElement | null, list: HTMLElement | null): number {
+  if (!box || !list) return 0
+  return Math.max(
+    0,
+    list.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop
+  )
+}
+
+function sameKeys(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
+
 export function Transcript(props: TranscriptProps): ReactElement {
-  const { items, asks, working = false, empty, children, className } = props
-  const box = useRef<HTMLDivElement>(null)
-  const stick = useRef(true)
-  const [scrolledUp, setScrolledUp] = useState(false)
+  const positionKey = props.scrollKey ?? props.owner?.id
+  return <TranscriptBody key={positionKey ?? 'default'} positionKey={positionKey} {...props} />
+}
+
+function TranscriptBody(props: TranscriptProps & { positionKey?: string }): ReactElement {
+  const {
+    positionKey,
+    items,
+    asks,
+    working = false,
+    hasOlderHistory = false,
+    loadingOlderHistory = false,
+    onLoadOlderHistory,
+    editingMessage,
+    empty,
+    children,
+    className
+  } = props
+
+  const [initialPos] = useState<ReadingPosition | undefined>(() =>
+    positionKey ? getReadingPosition(positionKey) : undefined
+  )
+  const [heights, setHeights] = useState<Map<string, number>>(() => new Map(initialPos?.heights))
+  const [viewportHeight, setViewportHeight] = useState(0)
+  const [scrolledUp, setScrolledUp] = useState(() => (initialPos ? !initialPos.stick : false))
+  const [scrollSnapshot, setScrollSnapshot] = useState<ScrollSnapshot>(() => ({
+    scrollTop: initialPos?.scrollTop ?? 0,
+    topKey: null,
+    anchor: initialPos?.anchorKey
+      ? { key: initialPos.anchorKey, offset: initialPos.anchorOffset }
+      : null,
+    listOffsetTop: 0
+  }))
+  const [focusedKey, setFocusedKey] = useState<string | null>(null)
+  const [selectedKeys, setSelectedKeys] = useState<readonly string[]>([])
+
+  const boxRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const tailRef = useRef<HTMLDivElement>(null)
+  const stickRef = useRef(initialPos ? initialPos.stick : true)
+  const anchorRef = useRef<ScrollAnchor | null>(
+    initialPos?.anchorKey ? { key: initialPos.anchorKey, offset: initialPos.anchorOffset } : null
+  )
+  const restoredRef = useRef(false)
+  const prevTopKeyRef = useRef<string | null>(null)
+  const lastScrollTopRef = useRef(initialPos?.scrollTop ?? 0)
+  const scrollingToBottomRef = useRef(false)
+  const heightsRef = useRef<Map<string, number>>(heights)
+  const rowObserverRef = useRef<ResizeObserver | null>(null)
+  const rowElementsRef = useRef<Map<string, HTMLDivElement>>(new Map())
+
+  const [project] = useState(createTranscriptProjector)
+  const [computeMetrics] = useState(createVirtualMetricsCalculator)
   const activePlanAsk = asks.find((a) => a.tool === 'ExitPlanMode')
-  const plans = planRevisions(items, activePlanAsk)
-  const openAskIds = new Set(asks.map((a) => a.id))
+  const plans = useMemo(() => planRevisions(items, activePlanAsk), [items, activePlanAsk])
+  const openAskIds = useMemo(() => new Set(asks.map((a) => a.id)), [asks])
+  const projected = useMemo(() => project(items, openAskIds), [project, items, openAskIds])
+  const artifacts = useTurnJobArtifacts({
+    scope: props.artifactScope,
+    items,
+    versions: props.versions,
+    lane: props.lane,
+    otherLanes: props.otherLanes,
+    canRewind: !!props.onRewindMessage
+  })
+  const metrics = useMemo(
+    () => computeMetrics(projected.rows, heights),
+    [computeMetrics, projected.rows, heights]
+  )
+
+  const editingId = editingMessage?.id
+  const activeCodexPlanId = plans.activeCodexPlanId
+  const pinnedKeys = useMemo(() => {
+    const pinned = new Set<string>()
+    if (focusedKey) pinned.add(focusedKey)
+    if (editingId) pinned.add(editingId)
+    if (activeCodexPlanId) pinned.add(activeCodexPlanId)
+    for (const k of selectedKeys) pinned.add(k)
+    return pinned
+  }, [focusedKey, editingId, activeCodexPlanId, selectedKeys])
+
+  const effectiveViewport = viewportHeight > 0 ? viewportHeight : DEFAULT_VIEWPORT_HEIGHT
+  const firstRowKey = projected.rows[0]?.key ?? null
+  const prependedTarget =
+    scrolledUp &&
+    scrollSnapshot.anchor &&
+    firstRowKey !== null &&
+    scrollSnapshot.topKey !== null &&
+    firstRowKey !== scrollSnapshot.topKey
+      ? computePrependScrollTop(
+          scrollSnapshot.anchor,
+          metrics,
+          projected.indexByKey,
+          scrollSnapshot.listOffsetTop
+        )
+      : null
+
+  const effectiveScrollTop = !scrolledUp
+    ? Math.max(0, metrics.totalHeight - effectiveViewport)
+    : (prependedTarget ?? scrollSnapshot.scrollTop)
+
+  const virtualWindow = useMemo(
+    () =>
+      computeVirtualWindow({
+        rows: projected.rows,
+        metrics,
+        scrollTop: effectiveScrollTop,
+        viewportHeight: effectiveViewport,
+        pinnedKeys,
+        indexByKey: projected.indexByKey
+      }),
+    [
+      projected.rows,
+      projected.indexByKey,
+      metrics,
+      effectiveScrollTop,
+      effectiveViewport,
+      pinnedKeys
+    ]
+  )
+
+  // Keep latest projection/metrics mirrored in refs for ResizeObserver and unmount cleanup.
+  const projectedRef = useRef(projected)
+  const metricsRef = useRef(metrics)
+  const positionKeyRef = useRef(positionKey)
+  useLayoutEffect(() => {
+    projectedRef.current = projected
+    metricsRef.current = metrics
+    heightsRef.current = heights
+    positionKeyRef.current = positionKey
+  }, [projected, metrics, heights, positionKey])
+
+  // Restore saved reading position on mount, anchor scroll on history prepend, or follow bottom.
+  useLayoutEffect(() => {
+    const box = boxRef.current
+    if (!box) return
+    const listOffsetTop = measureListOffsetTop(box, listRef.current)
+
+    if (!restoredRef.current) {
+      restoredRef.current = true
+      prevTopKeyRef.current = firstRowKey
+      if (stickRef.current) {
+        box.scrollTop = box.scrollHeight
+        lastScrollTopRef.current = box.scrollTop
+      } else if (initialPos) {
+        const restored =
+          computePrependScrollTop(
+            anchorRef.current,
+            metrics,
+            projected.indexByKey,
+            listOffsetTop
+          ) ?? initialPos.scrollTop
+        box.scrollTop = restored
+        lastScrollTopRef.current = box.scrollTop
+      }
+      return
+    }
+
+    const prevTopKey = prevTopKeyRef.current
+    prevTopKeyRef.current = firstRowKey
+    const shiftedIndex =
+      prevTopKey !== null && firstRowKey !== null && prevTopKey !== firstRowKey
+        ? projected.indexByKey.get(prevTopKey)
+        : undefined
+
+    if (stickRef.current) {
+      box.scrollTop = box.scrollHeight
+      lastScrollTopRef.current = box.scrollTop
+      return
+    }
+
+    if (shiftedIndex !== undefined && shiftedIndex > 0) {
+      const anchor = anchorRef.current ?? {
+        key: prevTopKey!,
+        offset: listOffsetTop - box.scrollTop
+      }
+      const nextScrollTop = computePrependScrollTop(
+        anchor,
+        metrics,
+        projected.indexByKey,
+        listOffsetTop
+      )
+      if (nextScrollTop !== null) {
+        box.scrollTop = nextScrollTop
+        lastScrollTopRef.current = box.scrollTop
+      }
+    }
+  }, [
+    firstRowKey,
+    projected.rows.length,
+    projected.indexByKey,
+    metrics,
+    asks,
+    working,
+    children,
+    initialPos
+  ])
+
+  // Observe scroll viewport height, tail height (asks/working/alerts), and mounted virtual rows.
   useEffect(() => {
-    if (stick.current && box.current) box.current.scrollTop = box.current.scrollHeight
-  }, [items, asks, working, children])
+    const box = boxRef.current
+    if (!box || typeof ResizeObserver === 'undefined') return
+
+    const syncViewport = (): void => {
+      const next = Math.round(box.clientHeight)
+      if (next > 0) setViewportHeight((prev) => (prev === next ? prev : next))
+      if (stickRef.current) {
+        box.scrollTop = box.scrollHeight
+        lastScrollTopRef.current = box.scrollTop
+      }
+    }
+    syncViewport()
+
+    const chromeObserver = new ResizeObserver(() => {
+      syncViewport()
+    })
+    chromeObserver.observe(box)
+    if (tailRef.current) chromeObserver.observe(tailRef.current)
+
+    const rowObserver = new ResizeObserver((entries) => {
+      const curBox = boxRef.current
+      if (!curBox) return
+      const curProj = projectedRef.current
+      const curMetrics = metricsRef.current
+      const curHeights = heightsRef.current
+      const listOffsetTop = measureListOffsetTop(curBox, listRef.current)
+      let nextHeights: Map<string, number> | null = null
+      let scrollAdjust = 0
+
+      for (const entry of entries) {
+        const el = entry.target as HTMLElement
+        const key = el.dataset.rowKey
+        if (!key) continue
+        const measured = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height
+        if (measured <= 0) continue
+        const prev = curHeights.get(key)
+        const idx = curProj.indexByKey.get(key)
+        const oldHeight = prev ?? (idx !== undefined ? curProj.rows[idx].estimate : measured)
+
+        if (prev === undefined || Math.abs(measured - prev) >= 0.5) {
+          if (idx !== undefined) {
+            const rowTop = listOffsetTop + curMetrics.offsets[idx]
+            const delta = computeResizeScrollDelta({
+              rowTop,
+              oldHeight,
+              newHeight: measured,
+              scrollTop: curBox.scrollTop,
+              stick: stickRef.current
+            })
+            if (delta) scrollAdjust += delta
+          }
+          if (!nextHeights) nextHeights = new Map(curHeights)
+          nextHeights.set(key, measured)
+        }
+      }
+
+      if (stickRef.current) {
+        curBox.scrollTop = curBox.scrollHeight
+        lastScrollTopRef.current = curBox.scrollTop
+      } else if (scrollAdjust !== 0) {
+        const adjusted = Math.max(0, curBox.scrollTop + scrollAdjust)
+        curBox.scrollTop = adjusted
+        lastScrollTopRef.current = adjusted
+      }
+
+      if (nextHeights) {
+        heightsRef.current = nextHeights
+        setHeights(nextHeights)
+      }
+    })
+    rowObserverRef.current = rowObserver
+    for (const el of rowElementsRef.current.values()) rowObserver.observe(el)
+
+    return () => {
+      chromeObserver.disconnect()
+      rowObserver.disconnect()
+      rowObserverRef.current = null
+    }
+  }, [])
+
+  // Preserve rows intersecting active DOM text selection while virtualized.
+  useEffect(() => {
+    if (!virtualWindow.virtualized || typeof document === 'undefined') return
+    const onSelectionChange = (): void => {
+      const next = collectSelectedRowKeys(boxRef.current)
+      setSelectedKeys((prev) => (sameKeys(prev, next) ? prev : next))
+    }
+    document.addEventListener('selectionchange', onSelectionChange)
+    return () => document.removeEventListener('selectionchange', onSelectionChange)
+  }, [virtualWindow.virtualized])
+
+  // Save reading position on unmount so switching threads/lanes restores where the user left off.
+  useEffect(() => {
+    return () => {
+      const key = positionKeyRef.current
+      if (!key) return
+      saveReadingPosition(key, {
+        stick: stickRef.current,
+        scrollTop: lastScrollTopRef.current,
+        anchorKey: stickRef.current ? null : (anchorRef.current?.key ?? null),
+        anchorOffset: stickRef.current ? 0 : (anchorRef.current?.offset ?? 0),
+        heights: heightsRef.current
+      })
+    }
+  }, [])
+
   // fetched when a turn starts, so a permission ask's diff is at its full height when the effect above
   // scrolls to it
   useEffect(() => {
     if (working) void loadDiffView()
   }, [working])
+
+  const registerRow = useCallback((key: string, el: HTMLDivElement | null) => {
+    const map = rowElementsRef.current
+    const prev = map.get(key)
+    if (prev && prev !== el) {
+      rowObserverRef.current?.unobserve(prev)
+      map.delete(key)
+    }
+    if (el) {
+      el.dataset.rowKey = key
+      map.set(key, el)
+      rowObserverRef.current?.observe(el)
+    }
+  }, [])
+
   const scrollToBottom = (): void => {
-    const el = box.current
+    const el = boxRef.current
     if (!el) return
-    stick.current = true
+    stickRef.current = true
+    scrollingToBottomRef.current = true
+    anchorRef.current = null
     setScrolledUp(false)
     el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
   }
+
+  const handleScroll = (el: HTMLDivElement): void => {
+    const curTop = el.scrollTop
+    const scrollingUp = curTop < lastScrollTopRef.current - 2
+    lastScrollTopRef.current = curTop
+    const nearBottom = el.scrollHeight - curTop - el.clientHeight < NEAR_BOTTOM_PX
+
+    if (scrollingToBottomRef.current) {
+      if (nearBottom) {
+        scrollingToBottomRef.current = false
+      } else if (scrollingUp) {
+        scrollingToBottomRef.current = false
+      } else {
+        return
+      }
+    }
+
+    stickRef.current = nearBottom
+    setScrolledUp((prev) => (prev === !nearBottom ? prev : !nearBottom))
+
+    const listOffsetTop = measureListOffsetTop(el, listRef.current)
+    const anchor = nearBottom ? null : captureAnchor(projected.rows, metrics, curTop, listOffsetTop)
+    anchorRef.current = anchor
+
+    setScrollSnapshot({
+      scrollTop: curTop,
+      topKey: firstRowKey,
+      anchor,
+      listOffsetTop
+    })
+
+    if (positionKey) {
+      saveReadingPosition(positionKey, {
+        stick: nearBottom,
+        scrollTop: curTop,
+        anchorKey: anchor?.key ?? null,
+        anchorOffset: anchor?.offset ?? 0,
+        heights: heightsRef.current
+      })
+    }
+
+    if (
+      !nearBottom &&
+      curTop < LOAD_OLDER_THRESHOLD_PX &&
+      hasOlderHistory &&
+      !loadingOlderHistory &&
+      onLoadOlderHistory
+    ) {
+      onLoadOlderHistory()
+    }
+  }
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
+    if (e.target !== boxRef.current) return
+    const el = boxRef.current
+    if (!el) return
+    if (e.key === 'Home') {
+      e.preventDefault()
+      stickRef.current = false
+      scrollingToBottomRef.current = false
+      setScrolledUp(true)
+      el.scrollTop = 0
+      if (hasOlderHistory && !loadingOlderHistory && onLoadOlderHistory) onLoadOlderHistory()
+    } else if (e.key === 'End') {
+      e.preventDefault()
+      stickRef.current = true
+      scrollingToBottomRef.current = false
+      anchorRef.current = null
+      setScrolledUp(false)
+      el.scrollTop = el.scrollHeight
+    } else if (e.key === 'PageUp' || e.key === 'PageDown') {
+      e.preventDefault()
+      const step = Math.max(120, Math.round(el.clientHeight * 0.85))
+      const next = e.key === 'PageUp' ? Math.max(0, el.scrollTop - step) : el.scrollTop + step
+      el.scrollTop = next
+    }
+  }
+
+  const renderCtx: RenderContext = {
+    ...props,
+    childrenByParent: projected.childrenByParent,
+    planById: plans.byId,
+    activeCodexPlanId: plans.activeCodexPlanId,
+    openAskIds,
+    artifacts
+  }
+
+  const hasPendingAsks = asks.length > 0
+  const jumpLabel = hasPendingAsks
+    ? asks.length === 1
+      ? 'Approval needed'
+      : `${asks.length} approvals needed`
+    : 'Latest messages'
+
   return (
     <div className={cn('relative flex min-h-0 flex-1 flex-col overflow-hidden', className)}>
       <div
-        ref={box}
+        ref={boxRef}
         role="log"
         aria-label="Conversation"
-        onScroll={(e) => {
-          const el = e.currentTarget
-          const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-          stick.current = nearBottom
-          setScrolledUp((prev) => (prev === !nearBottom ? prev : !nearBottom))
-        }}
-        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+        tabIndex={0}
+        onScroll={(e) => handleScroll(e.currentTarget)}
+        onKeyDown={handleKeyDown}
+        className="focus-ring min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
       >
-        <div className="mx-auto flex max-w-[68ch] min-w-0 flex-col gap-3 px-3 py-4 wrap-anywhere">
+        <div className="mx-auto flex min-h-full max-w-[68ch] min-w-0 flex-col gap-3 px-3.5 pt-4 pb-3 wrap-anywhere">
+          {(hasOlderHistory || loadingOlderHistory) && (
+            <div className="flex justify-center">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={loadingOlderHistory || !onLoadOlderHistory}
+                onClick={onLoadOlderHistory}
+                className="h-(--density-control-sm) gap-1.5 text-xs text-fg-secondary"
+              >
+                {loadingOlderHistory ? (
+                  <LoaderCircle aria-hidden className="size-3.5 motion-safe:animate-spin" />
+                ) : (
+                  <ArrowUp aria-hidden className="size-3.5" />
+                )}
+                {loadingOlderHistory ? 'Loading earlier messages…' : 'Load earlier messages'}
+              </Button>
+            </div>
+          )}
           {!items.length && !asks.length && !working && empty}
-          <Items
-            {...props}
-            parent={null}
-            planById={plans.byId}
-            activeCodexPlanId={plans.activeCodexPlanId}
-            openAskIds={openAskIds}
-          />
-          {asks.map((a) => (
-            <Ask
-              key={a.id}
-              ask={a}
-              planMeta={a.tool === 'ExitPlanMode' ? plans.activeAsk : undefined}
-              {...props}
-            />
-          ))}
-          {working && <Working label={activity(items, asks.length)} />}
-          {children}
+          {virtualWindow.segments.length > 0 && (
+            <div ref={listRef} className="flex min-w-0 flex-col">
+              {virtualWindow.segments.map((seg) => (
+                <div
+                  key={seg.row.key}
+                  ref={(el) => registerRow(seg.row.key, el)}
+                  data-row-key={seg.row.key}
+                  data-row-index={seg.index}
+                  style={seg.spacerBefore > 0 ? { marginTop: seg.spacerBefore } : undefined}
+                  onFocus={() => setFocusedKey(seg.row.key)}
+                  onBlur={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                      setFocusedKey((prev) => (prev === seg.row.key ? null : prev))
+                    }
+                  }}
+                  className="min-w-0"
+                >
+                  <RowItem
+                    item={seg.row.item}
+                    ctx={renderCtx}
+                    around={{
+                      previous: projected.rows[seg.index - 1]?.item,
+                      next: projected.rows[seg.index + 1]?.item
+                    }}
+                  />
+                </div>
+              ))}
+              {virtualWindow.spacerAfter > 0 && (
+                <div
+                  aria-hidden
+                  className="shrink-0"
+                  style={{ height: virtualWindow.spacerAfter }}
+                />
+              )}
+            </div>
+          )}
+          <div ref={tailRef} className="flex min-w-0 flex-col gap-3 empty:hidden">
+            {asks.map((a) => (
+              <Ask
+                key={a.id}
+                ask={a}
+                planMeta={a.tool === 'ExitPlanMode' ? plans.activeAsk : undefined}
+                {...props}
+              />
+            ))}
+            {working && <Working label={activity(items, asks.length)} />}
+            {children}
+          </div>
         </div>
       </div>
       {scrolledUp && (
         <button
           type="button"
           onClick={scrollToBottom}
-          aria-label="Scroll to latest messages"
-          className="focus-ring absolute bottom-3 left-1/2 z-sticky inline-flex -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border border-border-default bg-surface-overlay px-3 py-1 text-xs font-medium text-fg-secondary shadow-md transition-colors duration-fast ease-standard can-hover:bg-surface-hover can-hover:text-fg"
+          aria-label={hasPendingAsks ? 'Scroll to pending approval' : 'Scroll to latest messages'}
+          className={cn(
+            'focus-ring absolute bottom-3 left-1/2 z-sticky inline-flex -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border bg-surface-overlay px-3 py-1 text-xs font-medium shadow-md transition-colors duration-fast ease-standard can-hover:bg-surface-hover',
+            hasPendingAsks
+              ? 'border-warning-subtle-border text-warning-text'
+              : 'border-border-default text-fg-secondary can-hover:text-fg'
+          )}
         >
-          {working && <span aria-hidden className="working-dot" />}
+          {(working || hasPendingAsks) && <span aria-hidden className="working-dot" />}
           <ArrowDown aria-hidden className="size-3.5" />
-          Latest messages
+          {jumpLabel}
         </button>
       )}
     </div>
@@ -152,17 +685,31 @@ function Working({ label }: { label: string }): ReactElement {
   return <WorkingIndicator label={label} startedAt={start} />
 }
 
-function Items(
-  p: TranscriptProps & {
-    parent: string | null
-    planById: Map<string, PlanRevisionInfo>
-    activeCodexPlanId: string | null
-    openAskIds: Set<string>
-  }
-): ReactNode {
+type RenderContext = TranscriptProps & {
+  childrenByParent: ReadonlyMap<string, readonly Item[]>
+  planById: Map<string, PlanRevisionInfo>
+  activeCodexPlanId: string | null
+  openAskIds: Set<string>
+  artifacts: Map<string, TurnJobArtifact> | null
+}
+
+function NestedItems({ parentId, ctx }: { parentId: string; ctx: RenderContext }): ReactNode {
+  const nested = ctx.childrenByParent.get(parentId)
+  if (!nested?.length) return null
+  return nested.map((item) => <RowItem key={item.id} item={item} ctx={ctx} />)
+}
+
+function RowItem({
+  item: i,
+  ctx,
+  around
+}: {
+  item: Item
+  ctx: RenderContext
+  /** A top-level row's neighbours; a subagent's own steps have none. */
+  around?: { previous?: Item; next?: Item }
+}): ReactElement | null {
   const {
-    items,
-    parent,
     fileUrl,
     onImplementPlan,
     onRevisePlan,
@@ -175,69 +722,99 @@ function Items(
     planById,
     activeCodexPlanId,
     openAskIds
-  } = p
-  return items
-    .filter((i) => (i.kind === 'user' || i.kind === 'note' ? parent === null : i.parent === parent))
-    .map((i) => {
-      if (i.kind === 'user')
-        return (
-          <MessageBubble
-            key={i.id}
-            timestamp={i.timestamp}
-            attachments={i.attachments?.map((path): Attachment => ({ path, url: fileUrl?.(path) }))}
-            onEdit={i.point && onEditMessage ? () => onEditMessage(i) : undefined}
-            onFork={i.point && onForkMessage ? () => onForkMessage(i) : undefined}
-            onRewind={i.point && onRewindMessage ? () => onRewindMessage(i) : undefined}
-            actionsDisabled={messageActionsDisabled ?? working}
-            editing={editingMessage?.id === i.id ? editingMessage : undefined}
-          >
-            {i.text}
-          </MessageBubble>
-        )
-      if (i.kind === 'note')
-        return (
-          <SystemNote key={i.id} tone={i.error ? 'error' : 'neutral'}>
-            {i.text}
-          </SystemNote>
-        )
-      if (i.kind === 'text' && i.plan && !i.live) {
-        const meta = planById.get(i.id)
-        const active = i.id === activeCodexPlanId && !working && !!onImplementPlan
-        return (
-          <PlanCard
-            key={i.id}
-            plan={i.text}
-            revision={meta?.revision}
-            previousPlan={meta?.previousPlan}
-            renderDiff={renderPlanDiff}
-            approveLabel="Implement plan"
-            onApprove={active ? onImplementPlan : undefined}
-            onRevise={active ? onRevisePlan : undefined}
-          />
-        )
-      }
-      if (i.kind === 'text')
-        return (
-          <AssistantMessage key={i.id} streaming={i.live} timestamp={i.timestamp}>
-            {i.text}
-          </AssistantMessage>
-        )
-      if ((i.name === 'ExitPlanMode' || i.name === 'AskUserQuestion') && openAskIds.has(i.id))
-        return null
-      if (SUBAGENT.has(i.name))
-        return (
-          <SubagentCard
-            key={i.id}
-            type={String(i.input.subagent_type ?? 'Subagent')}
-            description={String(i.input.description ?? '')}
-            status={status(i)}
-            result={i.result !== undefined && <ToolResult text={i.result} error={i.error} />}
-          >
-            <Items {...p} parent={i.id} />
-          </SubagentCard>
-        )
-      return <ToolItem key={i.id} t={i} {...p} />
-    })
+  } = ctx
+
+  if (i.kind === 'user')
+    return (
+      <MessageBubble
+        timestamp={i.timestamp}
+        attachments={i.attachments?.map((path): Attachment => ({ path, url: fileUrl?.(path) }))}
+        onEdit={i.point && onEditMessage ? () => onEditMessage(i) : undefined}
+        onFork={i.point && onForkMessage ? () => onForkMessage(i) : undefined}
+        onRewind={i.point && onRewindMessage ? () => onRewindMessage(i) : undefined}
+        actionsDisabled={messageActionsDisabled ?? working}
+        editing={editingMessage?.id === i.id ? editingMessage : undefined}
+      >
+        {i.text}
+      </MessageBubble>
+    )
+  const ended = turnFooterLabel(i)
+  if (ended !== undefined) {
+    const reply = around?.previous?.kind === 'text' ? around.previous : undefined
+    if (!ended && !reply) return null
+    return (
+      <div className="-mt-3">
+        <TurnFooter
+          copy={reply?.text}
+          label={ended}
+          detail={i.kind === 'note' ? i.text : undefined}
+          timestamp={reply?.timestamp}
+        />
+      </div>
+    )
+  }
+  if (i.kind === 'note')
+    return <SystemNote tone={i.error ? 'error' : 'neutral'}>{i.text}</SystemNote>
+  if (i.kind === 'text' && i.plan && !i.live) {
+    const meta = planById.get(i.id)
+    const active = i.id === activeCodexPlanId && !working && !!onImplementPlan
+    return (
+      <PlanCard
+        owner={ctx.owner}
+        planId={i.id}
+        plan={i.text}
+        revision={meta?.revision}
+        previousPlan={meta?.previousPlan}
+        renderDiff={renderPlanDiff}
+        approveLabel="Implement plan"
+        onApprove={active ? onImplementPlan : undefined}
+        onRevise={active ? onRevisePlan : undefined}
+      />
+    )
+  }
+  if (i.kind === 'text')
+    return (
+      <AssistantMessage
+        streaming={i.live}
+        timestamp={i.timestamp}
+        footer={!!around && endsTurn(around.next, !!working)}
+      >
+        {i.text}
+      </AssistantMessage>
+    )
+  if ((i.name === 'ExitPlanMode' || i.name === 'AskUserQuestion') && openAskIds.has(i.id))
+    return null
+  if (SUBAGENT.has(i.name))
+    return (
+      <SubagentCard
+        type={String(i.input.subagent_type ?? 'Subagent')}
+        description={String(i.input.description ?? '')}
+        status={status(i)}
+        result={
+          i.result !== undefined && (
+            <ToolResult
+              text={i.result}
+              error={i.error}
+              output={i.output}
+              onLoadOutput={ctx.onLoadToolOutput}
+              onCopyOutput={ctx.onCopyToolOutput}
+              onExportOutput={ctx.onExportToolOutput}
+              exportName={toolExportName(i.name, i.input)}
+            />
+          )
+        }
+      >
+        <NestedItems parentId={i.id} ctx={ctx} />
+      </SubagentCard>
+    )
+  // rows of one run of calls sit flush: the negative margin takes back the transcript's row gap
+  if (around && !isJobTool(i) && !isBuildRun(i.input))
+    return (
+      <div className="-my-1.5">
+        <ToolItem t={i} {...ctx} />
+      </div>
+    )
+  return <ToolItem t={i} {...ctx} />
 }
 
 function change(tool: string, input: Record<string, unknown>): ReactElement | null {
@@ -258,14 +835,35 @@ function change(tool: string, input: Record<string, unknown>): ReactElement | nu
   return null
 }
 
-function ToolItem({
+function JobToolItem({
   t,
+  artifact,
+  targetVersion,
+  engine = false,
   onShowFile,
-  lintProblems = sum
-}: TranscriptProps & { t: Tool }): ReactElement {
-  const result = t.result !== undefined && <ToolResult text={t.result} error={t.error} />
-  if (isBuildRun(t.input)) {
-    const s = jobSummary(t.events ?? [])
+  onCompareFile,
+  onReviewFile,
+  onRewindMessage,
+  messageActionsDisabled,
+  working,
+  lintProblems = sum,
+  result
+}: TranscriptProps & {
+  t: Tool
+  artifact?: TurnJobArtifact
+  result: ReactNode
+}): ReactElement {
+  const s = jobSummary(t.events ?? [])
+  const diff = useTurnArtifactDiff(artifact, targetVersion, engine)
+  const rewindAction =
+    artifact?.rewindPoint && artifact.userItem && onRewindMessage
+      ? () => onRewindMessage(artifact.userItem!)
+      : undefined
+  const rewindDisabled = messageActionsDisabled ?? working
+
+  if (artifact && artifact.afterPath && artifact.afterName && artifact.afterStatus !== 'none') {
+    const afterPath = artifact.afterPath
+    const beforePath = artifact.beforePath
     return (
       <JobCard
         command={String(t.input.command ?? '')}
@@ -273,13 +871,68 @@ function ToolItem({
         seconds={s.done?.seconds}
         stoppedAt={s.stage?.name}
         lintProblems={s.lint && lintProblems(s.lint.counts)}
-        wrote={s.wrote?.path}
-        onShow={s.wrote && onShowFile ? () => onShowFile(s.wrote!.path, false) : undefined}
+        artifact={{
+          afterName: artifact.afterName,
+          afterStatus: artifact.afterStatus,
+          beforeName: artifact.beforeName ?? undefined,
+          beforeStatus: artifact.beforeStatus === 'none' ? undefined : artifact.beforeStatus,
+          onOpenAfter:
+            artifact.canView3d && onShowFile ? () => onShowFile(afterPath, false) : undefined,
+          onOpenBefore:
+            artifact.beforeVersion && beforePath && onShowFile
+              ? () => onShowFile(beforePath, false)
+              : undefined
+        }}
+        diff={diff}
+        onShow={artifact.canView3d && onShowFile ? () => onShowFile(afterPath, false) : undefined}
+        onCompare={
+          artifact.comparePair && onCompareFile
+            ? () => onCompareFile(artifact.comparePair!.base, artifact.comparePair!.target)
+            : undefined
+        }
+        onReview={artifact.canReview && onReviewFile ? () => onReviewFile(afterPath) : undefined}
         onSheet={s.sheet && onShowFile ? () => onShowFile(s.sheet!.path, true) : undefined}
+        onRewind={rewindAction}
+        rewindDisabled={rewindDisabled}
       >
         {result}
       </JobCard>
     )
+  }
+
+  return (
+    <JobCard
+      command={String(t.input.command ?? '')}
+      status={status(t)}
+      seconds={s.done?.seconds}
+      stoppedAt={s.stage?.name}
+      lintProblems={s.lint && lintProblems(s.lint.counts)}
+      wrote={s.wrote?.path}
+      onShow={s.wrote && onShowFile ? () => onShowFile(s.wrote!.path, false) : undefined}
+      onSheet={s.sheet && onShowFile ? () => onShowFile(s.sheet!.path, true) : undefined}
+      onRewind={rewindAction}
+      rewindDisabled={rewindDisabled}
+    >
+      {result}
+    </JobCard>
+  )
+}
+
+function ToolItem(props: RenderContext & { t: Tool }): ReactElement {
+  const { t, onLoadToolOutput, onCopyToolOutput, onExportToolOutput, artifacts } = props
+  const result = t.result !== undefined && (
+    <ToolResult
+      text={t.result}
+      error={t.error}
+      output={t.output}
+      onLoadOutput={onLoadToolOutput}
+      onCopyOutput={onCopyToolOutput}
+      onExportOutput={onExportToolOutput}
+      exportName={toolExportName(t.name, t.input)}
+    />
+  )
+  if (isJobTool(t) || isBuildRun(t.input)) {
+    return <JobToolItem {...props} artifact={artifacts?.get(t.id)} result={result} />
   }
   if (t.name === 'ExitPlanMode' && typeof t.input.plan === 'string' && t.input.plan) {
     return (
@@ -318,12 +971,15 @@ function ToolItem({
 function Ask({
   ask,
   planMeta,
+  owner,
   onPermit,
   onSwitchToAuto,
   planMode
 }: TranscriptProps & { ask: PermissionAsk; planMeta?: PlanRevisionInfo }): ReactElement {
-  const permit = (decision: Permit['decision'], extra?: Omit<Permit, 'id' | 'decision'>): void =>
-    onPermit({ id: ask.id, decision, ...extra })
+  const permit = (
+    decision: Permit['decision'],
+    extra?: Omit<Permit, 'id' | 'decision'>
+  ): PlanResult => onPermit({ id: ask.id, decision, ...extra })
   if (ask.kind === 'question' || (ask.questions && ask.questions.length > 0))
     return (
       <QuestionCard
@@ -335,6 +991,8 @@ function Ask({
   if (ask.tool === 'ExitPlanMode')
     return (
       <PlanCard
+        owner={owner}
+        planId={ask.id}
         plan={String(ask.input.plan ?? '')}
         revision={planMeta?.revision}
         previousPlan={planMeta?.previousPlan}

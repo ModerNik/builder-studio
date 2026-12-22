@@ -83,6 +83,7 @@ function Location({ name }: { name: string }): ReactElement {
     title: 'Inspector',
     icon: SlidersHorizontal,
     keys: 'Ctrl+I',
+    scope: 'site',
     size: '--dock-editor',
     defaultOpen: true
   })
@@ -192,6 +193,7 @@ function Location({ name }: { name: string }): ReactElement {
                       {(['x1', 'z1', 'x2', 'z2'] as const).map((key, i) => (
                         <NumberField
                           key={key}
+                          size="sm"
                           aria-label={`Area ${key}`}
                           className="font-mono"
                           unit={key}
@@ -242,6 +244,7 @@ function Location({ name }: { name: string }): ReactElement {
                           {axis}
                         </span>
                         <NumberField
+                          size="sm"
                           aria-label={`Build ${axis}`}
                           className="min-w-0 flex-1 font-mono"
                           value={loc.origin[i]}
@@ -507,6 +510,7 @@ function Location({ name }: { name: string }): ReactElement {
                 >
                   <div className="grid grid-cols-2 gap-2">
                     <NumberField
+                      size="sm"
                       aria-label="Jump X"
                       unit="X"
                       hideStepper
@@ -515,6 +519,7 @@ function Location({ name }: { name: string }): ReactElement {
                       onValueChange={(v) => setJumpX(Math.round(v ?? 0))}
                     />
                     <NumberField
+                      size="sm"
                       aria-label="Jump Z"
                       unit="Z"
                       hideStepper
@@ -598,7 +603,7 @@ function WorldPickerState(p: {
         <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
           {p.worlds && p.worlds.length > 0 && p.onSelectWorld && (
             <Select value="" onValueChange={p.onSelectWorld}>
-              <SelectTrigger size="sm" aria-label={p.selectLabel} className={p.selectWidth}>
+              <SelectTrigger aria-label={p.selectLabel} className={p.selectWidth}>
                 <SelectValue placeholder={p.selectPlaceholder} />
               </SelectTrigger>
               <SelectContent>
