@@ -17,6 +17,7 @@ export function statusBlock(md: string): string {
 }
 
 export function appendGist(md: string, gist: string): string {
+  if (/^##\s+Status\b/im.test(gist)) throw new Error('the gist would change the Status block')
   const lines = md.split(/\r?\n/)
   const nl = md.includes('\r\n') ? '\r\n' : '\n'
   const log = lines.findIndex((l) => /^##\s.*\blog\b/i.test(l))
@@ -83,26 +84,58 @@ export async function nextRound(repo: string, build: string): Promise<number> {
   return Math.max(0, ...ns) + 1
 }
 
+const designQueues = new Map<string, Promise<unknown>>()
+
+/** Serializes concurrent DESIGN.md and review round mutations for the same build directory. */
+export function serializeDesignOp<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = designQueues.get(key) ?? Promise.resolve()
+  const run = prev.then(fn)
+  const tail = run.then(
+    () => undefined,
+    () => undefined
+  )
+  const cleanup = tail.then(() => {
+    if (designQueues.get(key) === cleanup) designQueues.delete(key)
+  })
+  designQueues.set(key, cleanup)
+  return run
+}
+
 export async function saveRound(repo: string, input: ReviewRound): Promise<SavedRound> {
   const dir = buildDir(repo, input.build)
-  const prefix = posix.join('builds', input.build) + '/'
-  const r = ReviewRoundSchema.parse({ ...input, round: await nextRound(repo, input.build) })
-  for (const p of [
-    ...r.files.flatMap((f) => [f.path, f.sheet]),
-    ...r.pins.map((p) => ('sheet' in p ? p.sheet : null))
-  ])
-    if (p && !p.startsWith(prefix)) throw new Error(`${p} is not in ${prefix}`)
-  await mkdir(join(dir, 'review'), { recursive: true })
-  const file = join(dir, 'review', `round_${r.round}.json`)
-  if (existsSync(file)) throw new Error(`round_${r.round}.json exists`)
-  writeAtomic(file, JSON.stringify(r, null, 2) + '\n')
-  const design = join(dir, 'DESIGN.md')
-  const md = await readFile(design, 'utf8').catch(() => null)
-  writeAtomic(
-    design,
-    md === null ? `# ${input.build}\n\n## Process log\n\n${gist(r)}\n` : appendGist(md, gist(r))
-  )
-  return { round: r, path: posix.join('builds', r.build, 'review', `round_${r.round}.json`) }
+  return serializeDesignOp(dir, async () => {
+    const prefix = posix.join('builds', input.build) + '/'
+    const r = ReviewRoundSchema.parse({ ...input, round: await nextRound(repo, input.build) })
+    for (const p of [
+      ...r.files.flatMap((f) => [f.path, f.sheet]),
+      ...r.pins.map((p) => ('sheet' in p ? p.sheet : null))
+    ])
+      if (p && !p.startsWith(prefix)) throw new Error(`${p} is not in ${prefix}`)
+    await mkdir(join(dir, 'review'), { recursive: true })
+    const file = join(dir, 'review', `round_${r.round}.json`)
+    if (existsSync(file)) throw new Error(`round_${r.round}.json exists`)
+    const design = join(dir, 'DESIGN.md')
+    const md = await readFile(design, 'utf8').catch(() => null)
+    const nextDesign =
+      md === null ? `# ${input.build}\n\n## Process log\n\n${gist(r)}\n` : appendGist(md, gist(r))
+    writeAtomic(file, JSON.stringify(r, null, 2) + '\n')
+    writeAtomic(design, nextDesign)
+    return { round: r, path: posix.join('builds', r.build, 'review', `round_${r.round}.json`) }
+  })
+}
+
+export async function appendDesignEntry(
+  repo: string,
+  build: string,
+  entry: string
+): Promise<string> {
+  const dir = buildDir(repo, build)
+  return serializeDesignOp(dir, async () => {
+    const file = join(dir, 'DESIGN.md')
+    const md = await readFile(file, 'utf8').catch(() => `# ${build}\n`)
+    writeAtomic(file, appendGist(md, entry))
+    return posix.join('builds', build, 'DESIGN.md')
+  })
 }
 
 export class ReviewQueue {
@@ -149,11 +182,14 @@ export async function writeDesign(
   base: string,
   md: string
 ): Promise<void> {
-  const file = join(buildDir(repo, build), 'DESIGN.md')
-  const now = await readFile(file, 'utf8').catch(() => '')
-  if (now !== base)
-    throw new Error('DESIGN.md changed on disk since you started editing: reload it first.')
-  if (statusBlock(md).trimEnd() !== statusBlock(base).trimEnd())
-    throw new Error('The Status block is the agent’s: put it back as it was.')
-  writeAtomic(file, md)
+  const dir = buildDir(repo, build)
+  return serializeDesignOp(dir, async () => {
+    const file = join(dir, 'DESIGN.md')
+    const now = await readFile(file, 'utf8').catch(() => '')
+    if (now !== base)
+      throw new Error('DESIGN.md changed on disk since you started editing: reload it first.')
+    if (statusBlock(md).trimEnd() !== statusBlock(base).trimEnd())
+      throw new Error('The Status block is the agent’s: put it back as it was.')
+    writeAtomic(file, md)
+  })
 }
