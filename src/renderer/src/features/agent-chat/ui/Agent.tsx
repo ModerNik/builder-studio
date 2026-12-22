@@ -210,8 +210,9 @@ function BuildAgent({ build }: { build: string }): ReactElement {
         </DropdownMenu>
       </div>
       {brief.dialog}
+      {/* sibling keys must differ: both remount on a thread switch, and a shared key trips React's duplicate-key check */}
       <ActiveTranscript
-        key={id}
+        key={`transcript:${id}`}
         build={build}
         onBrief={() => void brief.openBrief()}
         onStarter={(text) => {
@@ -227,7 +228,7 @@ function BuildAgent({ build }: { build: string }): ReactElement {
         }}
       />
       <AgentComposer
-        key={id}
+        key={`composer:${id}`}
         onCommand={command}
         inputRef={inputRef}
         meter={
