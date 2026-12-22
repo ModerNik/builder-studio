@@ -2,13 +2,13 @@
 // until verify passes and finalizeStaged copies it.
 import { execFile } from 'child_process'
 import { constants, copyFileSync, existsSync, mkdirSync } from 'fs'
-import { access, readFile, stat } from 'fs/promises'
+import { access, stat } from 'fs/promises'
 import { dirname, isAbsolute, join, posix, relative } from 'path'
 import { promisify } from 'util'
 import type { ShipCommitResult } from '@shared/api'
 import { buildDir } from './projects'
-import { under, writeAtomic } from './paths'
-import { appendGist } from './review'
+import { under } from './paths'
+import { appendDesignEntry } from './review'
 
 export const stagingDir = (cache: string, build: string): string =>
   join(cache, 'ship', `${build.replace(/[^\w.-]/g, '_')}-${Date.now()}`)
@@ -36,23 +36,24 @@ export function finalizeStaged(staged: string, staging: string, target: string):
   return dest
 }
 
+export function formatResultsTable(title: string, rows: readonly [string, string][]): string {
+  const cell = (s: string): string => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
+  return [
+    `### ${title}`,
+    '',
+    '| Check | Result |',
+    '| --- | --- |',
+    ...rows.map(([k, v]) => `| ${cell(k)} | ${cell(v)} |`)
+  ].join('\n')
+}
+
 export async function appendResults(
   repo: string,
   build: string,
   title: string,
   rows: [string, string][]
 ): Promise<void> {
-  const file = join(buildDir(repo, build), 'DESIGN.md')
-  const md = await readFile(file, 'utf8').catch(() => `# ${build}\n`)
-  const cell = (s: string): string => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
-  const table = [
-    `### ${title}`,
-    '',
-    '| Check | Result |',
-    '| --- | --- |',
-    ...rows.map(([k, v]) => `| ${cell(k)} | ${cell(v)} |`)
-  ]
-  writeAtomic(file, appendGist(md, table.join('\n')))
+  await appendDesignEntry(repo, build, formatResultsTable(title, rows))
 }
 
 const git = promisify(execFile)

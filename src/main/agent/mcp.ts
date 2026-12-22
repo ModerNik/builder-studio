@@ -2,9 +2,12 @@ import { createServer, type Server } from 'http'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { MCP_PORT, type ReviewRequest, type SavedRound } from '@shared/api'
+import { assertRoundHeading, resolveReviewVariants } from '../services/review-service'
 import { VERSION_PATH } from '../workspace/paths'
 
-const HOSTS = new Set([`127.0.0.1:${MCP_PORT}`, `localhost:${MCP_PORT}`])
+function allowedHosts(port: number): Set<string> {
+  return new Set([`127.0.0.1:${port}`, `localhost:${port}`])
+}
 const SHEET = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/(?:[\w.-]+\/)*[\w.-]+\.png$/
 
 export interface McpDeps {
@@ -13,6 +16,10 @@ export interface McpDeps {
   status(): unknown
   versions(build: string): Promise<string[]> // repo-relative .litematic paths; throws for an unknown build
   ask(req: Omit<ReviewRequest, 'id'>, signal?: AbortSignal): Promise<SavedRound | null>
+  requestReview?(
+    req: { build: string; question: string; variants: string[]; parts: string[] },
+    signal?: AbortSignal
+  ): Promise<SavedRound | null>
   logRound(build: string, markdown: string): Promise<void>
 }
 
@@ -96,13 +103,17 @@ export const STUDIO_TOOLS: readonly StudioTool[] = [
       parts: z.array(z.string()).optional()
     },
     async run(d, { build, question, variants, parts }, signal) {
-      const have = await d.versions(build)
-      const paths = variants.map((v) =>
-        v.includes('/') ? v : `builds/${build}/out/${v}.litematic`
-      )
-      const missing = paths.filter((p) => !have.includes(p))
-      if (missing.length) throw new Error(`not in builds/${build}/out: ${missing.join(', ')}`)
-      const saved = await d.ask({ build, question, variants: paths, parts: parts ?? [] }, signal)
+      const saved = d.requestReview
+        ? await d.requestReview({ build, question, variants, parts: parts ?? [] }, signal)
+        : await d.ask(
+            {
+              build,
+              question,
+              variants: resolveReviewVariants(build, variants, await d.versions(build)),
+              parts: parts ?? []
+            },
+            signal
+          )
       return text(saved ? { path: saved.path, round: saved.round } : 'declined')
     }
   }),
@@ -114,9 +125,8 @@ export const STUDIO_TOOLS: readonly StudioTool[] = [
     shape: { build: z.string(), markdown: z.string() },
     requiresApproval: true,
     async run(d, { build, markdown }) {
-      if (!/^###\s/.test(markdown.trimStart()))
-        throw new Error('markdown must start with a "### " heading')
-      await d.logRound(build, markdown.trim())
+      const trimmed = assertRoundHeading(markdown)
+      await d.logRound(build, trimmed)
       return text(`appended to builds/${build}/DESIGN.md`)
     }
   })
@@ -143,7 +153,12 @@ const loadSdk = (): NonNullable<typeof sdk> =>
     import('@modelcontextprotocol/sdk/server/streamableHttp.js')
   ]))
 
-function tools(McpServerClass: typeof McpServer, d: McpDeps, guide: () => string): McpServer {
+function tools(
+  McpServerClass: typeof McpServer,
+  d: McpDeps,
+  guide: () => string,
+  signal?: AbortSignal
+): McpServer {
   const s = new McpServerClass(
     { name: 'builder-studio', version: '0.3.0' },
     { instructions: INSTRUCTIONS }
@@ -183,9 +198,10 @@ function tools(McpServerClass: typeof McpServer, d: McpDeps, guide: () => string
               20_000
             )
           : undefined
+      const combined =
+        signal && extra.signal ? AbortSignal.any([signal, extra.signal]) : (signal ?? extra.signal)
       try {
-        // shortcut: a client that hangs up leaves the request open in the app until the user answers it
-        return await t.run(d, (args ?? {}) as Record<string, unknown>)
+        return await t.run(d, (args ?? {}) as Record<string, unknown>, combined)
       } finally {
         clearInterval(ping)
       }
@@ -194,10 +210,12 @@ function tools(McpServerClass: typeof McpServer, d: McpDeps, guide: () => string
   return s
 }
 
-export function startMcp(d: McpDeps, guide: () => string): Server {
+export function startMcp(d: McpDeps, guide: () => string, port = MCP_PORT): Server {
   const http = createServer((req, res) => {
+    const addr = http.address()
+    const boundPort = typeof addr === 'object' && addr ? addr.port : port
     // DNS rebinding and browser pages: our own host names only, and no Origin at all (the agent is not a browser)
-    if (!HOSTS.has(req.headers.host ?? '') || req.headers.origin !== undefined) {
+    if (!allowedHosts(boundPort).has(req.headers.host ?? '') || req.headers.origin !== undefined) {
       res.writeHead(403).end('forbidden')
       return
     }
@@ -207,9 +225,11 @@ export function startMcp(d: McpDeps, guide: () => string): Server {
     }
     loadSdk()
       .then(([{ McpServer }, { StreamableHTTPServerTransport }]) => {
-        const server = tools(McpServer, d, guide)
+        const ac = new AbortController()
+        const server = tools(McpServer, d, guide, ac.signal)
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
         res.on('close', () => {
+          if (!res.writableEnded) ac.abort()
           void transport.close()
           void server.close()
         })
@@ -219,7 +239,7 @@ export function startMcp(d: McpDeps, guide: () => string): Server {
         if (!res.headersSent) res.writeHead(500).end(String(e))
       })
   })
-  http.on('error', (e) => console.error(`MCP server on 127.0.0.1:${MCP_PORT}: ${e.message}`))
-  http.listen(MCP_PORT, '127.0.0.1')
+  http.on('error', (e) => console.error(`MCP server on 127.0.0.1:${port}: ${e.message}`))
+  http.listen(port, '127.0.0.1')
   return http
 }
