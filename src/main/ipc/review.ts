@@ -2,7 +2,7 @@ import { shell } from 'electron'
 import { existsSync } from 'fs'
 import { isAbsolute, join, relative, resolve } from 'path'
 import { z } from 'zod'
-import { ReviewRoundSchema } from '@shared/api'
+import { ReviewSaveContract } from '@shared/api'
 import { buildDir, createBuildDeltaEvent } from '../workspace/projects'
 import { readFile } from 'fs/promises'
 import { listRounds, saveRound, writeDesign } from '../workspace/review'
@@ -18,20 +18,16 @@ export function registerReview(ctx: IpcContext, handle: Handle): void {
   const { broadcast, jobs, reviews, idle } = ctx
   const exportedPaths = new RecentPaths()
   handle('review:list', z.string(), (build) => listRounds(resolved().workspace, build))
-  handle(
-    'review:save',
-    z.object({ round: ReviewRoundSchema, requestId: z.string().nullable() }),
-    async ({ round, requestId }) => {
-      const repo = resolved().workspace
-      const saved = await saveRound(repo, round)
-      if (requestId) reviews.answer(requestId, saved)
-      broadcast(
-        'builds:changed',
-        await createBuildDeltaEvent(repo, round.build, ['summary', 'design', 'review'])
-      )
-      return saved
-    }
-  )
+  handle.contract(ReviewSaveContract, async ({ round, requestId }) => {
+    const repo = resolved().workspace
+    const saved = await saveRound(repo, round)
+    if (requestId) reviews.answer(requestId, saved)
+    broadcast(
+      'builds:changed',
+      await createBuildDeltaEvent(repo, round.build, ['summary', 'design', 'review'])
+    )
+    return saved
+  })
   handle('review:cancel', z.string(), (id) => reviews.answer(id, null))
   handle('review:pending', none, () => reviews.list())
   handle('design:read', z.string(), (build) =>
