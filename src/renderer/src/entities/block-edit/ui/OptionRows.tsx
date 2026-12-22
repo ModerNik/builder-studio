@@ -92,6 +92,7 @@ export function Count({
 }): ReactElement {
   return (
     <NumberField
+      size="sm"
       aria-labelledby={id}
       value={value}
       min={1}

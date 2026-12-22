@@ -167,7 +167,6 @@ export function ProviderDetail({
             </span>
             <Button
               variant="outline"
-              size="sm"
               disabled={busy}
               onClick={() =>
                 save.mutate({

@@ -38,6 +38,7 @@ function PropControl({
     const nums = prop.values.map(Number)
     return (
       <NumberField
+        size="sm"
         aria-labelledby={id}
         value={Number(value)}
         min={Math.min(...nums)}

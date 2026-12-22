@@ -332,16 +332,11 @@ function Export({ name }: { name: string }): ReactElement {
             <div className="flex flex-wrap items-center gap-2">
               <div
                 title={exportDir || undefined}
-                className="min-w-0 flex-1 truncate rounded-lg border border-border-default bg-surface-sunken px-3 py-1.5 font-mono text-sm text-fg select-text"
+                className="min-w-0 flex-1 truncate rounded-lg border border-border-default bg-surface-sunken h-(--density-control) px-3 font-mono text-sm leading-[calc(var(--density-control)-2px)] text-fg select-text"
               >
                 {exportDir || 'No destination folder configured'}
               </div>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busy}
-                onClick={() => void pickExportDir()}
-              >
+              <Button variant="outline" disabled={busy} onClick={() => void pickExportDir()}>
                 Change…
               </Button>
             </div>
@@ -494,7 +489,6 @@ function Export({ name }: { name: string }): ReactElement {
             </p>
           </div>
           <Button
-            size="sm"
             variant="outline"
             disabled={!build.versions.length}
             onClick={() => openRenderStudio({ build: name })}

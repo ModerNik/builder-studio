@@ -59,10 +59,10 @@ function AddRefPopoverFrame({
         >
           {children(() => void run())}
           <div className="flex items-center justify-end gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={() => handleOpenChange(false)}>
+            <Button type="button" variant="ghost" onClick={() => handleOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" size="sm" disabled={!canSubmit || busy}>
+            <Button type="submit" disabled={!canSubmit || busy}>
               {busy ? 'Adding…' : label}
             </Button>
           </div>
