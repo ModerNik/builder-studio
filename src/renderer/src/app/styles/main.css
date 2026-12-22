@@ -129,8 +129,8 @@
   --dock-min: 15rem;
   --dock-max: 35rem;
   --density-control: 2.25rem;
-  --density-control-sm: 1.875rem;
-  --density-control-xs: 1.625rem;
+  --density-control-sm: 2rem;
+  --density-control-xs: 1.5rem;
   --density-row: 2.25rem;
   --density-icon-button: 2.25rem;
   --density-gap: 0.5rem;

@@ -503,7 +503,11 @@ function Log({ name }: { name: string }): ReactElement {
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <IconAction icon={MoreHorizontal} label="More log actions" />
+                  <IconAction
+                    icon={MoreHorizontal}
+                    label="More log actions"
+                    className="size-(--density-control)"
+                  />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" sideOffset={6} className="min-w-48">
                   <DropdownMenuItem
