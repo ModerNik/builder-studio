@@ -9,13 +9,7 @@ import {
 import { resourceUrl } from '@/shared/lib/urls'
 import { FALLBACK_COLORS, type BlockAtlasMap, type Rgb } from '../model/colors'
 
-export {
-  BIOME_TINTS,
-  FALLBACK_COLORS,
-  type BlockAtlasMap,
-  type BlockUvEntry,
-  type Rgb
-} from '../model/colors'
+export { FALLBACK_COLORS, type BlockAtlasMap, type Rgb } from '../model/colors'
 
 let cachedColors: Promise<Record<string, Rgb>> | null = null
 

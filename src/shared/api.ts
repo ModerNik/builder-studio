@@ -1,17 +1,13 @@
 import { z } from 'zod'
 import {
   defineIpcContract,
-  type IpcAuthMetadata,
   type IpcContract,
-  type IpcContractAuth,
-  type IpcContractChannel,
   type IpcContractRequest,
   type IpcContractResponse,
-  type IpcPathPolicy,
-  type IpcSenderPolicy
+  type IpcPathPolicy
 } from './ipc-contract'
 import { EXPORT_FORMATS, isMinecraftVersion } from './minecraft'
-import { buildFolderIssue, projectNameIssue } from './project-name'
+import { projectNameIssue } from './project-name'
 import {
   CAPABILITIES,
   DEFAULT_LINT_RULES,
@@ -30,9 +26,7 @@ import {
   type LinterSettings,
   type LintRule,
   type LintRuleToggles,
-  type Provider,
-  type SessionRemoveMode,
-  type SkillPrefix
+  type Provider
 } from './constants'
 
 const rule =
@@ -42,7 +36,6 @@ const rule =
     if (message) ctx.addIssue({ code: 'custom', message })
   }
 export const ProjectNameSchema = z.string().trim().superRefine(rule(projectNameIssue))
-export const BuildFolderNameSchema = z.string().superRefine(rule(buildFolderIssue))
 export const ProjectMetaSchema = z.object({ name: ProjectNameSchema })
 // plain constants and types live in ./constants so the renderer can use them without loading zod
 export {
@@ -60,9 +53,7 @@ export {
   type LinterSettings,
   type LintRule,
   type LintRuleToggles,
-  type Provider,
-  type SessionRemoveMode,
-  type SkillPrefix
+  type Provider
 }
 
 export const ProviderSchema = z.enum(PROVIDERS)
@@ -73,7 +64,6 @@ export const HistoryPageRequestSchema = z.object({
   cursor: z.string().min(1).max(512).nullable().optional(),
   limit: z.number().int().min(1).max(500).optional()
 })
-export type HistoryPageRequest = z.infer<typeof HistoryPageRequestSchema>
 export interface HistoryPage {
   messages: AgentMsg[]
   /** Opaque cursor to request the previous (older) page, or null when at the beginning. */
@@ -102,7 +92,6 @@ export const ToolOutputReadRequestSchema = z.object({
     .max(512 * 1024)
     .optional()
 })
-export type ToolOutputReadRequest = z.infer<typeof ToolOutputReadRequestSchema>
 export interface ToolOutputChunk {
   text: string
   offset: number
@@ -392,14 +381,10 @@ export interface ReviewRequest {
 
 export {
   defineIpcContract,
-  type IpcAuthMetadata,
   type IpcContract,
-  type IpcContractAuth,
-  type IpcContractChannel,
   type IpcContractRequest,
   type IpcContractResponse,
-  type IpcPathPolicy,
-  type IpcSenderPolicy
+  type IpcPathPolicy
 }
 
 export const ReviewSaveRequestSchema = z.object({
@@ -1261,10 +1246,9 @@ export interface StudioApi {
     ): Promise<BridgeMethods[M]['result']>
     log(): Promise<string[]>
   }
-  /** Dev performance numbers; main answers only in development or with BS_PERF=1, otherwise it rejects. */
+  /** Dev performance numbers; main answers only in development. */
   perf: {
     sample(): Promise<PerfSample>
-    reset(): Promise<void>
     /** Preload script evaluation timing in the renderer process timeline. */
     preload?: PreloadPerfTiming
   }
@@ -1274,17 +1258,6 @@ export interface PreloadPerfTiming {
   startMs: number
   endMs: number
   durationMs: number
-}
-
-export interface PerfHardware {
-  platform: string
-  arch: string
-  osRelease: string
-  cpuModel: string
-  cpuCores: number
-  totalMemoryMB: number
-  nodeVersion: string
-  electronVersion?: string
 }
 
 export interface PerfIpcChannel {
@@ -1314,9 +1287,7 @@ export interface PerfSample {
   processes: PerfProcess[]
   /** Main process heap, bytes. */
   mainHeapUsed: number
-  /** Host hardware and runtime metadata. */
-  hardware?: PerfHardware
-  /** Per-channel IPC call count, timing and serialized response bytes since launch or reset. */
+  /** Per-channel IPC call count, timing and serialized response bytes since launch. */
   ipc?: Record<string, PerfIpcChannel>
 }
 
@@ -1438,4 +1409,3 @@ export type Channel =
   | 'variants:pending'
   | 'variants:permit'
   | 'perf:sample'
-  | 'perf:reset'

@@ -13,7 +13,7 @@ import {
 } from '@/shared/ui/primitives/command'
 import { TabBadge } from '@/shared/ui/common/parts'
 import { executeCommand, usePaletteCommands, type ResolvedCommand } from '@/shared/lib/commands'
-import { formatKeysText } from '@/shared/lib/shortcuts'
+import { formatKeysText } from '@/shared/lib/keys'
 import { buildDisplayName, useBuilds } from '@/entities/build/model/builds'
 import { cancelJob, useJobs } from '@/entities/job/model/jobs'
 import { useReview } from '@/entities/review/model/review'

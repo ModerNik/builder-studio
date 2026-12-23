@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { describe, expect, it } from 'vitest'
-import { statusBlock } from './review'
-import { appendResults, commitBuild, finalizeStaged, validateExportDir } from './ship'
+import { appendDesignEntry, statusBlock } from './review'
+import { commitBuild, finalizeStaged, validateExportDir, formatResultsTable } from './ship'
 
 const tmp = (): string => mkdtempSync(join(tmpdir(), 'studio-ship-'))
 
@@ -37,7 +37,7 @@ describe('validateExportDir', () => {
   })
 })
 
-describe('appendResults and commitBuild', () => {
+describe('formatResultsTable and commitBuild', () => {
   it('adds the table to the log, commits builds/<name> only, and is a no-op when clean', async () => {
     const repo = tmp()
     const g = (...a: string[]): string => execFileSync('git', a, { cwd: repo, encoding: 'utf8' })
@@ -49,7 +49,8 @@ describe('appendResults and commitBuild', () => {
     const md = '# B\n\n## Status\n- s\n\n## Process log\n### Round 1: q (d)\n- x\n'
     writeFileSync(join(dir, 'DESIGN.md'), md)
     writeFileSync(join(repo, 'other.txt'), 'unrelated')
-    await appendResults(repo, 'b', 'Shipped b (2026-10-27)', [['Format', '.litematic']])
+    const table = formatResultsTable('Shipped b (2026-10-27)', [['Format', '.litematic']])
+    await appendDesignEntry(repo, 'b', table)
     const out = readFileSync(join(dir, 'DESIGN.md'), 'utf8')
     expect(statusBlock(out)).toBe(statusBlock(md))
     expect(out).toContain(
