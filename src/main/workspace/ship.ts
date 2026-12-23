@@ -8,7 +8,6 @@ import { promisify } from 'util'
 import type { ShipCommitResult } from '@shared/api'
 import { buildDir } from './projects'
 import { under } from './paths'
-import { appendDesignEntry } from './review'
 
 export const stagingDir = (cache: string, build: string): string =>
   join(cache, 'ship', `${build.replace(/[^\w.-]/g, '_')}-${Date.now()}`)
@@ -45,15 +44,6 @@ export function formatResultsTable(title: string, rows: readonly [string, string
     '| --- | --- |',
     ...rows.map(([k, v]) => `| ${cell(k)} | ${cell(v)} |`)
   ].join('\n')
-}
-
-export async function appendResults(
-  repo: string,
-  build: string,
-  title: string,
-  rows: [string, string][]
-): Promise<void> {
-  await appendDesignEntry(repo, build, formatResultsTable(title, rows))
 }
 
 const git = promisify(execFile)

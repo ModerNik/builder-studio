@@ -19,7 +19,7 @@ import { BuildViewer } from '@/entities/viewer/ui/BuildViewer'
 import type { ViewName } from '@/entities/viewer/model/look'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 import type { ComparedVersion } from '@/widgets/version-compare/model/comparison'
-import { useVoxelDiff } from '../model/diff'
+import { useVoxelDiff } from '@/entities/build/model/diff'
 
 const KINDS = [
   ['added', 'var(--diff-added-mark)'],

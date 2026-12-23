@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react'
+import { CheckIcon, ChevronRightIcon } from 'lucide-react'
 import { ContextMenu as ContextMenuPrimitive } from 'radix-ui'
 import { cn } from '@/shared/lib/utils'
 import {
@@ -12,7 +12,9 @@ import {
   menuShortcut
 } from '@/shared/ui/primitives/menu-styles'
 
-function ContextMenu(props: React.ComponentProps<typeof ContextMenuPrimitive.Root>): React.ReactElement {
+function ContextMenu(
+  props: React.ComponentProps<typeof ContextMenuPrimitive.Root>
+): React.ReactElement {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />
 }
 
@@ -22,24 +24,10 @@ function ContextMenuTrigger(
   return <ContextMenuPrimitive.Trigger data-slot="context-menu-trigger" {...props} />
 }
 
-function ContextMenuGroup(props: React.ComponentProps<typeof ContextMenuPrimitive.Group>): React.ReactElement {
-  return <ContextMenuPrimitive.Group data-slot="context-menu-group" {...props} />
-}
-
-function ContextMenuPortal(
-  props: React.ComponentProps<typeof ContextMenuPrimitive.Portal>
+function ContextMenuSub(
+  props: React.ComponentProps<typeof ContextMenuPrimitive.Sub>
 ): React.ReactElement {
-  return <ContextMenuPrimitive.Portal data-slot="context-menu-portal" {...props} />
-}
-
-function ContextMenuSub(props: React.ComponentProps<typeof ContextMenuPrimitive.Sub>): React.ReactElement {
   return <ContextMenuPrimitive.Sub data-slot="context-menu-sub" {...props} />
-}
-
-function ContextMenuRadioGroup(
-  props: React.ComponentProps<typeof ContextMenuPrimitive.RadioGroup>
-): React.ReactElement {
-  return <ContextMenuPrimitive.RadioGroup data-slot="context-menu-radio-group" {...props} />
 }
 
 function ContextMenuContent({
@@ -105,32 +93,13 @@ function ContextMenuCheckboxItem({
   )
 }
 
-function ContextMenuRadioItem({
-  className,
-  children,
-  ...props
-}: React.ComponentProps<typeof ContextMenuPrimitive.RadioItem>): React.ReactElement {
-  return (
-    <ContextMenuPrimitive.RadioItem
-      data-slot="context-menu-radio-item"
-      className={cn(menuChoiceItem, className)}
-      {...props}
-    >
-      <span className={menuIndicator}>
-        <ContextMenuPrimitive.ItemIndicator>
-          <CircleIcon className="size-2 fill-current text-primary-text!" />
-        </ContextMenuPrimitive.ItemIndicator>
-      </span>
-      {children}
-    </ContextMenuPrimitive.RadioItem>
-  )
-}
-
 function ContextMenuLabel({
   className,
   inset,
   ...props
-}: React.ComponentProps<typeof ContextMenuPrimitive.Label> & { inset?: boolean }): React.ReactElement {
+}: React.ComponentProps<typeof ContextMenuPrimitive.Label> & {
+  inset?: boolean
+}): React.ReactElement {
   return (
     <ContextMenuPrimitive.Label
       data-slot="context-menu-label"
@@ -154,8 +123,13 @@ function ContextMenuSeparator({
   )
 }
 
-function ContextMenuShortcut({ className, ...props }: React.ComponentProps<'span'>): React.ReactElement {
-  return <span data-slot="context-menu-shortcut" className={cn(menuShortcut, className)} {...props} />
+function ContextMenuShortcut({
+  className,
+  ...props
+}: React.ComponentProps<'span'>): React.ReactElement {
+  return (
+    <span data-slot="context-menu-shortcut" className={cn(menuShortcut, className)} {...props} />
+  )
 }
 
 function ContextMenuSubTrigger({
@@ -203,12 +177,8 @@ export {
   ContextMenu,
   ContextMenuCheckboxItem,
   ContextMenuContent,
-  ContextMenuGroup,
   ContextMenuItem,
   ContextMenuLabel,
-  ContextMenuPortal,
-  ContextMenuRadioGroup,
-  ContextMenuRadioItem,
   ContextMenuSeparator,
   ContextMenuShortcut,
   ContextMenuSub,

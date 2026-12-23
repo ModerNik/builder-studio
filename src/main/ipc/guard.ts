@@ -150,8 +150,7 @@ const WORKSPACE_BUSY_ALLOWED = new Set<Channel>([
   'review:pending',
   'updater:get',
   'bridge:log',
-  'perf:sample',
-  'perf:reset'
+  'perf:sample'
 ])
 
 export type ContractHandler<
@@ -243,7 +242,7 @@ export function createHandle(ctx: IpcContext): Handle {
         if ((runtime.state.busy || state.preparing) && RUNTIME_EXCLUSIVE_CHANNELS.has(channel))
           throw new Error('Wait for runtime installation to finish')
       }
-      if (!perfEnabled || channel === 'perf:sample' || channel === 'perf:reset') {
+      if (!perfEnabled || channel === 'perf:sample') {
         return fn(parsed)
       }
       const started = performance.now()
@@ -287,7 +286,7 @@ export function createHandle(ctx: IpcContext): Handle {
       if (auth.paths) {
         enforceContractPaths(resolved().workspace, auth.paths, parsed)
       }
-      if (!perfEnabled || channel === 'perf:sample' || channel === 'perf:reset') {
+      if (!perfEnabled || channel === 'perf:sample') {
         const rawResult = await fn(parsed)
         return response.parse(rawResult)
       }
