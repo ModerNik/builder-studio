@@ -27,12 +27,12 @@ export function Minecraft({ form, patch, act, save }: StepProps): ReactElement {
   const pack = paths.pack ?? (version === DEFAULT_MINECRAFT_VERSION ? form.pack : '')
   const patchPath = (key: 'jar' | 'pack', value: string): void =>
     patch({ minecraftFiles: { ...form.minecraftFiles, [version]: { ...paths, [key]: value } } })
-  const pickMinecraftFile = (key: 'jar' | 'pack'): void =>
+  const pickMinecraftFile = (key: 'jar' | 'pack'): Promise<void> =>
     act(async () => {
       const path = await pickFile(key === 'jar' ? jar || installed?.jar || '' : pack)
       if (path) patchPath(key, path)
     })
-  const pick = (key: Key, file: boolean): void =>
+  const pick = (key: Key, file: boolean): Promise<void> =>
     act(async () => {
       const current = form[key] || (key === 'saves' ? (detected?.[key] ?? '') : '')
       const path = await (file ? pickFile(current) : pickFolder(current))

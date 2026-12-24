@@ -30,5 +30,5 @@ export function useUpdates(): { version: string; state: UpdateState } | null {
   return info
 }
 
-export const installUpdate = (): void => void studio.updater.install()
-export const checkForUpdates = (): void => void studio.updater.check()
+export const installUpdate = (): Promise<void> => studio.updater.install()
+export const checkForUpdates = (): Promise<void> => studio.updater.check()

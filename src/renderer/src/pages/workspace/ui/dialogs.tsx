@@ -180,7 +180,7 @@ export function DeleteVersion({
 }: {
   path: string | null
   onCancel: () => void
-  onConfirm: (path: string) => void
+  onConfirm: (path: string) => Promise<unknown>
   onClosed: () => void
 }): ReactElement {
   return (
@@ -192,7 +192,7 @@ export function DeleteVersion({
         event.preventDefault()
         onClosed()
       }}
-      onConfirm={() => path && onConfirm(path)}
+      onConfirm={() => (path ? onConfirm(path) : undefined)}
     >
       <p>{path?.split('/').pop()} and its preview images will move to the Recycle Bin.</p>
     </ConfirmDestructive>
@@ -281,7 +281,8 @@ export function UpgradeTarget({
           </Button>
           <Button
             variant="primary"
-            disabled={busy || version === current}
+            disabled={version === current}
+            loading={busy}
             onClick={() => void upgrade()}
           >
             {busy ? 'Upgrading…' : 'Upgrade target'}

@@ -14,6 +14,7 @@ import { ViewerOverlay, ViewerStage, ViewerStatusToast } from '@/entities/viewer
 import { viewAngles, viewDir, type ViewName } from '@/entities/viewer/model/look'
 import type { Orientation } from '@/entities/viewer/model/axis-gizmo'
 import { useResolvedTheme } from '@/shared/lib/theme'
+import { LoadingText } from '@/shared/ui/primitives/spinner'
 import { cn } from '@/shared/lib/utils'
 import { loadWorldColors } from '../lib/color-table'
 import { PlacementOverlay } from '../lib/PlacementOverlay'
@@ -119,9 +120,9 @@ function StreamStatusBadge({
   useEffect(() => emitter.subscribe(setStatus), [emitter])
   if (status.loading) {
     return (
-      <span className="text-fg-muted" aria-live="polite">
+      <LoadingText className="text-fg-muted" aria-live="polite">
         Loading…
-      </span>
+      </LoadingText>
     )
   }
   if (status.error) {

@@ -501,7 +501,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
       loading={isLoading}
       missing={!build}
       empty={!version}
-      onRetry={() => void refetch()}
+      onRetry={() => refetch()}
       canDraft={canDraft}
       onDraft={() => start('proto')}
       onDraftSettings={() => setDraftOpen(true)}

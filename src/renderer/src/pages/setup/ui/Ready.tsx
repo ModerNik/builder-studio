@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
-import { Check, CircleCheck, CircleDashed, LoaderCircle, TriangleAlert } from 'lucide-react'
+import { Check, CircleCheck, CircleDashed, TriangleAlert } from 'lucide-react'
 import { InlineNotice } from '@/shared/ui/feedback/Alert'
+import { Spinner } from '@/shared/ui/primitives/spinner'
 import { StatusBadge } from '@/shared/ui/status/StatusBadge'
 import { SettingsPanel, SettingsRow } from '@/entities/settings/ui/Settings'
 import type { Settings } from '@shared/api'
@@ -18,20 +19,33 @@ export function Ready({
 }): ReactElement {
   const availability = useFreshAvailability()
   const data = availability.data
+  const checking = !data && availability.isFetching
   const ready = data && SETUP_REQUIREMENTS.every((r) => data.requirements[r].ok)
   return (
     <div className="flex flex-col gap-6">
       <span className="grid size-12 place-items-center rounded-full bg-primary-subtle">
-        {ready ? (
+        {checking ? (
+          <Spinner label="" className="size-6 text-primary-text" />
+        ) : ready ? (
           <Check className="size-6 text-primary-text" aria-hidden />
         ) : (
           <TriangleAlert className="size-6 text-warning-text" aria-hidden />
         )}
       </span>
-      <StepHeader title={ready ? 'You’re ready to build' : 'Let’s finish getting ready'}>
-        {ready
-          ? 'Your folders and tools are ready. You can create and export builds; add Minecraft game files whenever you want the 3D view. AI can be connected later in Settings.'
-          : 'Return to any step that needs attention. We check everything required before opening Builder Studio.'}
+      <StepHeader
+        title={
+          checking
+            ? 'Checking your setup'
+            : ready
+              ? 'You’re ready to build'
+              : 'Let’s finish getting ready'
+        }
+      >
+        {checking
+          ? 'We check everything required before opening Builder Studio.'
+          : ready
+            ? 'Your folders and tools are ready. You can create and export builds; add Minecraft game files whenever you want the 3D view. AI can be connected later in Settings.'
+            : 'Return to any step that needs attention. We check everything required before opening Builder Studio.'}
       </StepHeader>
       <SettingsPanel>
         {SUMMARY.map((step) => {
@@ -39,9 +53,13 @@ export function Ready({
           return (
             <SettingsRow key={step} title={STEPS[step].label}>
               {!data ? (
-                <StatusBadge tone="neutral" icon={LoaderCircle}>
-                  {availability.isFetching ? 'Checking…' : 'Unknown'}
-                </StatusBadge>
+                checking ? (
+                  <StatusBadge state="running">Checking…</StatusBadge>
+                ) : (
+                  <StatusBadge tone="neutral" icon={CircleDashed}>
+                    Unknown
+                  </StatusBadge>
+                )
               ) : ok ? (
                 <StatusBadge tone="success" icon={CircleCheck}>
                   Ready

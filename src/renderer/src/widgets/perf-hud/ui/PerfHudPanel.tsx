@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { COMMAND_IDS } from '@/shared/lib/commands'
 import { IconButton } from '@/shared/ui/primitives/icon-button'
+import { LoadingText } from '@/shared/ui/primitives/spinner'
 import type { PerfGroup } from '../model/perf'
 
 export function PerfHudPanel({
@@ -36,7 +37,9 @@ export function PerfHudPanel({
           </IconButton>
         )}
       </header>
-      {groups.length === 0 && <p className="text-sm text-fg-secondary">Sampling…</p>}
+      {groups.length === 0 && (
+        <LoadingText className="text-sm text-fg-secondary">Sampling…</LoadingText>
+      )}
       {groups.map((g) => (
         <dl key={g.title} className="mb-2 last:mb-0">
           <dt className="mb-1 text-xs font-medium tracking-wide text-fg-secondary uppercase">

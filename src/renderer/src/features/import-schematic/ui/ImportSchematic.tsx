@@ -12,6 +12,7 @@ import {
   DialogTitle
 } from '@/shared/ui/primitives/dialog'
 import { Field } from '@/shared/ui/primitives/field'
+import { LoadingText } from '@/shared/ui/primitives/spinner'
 import { SchematicPlacementControls } from '@/entities/viewer/ui/SchematicPlacementControls'
 import { PackStatusCard, ViewerLoadingCard } from '@/entities/viewer/ui/ViewerCards'
 import {
@@ -58,7 +59,8 @@ export function SchematicFileField({
           <Button
             type="button"
             variant="outline"
-            disabled={choosing || disabled}
+            disabled={disabled}
+            loading={choosing}
             onClick={() => void choose()}
           >
             {choosing ? 'Reading schematic…' : source ? 'Choose another file' : 'Choose schematic…'}
@@ -137,9 +139,11 @@ export function ImportSchematicDialog({
         <DialogHeader>
           <DialogTitle>Import schematic</DialogTitle>
           <DialogDescription>
-            {buildInfo
-              ? `Place the schematic as a part of this build using Minecraft Java ${target}.`
-              : 'Loading this build’s Minecraft target…'}
+            {buildInfo ? (
+              `Place the schematic as a part of this build using Minecraft Java ${target}.`
+            ) : (
+              <LoadingText>Loading this build’s Minecraft target…</LoadingText>
+            )}
           </DialogDescription>
         </DialogHeader>
         {file.source ? (
@@ -287,7 +291,12 @@ function Placement({
         <Button variant="ghost" disabled={busy} onClick={onCancel}>
           Cancel
         </Button>
-        <Button variant="primary" disabled={busy || !canImport} onClick={() => void confirm()}>
+        <Button
+          variant="primary"
+          disabled={!canImport}
+          loading={busy}
+          onClick={() => void confirm()}
+        >
           {busy ? 'Importing…' : 'Import part'}
         </Button>
       </DialogFooter>

@@ -70,7 +70,7 @@ function BrowsePathField(p: {
           variant="outline"
           aria-label={p.browseLabel}
           onClick={() =>
-            void pickPath('file', p.startPath ?? p.value).then(
+            pickPath('file', p.startPath ?? p.value).then(
               (picked) => picked && (p.onPick ?? p.onChange)(picked)
             )
           }
