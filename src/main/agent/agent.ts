@@ -36,13 +36,14 @@ import { laneGuard } from './lanes'
 import { pythonEnv } from '../app/settings'
 import { agentResources } from './agent-resources'
 import { sliceHistoryMessages } from './history-page'
-import { claudeEvents } from './claude-events'
+import { claudeEvents, isStopMarker, stoppedEvent } from './claude-events'
 import { claudePrerequisites } from './provider-config'
 import { filesText, imageType, splitAttachments } from '../workspace/refs'
 import { toolPath } from '../workspace/paths'
 
 // the companion server is for the terminal agent only
 const DISALLOWED = ['mcp__builder-studio']
+const STOP_TIMEOUT_MS = 10_000
 // the studio tools that only show things or wait for the user; log_round writes DESIGN.md, so it asks
 const AUTO = ['show_in_viewer', 'show_sheet', 'status', 'request_review'].map(
   (t) => `mcp__studio__${t}`
@@ -163,6 +164,8 @@ export class AgentService {
   private stderr: string[] = []
   private reviewAbort = new AbortController()
   private checkpoint: ReturnType<typeof randomUUID> | undefined
+  // set from the user's Stop until the turn's result: closes a CLI that does not answer
+  private stopping: NodeJS.Timeout | undefined
 
   /** lane: a parallel variant (main/variants.ts), held to its own files; null for the Agent panel. */
   constructor(
@@ -347,7 +350,11 @@ export class AgentService {
           this.set({ error: mismatch })
           return
         }
-        for (const event of claudeEvents(m)) this.d.emit('agent:msg', event)
+        // the CLI reports a stopped turn as a failed one
+        const stopped =
+          m.type === 'result' && this.stopping && (m.subtype !== 'success' || m.is_error)
+        for (const event of stopped ? [stoppedEvent(m.uuid)] : claudeEvents(m))
+          this.d.emit('agent:msg', event)
         if (m.type === 'system' && m.subtype === 'init')
           this.set({ sessionId: m.session_id, auth: m.apiKeySource, model: m.model })
         if (
@@ -358,6 +365,7 @@ export class AgentService {
         )
           this.set({ mode: 'plan' })
         if (m.type === 'result') {
+          this.clearStop()
           this.reviewAbort.abort()
           if (this.checkpoint && this.state.sessionId)
             await this.d.checkpoint?.(this.state.sessionId, this.checkpoint)
@@ -406,7 +414,13 @@ export class AgentService {
     }
   }
 
+  private clearStop(): void {
+    clearTimeout(this.stopping)
+    this.stopping = undefined
+  }
+
   private ended(error: string | null): void {
+    this.clearStop()
     this.reviewAbort.abort()
     this.q = null
     this.box = null
@@ -417,11 +431,25 @@ export class AgentService {
   async interrupt(): Promise<void> {
     this.reviewAbort.abort()
     this.asks.denyAll()
-    await this.q?.interrupt()
+    const q = this.q
+    if (this.state.status === 'starting') return this.close()
+    if (this.state.status === 'running') {
+      this.clearStop()
+      this.stopping = setTimeout(() => {
+        this.d.emit('agent:msg', stoppedEvent(randomUUID()))
+        this.close()
+      }, STOP_TIMEOUT_MS).unref()
+    }
+    try {
+      await q?.interrupt()
+    } catch (e) {
+      if (q === this.q) throw e // otherwise the session closed meanwhile, which stopped the turn too
+    }
   }
 
   /** Ends the live session (it stays resumable); the next send starts a new one. */
   close(): void {
+    this.clearStop()
     this.reviewAbort.abort()
     const q = this.q
     this.q = null
@@ -586,7 +614,11 @@ export class AgentService {
 
   async history(id: string): Promise<AgentMsg[]> {
     const msgs = await (await sdk()).getSessionMessages(id, { dir: this.d.settings().workspace })
-    return msgs.flatMap((m) => claudeEvents({ ...m }))
+    // stored sessions keep the stop marker but not the turn's result
+    return msgs.flatMap((m) => [
+      ...claudeEvents({ ...m }),
+      ...(isStopMarker({ ...m }) ? [stoppedEvent(m.uuid)] : [])
+    ])
   }
 
   async historyPage(
