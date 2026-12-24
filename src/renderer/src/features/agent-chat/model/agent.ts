@@ -54,6 +54,7 @@ export type Thread = {
   hasOlderHistory?: boolean
   loadingOlderHistory?: boolean
   sending?: boolean
+  compacting?: boolean // /compact was sent and its turn has not ended
   runStartedAt?: number
   runEndedAt?: number
   lastOutcome?: 'done' | 'failed' | 'canceled'
@@ -302,6 +303,8 @@ export function switchProvider(provider: Provider): boolean {
   return true
 }
 const interruptedThreads = new Set<string>()
+// threads stopped before their message was accepted: it returns to the composer without an error
+const stoppedSends = new Set<string>()
 
 function receiveState(id: string, state: AgentState): void {
   const t = useAgent.getState().threads[id]
@@ -354,6 +357,7 @@ function receiveState(id: string, state: AgentState): void {
     return {
       state,
       ...lifecycle,
+      ...(wasBusy && !isBusy ? { compacting: false } : {}),
       ...(isBusy ? { suggestion: null } : {}),
       ...(state.status !== 'off' ? { mode: state.mode } : {}),
       ...(state.build === cur.build && state.sessionId ? { session: state.sessionId } : {})
@@ -552,6 +556,7 @@ export async function send(
   const { active, threads } = useAgent.getState()
   const t = threads[active]
   if (!t || t.sending || (opts.thread && opts.thread !== active)) return false
+  stoppedSends.delete(active)
   patch(active, () => ({ sending: true }))
   const attachments = opts.attachments?.length ? opts.attachments : undefined
   const itemId = `me:${crypto.randomUUID()}`
@@ -568,7 +573,7 @@ export async function send(
         ...(attachments ? { attachments } : {})
       })
     }))
-  } else patch(active, () => ({ suggestion: null }))
+  } else patch(active, () => ({ suggestion: null, compacting: true }))
   const { provider } = t.state
   return requestAgentPrefs(provider)
     .then((pick) => {
@@ -594,9 +599,10 @@ export async function send(
     .catch((e: unknown) => {
       patch(active, (cur) => ({
         items: cur.items.filter((x) => x.id !== itemId),
-        title: cur.title ?? t.title
+        title: cur.title ?? t.title,
+        ...(opts.command ? { compacting: false } : {})
       }))
-      fail(active)(e)
+      if (!stoppedSends.delete(active)) fail(active)(e)
       return false
     })
     .finally(() => patch(active, () => ({ sending: false })))
@@ -640,6 +646,7 @@ export async function revisePlan(feedback: string): Promise<boolean> {
 export async function interruptThread(id: string): Promise<void> {
   if (!id) return
   interruptedThreads.add(id)
+  if (useAgent.getState().threads[id]?.sending) stoppedSends.add(id)
   await studio.agent.interrupt(id)
 }
 

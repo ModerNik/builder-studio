@@ -755,8 +755,11 @@ export class CodexAgent {
       const turn = p.turn as { id: string; status: string; error?: { message: string } }
       if (this.state.sessionId) void this.d.checkpoint?.(this.state.sessionId, turn.id)
       this.turn = null
-      const error =
-        turn.error?.message ?? (turn.status !== 'completed' ? `Provider turn ${turn.status}` : null)
+      const stopped = turn.status === 'interrupted'
+      const error = stopped
+        ? null
+        : (turn.error?.message ??
+          (turn.status !== 'completed' ? `Provider turn ${turn.status}` : null))
       this.set({ status: 'idle', error })
       if (this.state.sessionId && this.state.build)
         this.remember(
@@ -767,8 +770,8 @@ export class CodexAgent {
       this.emit({
         type: 'turn-end',
         id: turn.id,
-        text: error ?? turn.status,
-        error: turn.status !== 'completed'
+        text: stopped ? 'Stopped' : (error ?? turn.status),
+        error: !stopped && turn.status !== 'completed'
       })
       if (
         this.provider === 'codex' &&
@@ -821,7 +824,7 @@ export class CodexAgent {
         {
           type: 'turn-end' as const,
           id: t.id,
-          text: t.error?.message ?? t.status,
+          text: t.status === 'interrupted' ? 'Stopped' : (t.error?.message ?? t.status),
           error: t.status === 'failed'
         }
       ]
