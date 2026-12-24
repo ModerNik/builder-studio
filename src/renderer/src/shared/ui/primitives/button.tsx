@@ -5,7 +5,7 @@ import { cn } from '@/shared/lib/utils'
 import { Spinner } from '@/shared/ui/primitives/spinner'
 
 const buttonVariants = cva(
-  "focus-ring inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-transparent text-(length:--density-text) font-medium whitespace-nowrap transition-[color,background-color,border-color,scale] duration-fast ease-standard select-none disabled:cursor-not-allowed disabled:opacity-50 aria-busy:cursor-progress aria-invalid:border-danger-solid [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "focus-ring inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-transparent text-(length:--density-text) font-medium whitespace-nowrap transition-[color,background-color,border-color,scale] duration-fast ease-standard select-none disabled:cursor-not-allowed disabled:opacity-50 aria-busy:cursor-progress not-aria-busy:aria-disabled:cursor-not-allowed aria-invalid:border-danger-solid [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
