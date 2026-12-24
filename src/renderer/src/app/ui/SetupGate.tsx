@@ -21,16 +21,16 @@ export function SetupGate({ children }: { children: ReactNode }): ReactElement {
         className="h-full"
         title="Setup can’t read your settings"
         error={settings.error}
-        onRetry={() => void settings.refetch()}
+        onRetry={() => settings.refetch()}
       >
         Nothing was changed.
       </ErrorState>
     )
-  if (!settings.data) return <LoadingState label="Loading Builder Studio…" className="h-full" />
+  if (!settings.data) return <LoadingState label="Loading Builder Studio" className="h-full p-4" />
   return settings.data.setup.completed ? (
     <>{children}</>
   ) : (
-    <Suspense fallback={<LoadingState label="Loading Builder Studio…" className="h-full" />}>
+    <Suspense fallback={<LoadingState label="Loading Builder Studio" className="h-full p-4" />}>
       <Setup />
     </Suspense>
   )

@@ -62,7 +62,7 @@ function AddRefPopoverFrame({
             <Button type="button" variant="ghost" onClick={() => handleOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!canSubmit || busy}>
+            <Button type="submit" disabled={!canSubmit} loading={busy}>
               {busy ? 'Adding…' : label}
             </Button>
           </div>
