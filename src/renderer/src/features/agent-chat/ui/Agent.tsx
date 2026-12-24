@@ -100,9 +100,9 @@ export function AgentPanel(): ReactElement {
 function BuildAgent({ build }: { build: string }): ReactElement {
   const brief = useBriefDialog(build)
   const running = useThread((t) => busy(t.state))
-  const [panel, setPanel] = useState<'threads' | 'mcp' | 'context' | 'rename' | 'rewind' | null>(
-    null
-  )
+  const [panel, setPanel] = useState<
+    'threads' | 'mcp' | 'context' | 'rename' | 'rewind' | 'model' | null
+  >(null)
   const [rewindPoint, setRewindPoint] = useState<string | undefined>(undefined)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const [title, setTitle] = useState('')
@@ -120,7 +120,7 @@ function BuildAgent({ build }: { build: string }): ReactElement {
     if (!name.trim() || renaming) return
     setRenaming(true)
     // promise chains, not try/finally: React Compiler skips components with a finally block
-    await renameThread(ref, id, state.provider, build, name.trim())
+    await renameThread(ref, id, build, name.trim())
       .then(close, (e) => void toast.error(errorMessage(e)))
       .finally(() => setRenaming(false))
   }
@@ -146,6 +146,10 @@ function BuildAgent({ build }: { build: string }): ReactElement {
         break
       case 'context':
         setPanel('context')
+        break
+      case 'model':
+        if (running) toast.info('Wait for the current turn to finish before choosing a model.')
+        else setPanel('model')
         break
       case 'rename':
         if (args) void rename(args)
@@ -189,7 +193,7 @@ function BuildAgent({ build }: { build: string }): ReactElement {
             tip="Brief: write DESIGN.md §1 and start a new thread with it"
             icon={FileText}
             disabled={running}
-            onClick={() => void brief.openBrief()}
+            onClick={() => brief.openBrief()}
           />
           <IconAction label="New thread" icon={Plus} onClick={() => void newThread(build)} />
         </span>
@@ -210,8 +214,9 @@ function BuildAgent({ build }: { build: string }): ReactElement {
         </DropdownMenu>
       </div>
       {brief.dialog}
+      {/* sibling keys must differ: both remount on a thread switch, and a shared key trips React's duplicate-key check */}
       <ActiveTranscript
-        key={id}
+        key={`transcript:${id}`}
         build={build}
         onBrief={() => void brief.openBrief()}
         onStarter={(text) => {
@@ -227,9 +232,11 @@ function BuildAgent({ build }: { build: string }): ReactElement {
         }}
       />
       <AgentComposer
-        key={id}
+        key={`composer:${id}`}
         onCommand={command}
         inputRef={inputRef}
+        modelOpen={panel === 'model'}
+        setModelOpen={(open) => setPanel(open ? 'model' : null)}
         meter={
           state.context && (
             <ContextRing context={state.context} onClick={() => setPanel('context')} />
@@ -282,7 +289,7 @@ function BuildAgent({ build }: { build: string }): ReactElement {
                 disabled={renaming}
               />
               <DialogFooter>
-                <Button type="submit" disabled={!title.trim() || renaming}>
+                <Button type="submit" disabled={!title.trim()} loading={renaming}>
                   Rename
                 </Button>
               </DialogFooter>
@@ -499,7 +506,7 @@ function ActiveTranscript({
           title="The agent stopped"
           action={
             last?.kind === 'user' && !working ? (
-              <Button size="sm" variant="outline" onClick={() => void send(last.text)}>
+              <Button size="sm" variant="outline" onClick={() => send(last.text)}>
                 Retry message
               </Button>
             ) : undefined

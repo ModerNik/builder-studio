@@ -1,13 +1,12 @@
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { dirname, join } from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SettingsSchema, type AgentMsg, type AgentSend, type Settings } from '@shared/api'
 import { CodexAgent, type CodexDeps } from './codex-agent'
 import type { CodexConnection, RpcMessage } from './codex-rpc'
 import { ReviewQueue } from '../workspace/review'
 import { reduce, type Item } from '../../renderer/src/features/agent-chat/model/transcript'
-import { fixtureResources } from '../testing/test-agent-resources'
 
 vi.mock('../app/settings', () => ({
   pythonEnv: () => ({
@@ -41,8 +40,27 @@ const mkTurns = (...ids: string[]): { data: unknown[]; nextCursor: null } => ({
   nextCursor: null
 })
 
+/** Unit tests use a minimal resource contract, without a private engine distribution. */
+function fixtureResources(root: string): string {
+  const resources = join(root, 'resources')
+  for (const [file, text] of Object.entries({
+    'CLAUDE.md': 'Fixture workflow: docs/pipeline.md',
+    '.claude/skills/mc-build/SKILL.md': 'Fixture build checklist.',
+    '.claude/agents/render-critic.md': '---\nname: fixture\n---\nverdict: ready to show | fix first'
+  })) {
+    const target = join(resources, file)
+    mkdirSync(dirname(target), { recursive: true })
+    writeFileSync(target, text)
+  }
+  return resources
+}
+
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- test fixture bundle
-function setup(provider: 'codex' | 'ollama' = 'codex', lane: string | null = null) {
+function setup(
+  provider: 'codex' | 'ollama' = 'codex',
+  lane: string | null = null,
+  replies: Record<string, unknown> = {}
+) {
   const root = mkdtempSync(join(tmpdir(), 'studio provider сборка '))
   const settings: Settings = SettingsSchema.parse({
     workspace: join(root, 'workspace'),
@@ -96,7 +114,8 @@ function setup(provider: 'codex' | 'ollama' = 'codex', lane: string | null = nul
         }
       ],
       nextCursor: null
-    }
+    },
+    ...replies
   }
   const conn: CodexConnection = {
     initialized: vi.fn(),
@@ -111,7 +130,6 @@ function setup(provider: 'codex' | 'ollama' = 'codex', lane: string | null = nul
     openAuth: vi.fn(async () => {}),
     emit: (channel, payload) => events.push({ channel, payload }),
     addRule: vi.fn(),
-    apiKey: () => null,
     tools: {
       show: vi.fn(),
       sheet: vi.fn(),
@@ -435,6 +453,36 @@ describe('Codex app-server provider', () => {
       approvalPolicy: 'never'
     })
     expect(t.callsFor('skills/list')).toHaveLength(1)
+  })
+
+  it('sends the service tier only when it changes and offers the tiers of each model', async () => {
+    const t = setup('codex', null, {
+      'model/list': {
+        data: [
+          {
+            model: 'gpt',
+            displayName: 'GPT',
+            supportedReasoningEfforts: [],
+            serviceTiers: [{ id: 'priority', name: 'Fast', description: 'Quicker' }]
+          }
+        ],
+        nextCursor: null
+      }
+    })
+    for (const speed of [null, 'priority', 'priority', null]) {
+      await t.agent.send({ ...t.send, speed })
+      expect(t.agent.state.speed).toBe(speed)
+      t.complete()
+    }
+    expect(t.callsFor('turn/start').map((p) => p.serviceTier)).toEqual([
+      undefined,
+      'priority',
+      undefined,
+      'default'
+    ])
+    expect(await t.agent.models()).toMatchObject([
+      { speeds: [{ value: 'priority', name: 'Fast', description: 'Quicker' }] }
+    ])
   })
 
   it('lists skills and MCP servers, archives sessions, keeps .mcp.json secrets off argv, and reports broken .mcp.json', async () => {

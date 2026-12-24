@@ -19,7 +19,7 @@ import { BuildViewer } from '@/entities/viewer/ui/BuildViewer'
 import type { ViewName } from '@/entities/viewer/model/look'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 import type { ComparedVersion } from '@/widgets/version-compare/model/comparison'
-import { useVoxelDiff } from '../model/diff'
+import { useVoxelDiff } from '@/entities/build/model/diff'
 
 const KINDS = [
   ['added', 'var(--diff-added-mark)'],
@@ -122,7 +122,7 @@ export function VoxelDiff({
           title="These versions could not be compared"
           details={errorText(diff.error)}
           actions={
-            <Button size="sm" variant="outline" onClick={() => void diff.refetch()}>
+            <Button size="sm" variant="outline" onClick={() => diff.refetch()}>
               Try again
             </Button>
           }

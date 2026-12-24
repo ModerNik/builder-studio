@@ -10,6 +10,18 @@ const pixelFontSizes = ['Literal[value', 'TemplateElement[value.raw'].map((node)
   message: 'Use a type scale class (text-2xs…text-3xl) instead of a pixel font size.'
 }))
 
+// Menu options: DropdownMenuItem, DropdownMenu.Item, ContextMenuSubTrigger, SelectItem, CommandItem, Item
+const menuOption =
+  'JSXElement:matches([openingElement.name.name=/^Item$|Menu\\w*(Item|SubTrigger)$|^(Select|Command)Item$/], [openingElement.name.object.name=/Menu/][openingElement.name.property.name=/(Item|SubTrigger)$/])'
+const menuEllipsis = [
+  'JSXText[value=/…|\\.{3}/]',
+  '> JSXExpressionContainer Literal[value=/…|\\.{3}/]',
+  '> JSXExpressionContainer TemplateElement[value.raw=/…|\\.{3}/]'
+].map((text) => ({
+  selector: `${menuOption} ${text}`,
+  message: 'Menu options never carry an ellipsis: write "Rename", not "Rename…".'
+}))
+
 const screenRules = [
   {
     selector: "JSXOpeningElement[name.name='select']",
@@ -113,19 +125,21 @@ export default defineConfig(
   },
   {
     files: ['src/renderer/src/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-syntax': ['warn', ...pixelFontSizes] }
+    rules: { 'no-restricted-syntax': ['error', ...pixelFontSizes, ...menuEllipsis] }
   },
   {
     // A later block replaces the rule's options, so the earlier selectors are repeated
     files: ['src/renderer/src/{entities,features,widgets,pages,app}/**/*.tsx'],
     ignores: ['src/renderer/src/pages/kit/**'],
-    rules: { 'no-restricted-syntax': ['warn', ...pixelFontSizes, ...screenRules] }
+    rules: {
+      'no-restricted-syntax': ['error', ...pixelFontSizes, ...menuEllipsis, ...screenRules]
+    }
   },
   {
     files: ['src/renderer/src/{entities,features,widgets,pages,app}/**/ui/**/*.tsx'],
     ignores: ['src/renderer/src/pages/kit/**'],
     rules: {
-      'no-restricted-syntax': ['warn', ...pixelFontSizes, ...screenRules],
+      'no-restricted-syntax': ['error', ...pixelFontSizes, ...menuEllipsis, ...screenRules],
       '@typescript-eslint/no-restricted-imports': uiImports
     }
   },

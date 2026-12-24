@@ -1,19 +1,9 @@
-import { useState } from 'react'
-import { useIsMutating, useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query'
-import type { ProviderDiagnostic, ProviderInstall } from '@shared/api'
+import { useIsMutating, useMutation } from '@tanstack/react-query'
+import type { ProviderInstall } from '@shared/api'
 import { queryClient, studio } from '@/shared/api/studio'
 
 export function useProviderBusy(): boolean {
   return useIsMutating({ mutationKey: ['provider-action'] }) > 0
-}
-
-export function useProviderChecks(): UseQueryResult<ProviderDiagnostic[]> {
-  // the same query Setup's provider checks use; here it runs on its own once
-  return useQuery({
-    queryKey: ['provider-checks'],
-    queryFn: () => studio.agent.diagnose(),
-    retry: false
-  })
 }
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- the screen reads all of it
@@ -33,19 +23,4 @@ export function useProviderActions(before?: () => Promise<void>) {
   })
   const cancel = useMutation({ mutationFn: () => studio.agent.cancelLogin() })
   return { action, cancel }
-}
-
-// eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- the screen reads all of it
-export function useApiKey(recheck: () => void) {
-  const saved = useQuery({ queryKey: ['api-key'], queryFn: () => studio.agent.hasApiKey() })
-  const [key, setKey] = useState('')
-  const save = useMutation({
-    mutationFn: (k: string) => studio.agent.setApiKey(k),
-    onSuccess: () => {
-      setKey('')
-      void queryClient.invalidateQueries({ queryKey: ['api-key'] })
-      recheck()
-    }
-  })
-  return { saved, key, setKey, save }
 }

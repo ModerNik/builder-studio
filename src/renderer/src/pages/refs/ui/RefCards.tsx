@@ -49,7 +49,7 @@ function EditCardFrame(p: {
         <Button type="button" variant="ghost" onClick={p.onCancel}>
           Cancel
         </Button>
-        <Button type="button" disabled={p.saving || !p.canSave} onClick={p.onSave}>
+        <Button type="button" disabled={!p.canSave} loading={p.saving} onClick={p.onSave}>
           {p.saving ? 'Saving…' : 'Save'}
         </Button>
       </div>

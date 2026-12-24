@@ -1,10 +1,4 @@
-export {
-  applyLook,
-  DEFAULT_LOOK,
-  type Look,
-  type LookOptions,
-  type Scene
-} from '../lib/render/look'
+export { applyLook, DEFAULT_LOOK, type Look } from '../lib/render/look'
 export { viewDir } from '../lib/render/three-utils'
 
 /** Camera presets, as tools/render/render.py VIEWS. yaw 0 = +z, 90 = +x, 180 = -z, 270 = -x. */

@@ -42,26 +42,6 @@ export function refusal(error: unknown): Refusal | null {
 
 export const roundId = (n: number): string => `round-${n}`
 
-export const roundOf = (heading: string): number | null => {
-  const n = /^Round\s+(\d+)/i.exec(heading)?.[1]
-  return n ? Number(n) : null
-}
-
-export function roundLine(md: string, n: number): number {
-  const m = new RegExp(String.raw`^###\s+Round\s+${n}\b`, 'im').exec(md)
-  return m ? m.index : -1
-}
-
-export function statusItems(lines: string[]): { label: string; value: string }[] {
-  return lines.map((raw, i) => {
-    const line = raw.replace(/\*\*|__|`/g, '').trim()
-    const at = line.indexOf(':')
-    return at > 0 && at < 40
-      ? { label: line.slice(0, at).trim(), value: line.slice(at + 1).trim() }
-      : { label: `${i + 1}`, value: line }
-  })
-}
-
 export function splitForEdit(md: string): { body: string; hasStatus: boolean } {
   const block = statusBlock(md)
   if (!block) return { body: lf(md), hasStatus: false }

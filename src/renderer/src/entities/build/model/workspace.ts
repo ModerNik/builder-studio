@@ -79,9 +79,6 @@ export function latestRenderOf(
   return null
 }
 
-export const sheetOf = (version: BuildVersion): string =>
-  version.sheet ?? `${version.path.replace(/\.litematic$/, '')}_3d/sheet.png`
-
 export const CAMERA_LABELS: Partial<Record<ViewName, string>> = {
   iso_se: 'Southeast',
   iso_ne: 'Northeast',
