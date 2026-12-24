@@ -6,8 +6,10 @@ import { toast } from 'sonner'
 import { Button } from '@/shared/ui/primitives/button'
 import { Input } from '@/shared/ui/primitives/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/primitives/popover'
+import { LoadingText, Spinner } from '@/shared/ui/primitives/spinner'
 import { ThreadListItem } from '@/features/agent-chat/ui/ThreadListItem'
 import { InlineNotice } from '@/shared/ui/feedback/Alert'
+import { LoadingState } from '@/shared/ui/feedback/LoadingState'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { ConfirmDestructive } from '@/shared/ui/feedback/ConfirmDestructive'
 import { StatusDot } from '@/shared/ui/status/StatusDot'
@@ -60,7 +62,9 @@ export function AgentThreads({
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [renaming, setRenaming] = useState<{ s: AgentSession; title: string } | null>(null)
+  const [saving, setSaving] = useState(false)
   const [removing, setRemoving] = useState<AgentSession | null>(null)
+  const [opening, setOpening] = useState<string | null>(null)
   const builds = useBuilds().data
   const build = active.build
   const buildLabel = buildDisplayName(builds, build)
@@ -156,9 +160,7 @@ export function AgentThreads({
                 awaiting={t.asks.length > 0}
                 active={t.id === active.id}
                 onSelect={() => show(t)}
-                onClose={() =>
-                  getDraft(t.id) ? setClosing(t.id) : void closeThread(t.id).catch(err)
-                }
+                onClose={() => (getDraft(t.id) ? setClosing(t.id) : closeThread(t.id).catch(err))}
               />
             ))}
             {build && (
@@ -169,6 +171,7 @@ export function AgentThreads({
                     {String(list.error)}
                   </InlineNotice>
                 )}
+                {list.isPending && <LoadingState label="Loading sessions" rows={3} />}
                 {list.data?.length === 0 && (
                   <p className="px-2 py-1 text-sm text-fg-secondary">No sessions yet.</p>
                 )}
@@ -179,8 +182,14 @@ export function AgentThreads({
                       className="px-1 py-0.5"
                       onSubmit={(e) => {
                         e.preventDefault()
-                        void renameSession(s, renaming.title).then(refresh, err)
-                        setRenaming(null)
+                        if (saving) return
+                        setSaving(true)
+                        void renameSession(s, renaming.title)
+                          .then(refresh, err)
+                          .finally(() => {
+                            setSaving(false)
+                            setRenaming(null)
+                          })
                       }}
                     >
                       <Input
@@ -192,6 +201,11 @@ export function AgentThreads({
                           e.key === 'Escape' && (e.stopPropagation(), setRenaming(null))
                         }
                       />
+                      {saving && (
+                        <LoadingText role="status" className="px-2 pt-1 text-xs text-fg-secondary">
+                          Renaming…
+                        </LoadingText>
+                      )}
                     </form>
                   ) : (
                     <div
@@ -204,15 +218,21 @@ export function AgentThreads({
                       <button
                         type="button"
                         aria-current={s.id === active.session ? 'true' : undefined}
-                        onClick={() =>
-                          void openSession({ provider: s.provider, id: s.id }).then(
-                            () => setOpen(false),
-                            err
-                          )
-                        }
+                        aria-busy={opening === s.id || undefined}
+                        onClick={() => {
+                          if (opening) return
+                          setOpening(s.id)
+                          void openSession({ provider: s.provider, id: s.id })
+                            .then(() => setOpen(false), err)
+                            .finally(() => setOpening(null))
+                        }}
                         className="flex min-h-(--density-row) min-w-0 flex-1 items-center gap-2 rounded-md pl-2 text-left focus-visible:outline-2 focus-visible:outline-focus"
                       >
-                        <ProviderIcon provider={s.provider} className="size-3.5" />
+                        {opening === s.id ? (
+                          <Spinner label="Opening" className="size-3.5" />
+                        ) : (
+                          <ProviderIcon provider={s.provider} className="size-3.5" />
+                        )}
                         <span className="min-w-0 flex-1 truncate text-fg-secondary">
                           {s.title || s.id.slice(0, 8)}
                           <span className="sr-only">, {PROVIDER_TEXT[s.provider].name}</span>
@@ -238,10 +258,12 @@ export function AgentThreads({
                             label={`Fork ${s.title || 'session'}`}
                             tip="Fork: a copy to try another direction"
                             icon={GitFork}
-                            onClick={() => {
-                              void forkSession(s, build).then(refresh, err)
-                              setOpen(false)
-                            }}
+                            onClick={() =>
+                              forkSession(s, build).then(() => {
+                                refresh()
+                                setOpen(false)
+                              }, err)
+                            }
                           />
                         )}
                         <IconAction
@@ -279,9 +301,7 @@ export function AgentThreads({
         onOpenChange={(o) => !o && setClosing(null)}
         title="Close thread and discard draft?"
         action="Discard and close"
-        onConfirm={() => {
-          if (closing) void closeThread(closing).catch(err)
-        }}
+        onConfirm={() => (closing ? closeThread(closing).catch(err) : undefined)}
       >
         <p>
           Unsent text, attached context and plan feedback will be lost. Uploaded files stay on disk.
@@ -292,7 +312,7 @@ export function AgentThreads({
         onOpenChange={(o) => !o && setRemoving(null)}
         title={`${verbOf(removing)} ${removing?.title || 'this session'}?`}
         action={verbOf(removing)}
-        onConfirm={() => void remove(removing!).catch(err)}
+        onConfirm={() => remove(removing!).catch(err)}
       >
         <p>
           {verbOf(removing) === 'Delete'

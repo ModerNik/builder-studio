@@ -158,36 +158,36 @@ export function RenderStudioLightbox({
     }
   }
 
-  const handleCopy = (): void =>
-    void runAction(async () => {
+  const handleCopy = (): Promise<void> =>
+    runAction(async () => {
       const rendered = renderForExport()
       if (!rendered) throw new Error('Wait for the build to finish loading before copying')
       await onCopyCanvas(rendered.canvas)
     })
 
-  const handleSave = (): void =>
-    void runAction(async () => {
+  const handleSave = (): Promise<void> =>
+    runAction(async () => {
       const rendered = renderForExport()
       if (!rendered) throw new Error('Wait for the build to finish loading before exporting')
       await onSaveCanvas(rendered.canvas, settings.shotMode === 'sheet' ? 'sheet' : undefined)
     })
 
-  const handleBatchSave = (): void =>
-    void runAction(async () => {
+  const handleBatchSave = (): Promise<void> =>
+    runAction(async () => {
       const result = captureSheet()
       if (!result) throw new Error('Wait for the build to finish loading before exporting')
       await onSaveBatch(result.tiles, result.sheet)
     })
 
-  const handleSaveThumbnail = (): void =>
-    void runAction(async () => {
+  const handleSaveThumbnail = (): Promise<void> =>
+    runAction(async () => {
       const canvas = stageRef.current?.captureSingle(1280, 800, settings.ssaa, settings.autoCrop)
       if (!canvas) throw new Error('Wait for the build to finish loading first')
       await onSaveBuildPreview(canvas, 'thumbnail')
     })
 
-  const handleSaveSheet = (): void =>
-    void runAction(async () => {
+  const handleSaveSheet = (): Promise<void> =>
+    runAction(async () => {
       const result = captureSheet({ width: 1600, autoCrop: true, transparent: false })
       if (!result) throw new Error('Wait for the build to finish loading first')
       await onSaveBuildPreview(result.sheet, 'sheet')

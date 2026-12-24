@@ -92,10 +92,10 @@ export function useSetup() {
     (step !== 'workspace' || absolute(form.workspace)) &&
     needs.every((r) => availability.data?.requirements[r].ok)
 
-  const act = (fn: () => Promise<void>): void => {
+  const act = (fn: () => Promise<void>): Promise<void> => {
     setBusy(true)
     setError('')
-    fn()
+    return fn()
       .catch((e) => setError(errorMessage(e)))
       .finally(() => setBusy(false))
   }
@@ -112,9 +112,13 @@ export function useSetup() {
     next.delete(s)
     return next
   }
-  const go = (to: Step, how: 'continue' | 'skip' | 'move', completed = false): void => {
+  const go = (
+    to: Step,
+    how: 'continue' | 'skip' | 'move',
+    completed = false
+  ): void | Promise<void> => {
     if (blocked) return
-    act(async () => {
+    return act(async () => {
       if (how === 'continue') await save()
       const next = await studio.setup.progress({ step: to, completed })
       if (how === 'skip')

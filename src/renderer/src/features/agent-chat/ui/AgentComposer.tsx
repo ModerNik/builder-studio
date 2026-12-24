@@ -215,6 +215,8 @@ export function AgentComposer({
         : 'No models are available.'
   const disabledReason =
     draftReason ?? setupReason ?? (loadingModels ? 'Loading models…' : undefined)
+  // every reason that ends by itself reads "…ing…"; the others need the user
+  const waiting = disabledReason !== setupReason && !!disabledReason?.endsWith('…')
 
   return (
     <Composer
@@ -222,6 +224,7 @@ export function AgentComposer({
       onStop={() => void interrupt()}
       running={running}
       disabledReason={disabledReason}
+      waiting={waiting}
       disabledAction={
         !draftReason && setupReason
           ? {

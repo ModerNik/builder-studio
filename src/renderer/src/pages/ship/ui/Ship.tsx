@@ -226,7 +226,7 @@ function Export({ name }: { name: string }): ReactElement {
           </p>
           {outcome?.path && (
             <div>
-              <Button size="sm" variant="outline" onClick={() => void revealExported()}>
+              <Button size="sm" variant="outline" onClick={() => revealExported()}>
                 <FolderOpen aria-hidden="true" /> Show in folder
               </Button>
             </div>
@@ -336,7 +336,7 @@ function Export({ name }: { name: string }): ReactElement {
               >
                 {exportDir || 'No destination folder configured'}
               </div>
-              <Button variant="outline" disabled={busy} onClick={() => void pickExportDir()}>
+              <Button variant="outline" disabled={busy} onClick={() => pickExportDir()}>
                 Change…
               </Button>
             </div>
@@ -362,7 +362,7 @@ function Export({ name }: { name: string }): ReactElement {
                 : 'Linter is off · DESIGN.md & Git commit automatic.'}
             </p>
             {running ? (
-              <Button variant="outline" onClick={() => void cancelExport()}>
+              <Button variant="outline" onClick={() => cancelExport()}>
                 Cancel export
               </Button>
             ) : (
@@ -384,7 +384,7 @@ function Export({ name }: { name: string }): ReactElement {
             title={`Exported ${outcome.fileName}`}
             action={
               <>
-                <Button size="sm" variant="outline" onClick={() => void revealExported()}>
+                <Button size="sm" variant="outline" onClick={() => revealExported()}>
                   <FolderOpen aria-hidden="true" /> Show in folder
                 </Button>
                 <Button size="sm" variant="outline" asChild>

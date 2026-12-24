@@ -19,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/shared/ui/primitives/select'
+import { LoadingText } from '@/shared/ui/primitives/spinner'
 import { cn } from '@/shared/lib/utils'
 import { Kbd } from '@/shared/ui/primitives/kbd'
 import { IconAction, Tip } from '@/shared/ui/common/Tip'
@@ -146,6 +147,7 @@ export function Composer({
   onStop,
   running = false,
   disabledReason,
+  waiting = false,
   disabledAction,
   sigils = ['/'],
   commands = [],
@@ -176,6 +178,8 @@ export function Composer({
   onStop: () => void
   running?: boolean
   disabledReason?: string
+  /** The disabled reason is a short wait, so it shows a spinner. */
+  waiting?: boolean
   /** The way out of the disabled reason: shows both as a banner on the card. */
   disabledAction?: { label: string; onClick: () => void }
   sigils?: string[]
@@ -717,7 +721,7 @@ export function Composer({
             compact ? 'sr-only' : 'px-1 pt-1.5'
           )}
         >
-          {disabledReason}
+          {waiting ? <LoadingText>{disabledReason}</LoadingText> : disabledReason}
         </p>
       )}
     </div>

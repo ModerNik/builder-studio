@@ -122,7 +122,7 @@ export function VoxelDiff({
           title="These versions could not be compared"
           details={errorText(diff.error)}
           actions={
-            <Button size="sm" variant="outline" onClick={() => void diff.refetch()}>
+            <Button size="sm" variant="outline" onClick={() => diff.refetch()}>
               Try again
             </Button>
           }
