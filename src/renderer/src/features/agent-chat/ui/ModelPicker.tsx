@@ -1,4 +1,3 @@
-// Laid out after T3 Code's model picker (github.com/pingdotgg/t3code, MIT).
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
 import { RadioGroup } from 'radix-ui'
 import { Check, ChevronDown, Star, Zap } from 'lucide-react'
