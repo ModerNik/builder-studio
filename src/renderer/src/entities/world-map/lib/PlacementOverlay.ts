@@ -150,7 +150,7 @@ export class PlacementOverlay {
 
   syncCamera(): void {
     this.transform.camera = this.worldScene.activeCamera
-    this.updateTransformAttachment()
+    this.worldScene.invalidate()
   }
 
   applyAxisColors(): void {
@@ -295,8 +295,8 @@ export class PlacementOverlay {
   }
 
   private updateTransformAttachment(): void {
-    const showHandles = this.mode === 'build' && this.worldScene.cameraMode !== 'top'
-    if (showHandles) {
+    // TransformControls hides the Y arrow by itself when the camera looks straight down
+    if (this.mode === 'build') {
       this.transform.attach(this.anchor)
       this.transformHelper.visible = true
     } else {
