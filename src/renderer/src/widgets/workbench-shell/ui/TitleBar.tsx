@@ -114,7 +114,7 @@ export function TitleBar({
             onClick={onHome}
             aria-label="Builder Studio: all builds"
             className={cn(
-              'group inline-flex min-w-0 shrink items-center gap-2 rounded-lg text-left transition-colors duration-fast ease-standard',
+              'group inline-flex min-w-0 shrink cursor-pointer items-center gap-2 rounded-lg text-left transition-colors duration-fast ease-standard',
               showBrandWordmark && 'pe-1.5 hover:bg-surface-hover',
               focusRing
             )}
@@ -169,7 +169,7 @@ export function TitleBar({
               aria-keyshortcuts={ariaKeyShortcuts(paletteKeys)}
               aria-label={searchLabel}
               className={cn(
-                'workbench-title-search-trigger inline-flex h-(--density-control-sm) w-56 min-w-0 shrink items-center gap-2 rounded-lg border border-border-default bg-surface-sunken px-2.5 text-fg-muted',
+                'workbench-title-search-trigger inline-flex h-(--density-control-sm) w-56 min-w-0 shrink cursor-pointer items-center gap-2 rounded-lg border border-border-default bg-surface-sunken px-2.5 text-fg-muted',
                 'transition-colors duration-fast ease-standard hover:border-border-strong hover:text-fg-secondary',
                 focusRing
               )}
