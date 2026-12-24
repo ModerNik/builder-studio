@@ -10,12 +10,12 @@ AI is optional. Everything else in Builder Studio works without it.
 Connect one or more in **Settings → Providers** (or setup step 5). The one picked there starts new threads;
 switch provider and model at any time in the [message box](#provider-model-reasoning-and-speed).
 
-| Provider   | Runs               | Sign-in                                              | Notes                                                                                                                                                                                             |
-| ---------- | ------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Provider        | Runs               | Sign-in                                     | Notes                                                                                                                                                                                             |
+| --------------- | ------------------ | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Claude**      | Online (Anthropic) | Claude Code account                         | Uses the installed Claude Code CLI                                                                                                                                                                |
-| **Antigravity** | Online (Google) | **Sign in with Google** | Uses Antigravity CLI and your available models |
-| **Codex**  | Online (OpenAI)    | **Sign in with ChatGPT** opens your browser          | Uses the `codex` CLI                                                                                                                                                                              |
-| **Ollama** | On your PC         | None                                                 | Runs through the Codex CLI against your Ollama server. Set **Server address** (default `http://127.0.0.1:11434`) and **Model**, an already-installed model. Builder Studio never downloads models |
+| **Antigravity** | Online (Google)    | **Sign in with Google**                     | Uses Antigravity CLI and your available models                                                                                                                                                    |
+| **Codex**       | Online (OpenAI)    | **Sign in with ChatGPT** opens your browser | Uses the `codex` CLI                                                                                                                                                                              |
+| **Ollama**      | On your PC         | None                                        | Runs through the Codex CLI against your Ollama server. Set **Server address** (default `http://127.0.0.1:11434`) and **Model**, an already-installed model. Builder Studio never downloads models |
 
 Studio detects installed CLIs. Choose **Install** to run WinGet for the missing program. If WinGet is unavailable, install the provider CLI yourself and choose **Check again**. A signed-in account still needs model access. Providers enforce plan quotas, regional limits and any paid usage you have enabled.
 
@@ -97,10 +97,16 @@ cards with their own steps nested inside.
   **Fork** it to try another direction, **Rename** it, or **Close** a thread (the session stays in the
   list). **+** starts a new thread.
 
-### Meter
+### Context usage
 
-Status, context tokens (amber from 150k, red from 200k, with **Compact**), the
-sign-in kind as the CLI reports it, and the session cost as the CLI reports it. A badge shows variant sessions working in parallel.
+The ring beside **Send** shows how much of the model's context this conversation fills: amber from 75%,
+red from 90%, and “–” until the provider reports it. Click it for the details and **Compact**.
+
+### Usage limits
+
+The gauge button next to **Chat** shows how much of your plans you have used, for every connected
+provider, and when each limit resets. It appears once a provider is connected and gets an amber dot
+from 75% and a red one from 90% of a limit. Claude and Codex report limits; Antigravity and Ollama do not.
 
 ### Chat commands
 

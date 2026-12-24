@@ -6,7 +6,7 @@ import { ariaKeyShortcuts, formatKeys } from '@/shared/lib/keys'
 import { Tip } from './Tip'
 import { chromeButton } from './styles'
 
-export type TabBadgeTone = 'neutral' | 'attention' | 'running' | 'danger'
+export type TabBadgeTone = 'neutral' | 'attention' | 'danger'
 
 export function TabBadge({
   badge,
@@ -20,16 +20,12 @@ export function TabBadge({
   return badge === 'dot' ? (
     <span
       className={cn(
-        tone === 'running'
-          ? 'working-dot'
-          : cn(
-              'size-1.5 shrink-0 rounded-full',
-              tone === 'attention'
-                ? 'bg-warning-solid'
-                : tone === 'danger'
-                  ? 'bg-danger-solid'
-                  : 'bg-primary-solid'
-            )
+        'size-1.5 shrink-0 rounded-full',
+        tone === 'attention'
+          ? 'bg-warning-solid'
+          : tone === 'danger'
+            ? 'bg-danger-solid'
+            : 'bg-primary-solid'
       )}
       role="img"
       aria-label={label ?? 'Needs attention'}

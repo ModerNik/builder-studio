@@ -237,11 +237,7 @@ function BuildAgent({ build }: { build: string }): ReactElement {
         inputRef={inputRef}
         modelOpen={panel === 'model'}
         setModelOpen={(open) => setPanel(open ? 'model' : null)}
-        meter={
-          state.context && (
-            <ContextRing context={state.context} onClick={() => setPanel('context')} />
-          )
-        }
+        meter={<ContextRing context={state.context} onClick={() => setPanel('context')} />}
       />
       {panel === 'context' && (
         <ContextDialog

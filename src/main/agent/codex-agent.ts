@@ -16,7 +16,8 @@ import {
   type HistoryPage,
   type McpStatus,
   type PermissionAsk,
-  type Permit
+  type Permit,
+  type ProviderUsage
 } from '@shared/api'
 import type { AgentDeps } from './agent'
 import { offState } from '@shared/constants'
@@ -37,6 +38,7 @@ import { pythonEnv } from '../app/settings'
 import { filesText, splitAttachments } from '../workspace/refs'
 import { isMissing, toolPath, writeAtomic } from '../workspace/paths'
 import { laneGuard } from './lanes'
+import { codexLimits, type CodexRateLimits } from './limits'
 
 const SavedSession = z.object({
   workspace: z.string(),
@@ -1009,6 +1011,11 @@ export class CodexAgent {
         error: null
       }))
     ]
+  }
+  async limits(): Promise<ProviderUsage> {
+    if (this.provider === 'ollama') return { plan: null, limits: [] }
+    const rpc = await this.ready()
+    return codexLimits(await rpc.request<CodexRateLimits>('account/rateLimits/read', {}))
   }
   async models(): Promise<AgentModel[]> {
     if (this.provider === 'ollama') {

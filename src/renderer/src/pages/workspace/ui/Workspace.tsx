@@ -120,16 +120,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
   const moreTrigger = useRef<HTMLButtonElement>(null)
   const editorPanel = usePortalHost()
   const activityPanel = usePortalHost('h-full min-h-0')
-  const activityBadgeTone =
-    job?.state === 'running' ? 'running' : job?.state === 'failed' ? 'danger' : undefined
-  const activityBadgeLabel =
-    job?.state === 'running'
-      ? job.stage
-        ? `${PART_LABEL[job.spec.part]}: ${job.stage}`
-        : `${PART_LABEL[job.spec.part]} running`
-      : job?.state === 'failed'
-        ? `${PART_LABEL[job.spec.part]} failed`
-        : undefined
   const panels = useMemo<WorkbenchPanel[]>(
     () => [
       {
@@ -151,13 +141,10 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         keys: 'Ctrl+`',
         scope: 'workspace',
         size: '--dock-activity',
-        badge: activityBadgeTone ? 'dot' : undefined,
-        badgeTone: activityBadgeTone,
-        badgeLabel: activityBadgeLabel,
         content: activityPanel.content
       }
     ],
-    [editorPanel.content, activityPanel.content, activityBadgeTone, activityBadgeLabel]
+    [editorPanel.content, activityPanel.content]
   )
   useRegisterScreenPanels(panels)
   const height = stats.dims?.[1] ?? 0
