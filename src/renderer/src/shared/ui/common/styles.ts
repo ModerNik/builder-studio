@@ -4,7 +4,7 @@ export const focusRing =
   'outline-none focus-visible:outline-(length:--focus-width) focus-visible:outline-offset-(length:--focus-offset) focus-visible:outline-focus focus-visible:outline-solid'
 
 export const chromeButton = cn(
-  'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg text-fg-secondary transition-colors duration-fast ease-standard',
+  'inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-fg-secondary transition-colors duration-fast ease-standard',
   'hover:bg-surface-hover hover:text-fg disabled:pointer-events-none disabled:text-fg-disabled',
   'aria-pressed:text-primary-text aria-expanded:bg-surface-hover aria-expanded:text-fg [&_svg]:size-4 [&_svg]:shrink-0',
   focusRing
