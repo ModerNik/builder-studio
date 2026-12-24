@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { Provider } from '@shared/api'
+import { offState } from '@shared/constants'
 import { VariantService } from './variants'
 import type { Service } from './provider-agent'
 
@@ -92,4 +93,58 @@ it('runs lanes on the selected provider, forks in each lane and keeps the cap', 
   await expect(service.start({ ...request, from: null, effort: 'high' })).rejects.toThrow(
     /Reasoning effort/
   )
+})
+
+it('closes idle sessions of other builds and resumes them on the next message', async () => {
+  const made: Service[] = []
+  const broadcast = vi.fn()
+  const service = new VariantService(
+    (build, l, provider, emit) => {
+      const s = lane(provider)
+      const set = (state: Service['state']): void => {
+        s.state = state
+        emit('agent:state', state)
+      }
+      s.close = vi.fn(() => set(offState(provider)))
+      s.send = vi.fn(async () => {
+        set({ ...offState(provider), build, sessionId: `${build}-${l}`, status: 'idle' })
+        return undefined
+      })
+      made.push(s)
+      return s
+    },
+    () => 'claude',
+    broadcast,
+    () => 2
+  )
+  const start = (build: string): Promise<void> =>
+    service.start({
+      build,
+      lanes: [{ lane: 'A', text: 'x' }],
+      from: null,
+      model: null,
+      effort: null
+    })
+  await start('tower')
+  broadcast.mockClear()
+  await start('castle')
+  expect(made[0].state.status).toBe('off')
+  // the closed lane still reads as finished, with nothing announced about it
+  expect(service.state()[0].data).toMatchObject({ status: 'idle', sessionId: 'tower-A' })
+  expect(broadcast.mock.calls.some(([, e]) => e.build === 'tower')).toBe(false)
+
+  vi.mocked(made[0].send).mockRejectedValueOnce(new Error('offline'))
+  await expect(service.send('tower', 'A', 'more')).rejects.toThrow('offline')
+  await service.send('tower', 'A', 'more')
+  expect(made[0].send).toHaveBeenLastCalledWith(
+    expect.objectContaining({ build: 'tower', resume: { provider: 'claude', id: 'tower-A' } })
+  )
+  expect(made[0].state.status).toBe('idle')
+  expect(broadcast.mock.calls.some(([, e]) => e.build === 'tower')).toBe(true)
+  expect(made[1].state.status).toBe('off')
+
+  // a working lane is never closed
+  made[0].state = { ...made[0].state, status: 'running' }
+  await service.send('castle', 'A', 'more')
+  expect(made[0].state.status).toBe('running')
 })

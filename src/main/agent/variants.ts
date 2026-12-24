@@ -12,9 +12,16 @@ import {
 import type { AgentDeps } from './agent'
 import type { Service } from './provider-agent'
 
+interface LaneEntry {
+  build: string
+  lane: string
+  service: Service
+  parked?: AgentState // its last state, while its idle session is closed to free the process
+}
+
 export class VariantService {
   // <build>#<lane>: every build drafts its own variants, independently of the others
-  private lanes = new Map<string, { build: string; lane: string; service: Service }>()
+  private lanes = new Map<string, LaneEntry>()
 
   constructor(
     private make: (
@@ -36,8 +43,14 @@ export class VariantService {
     let a = this.get(build, lane)
     if (!a || a.state.provider !== provider) {
       a?.close()
-      const emit: AgentDeps['emit'] = (ch, data) =>
+      const emit: AgentDeps['emit'] = (ch, data) => {
+        const entry = this.lanes.get(`${build}#${lane}`)
+        if (ch === 'agent:state' && entry?.parked) {
+          if ((data as AgentState).status === 'off') return
+          entry.parked = undefined // working again
+        }
         this.broadcast(ch.replace('agent:', 'variant:'), { build, lane, data })
+      }
       a = this.make(build, lane, provider, emit)
       this.lanes.set(`${build}#${lane}`, { build, lane, service: a })
     }
@@ -78,8 +91,10 @@ export class VariantService {
       throw new Error(
         `at most ${this.cap()} variants of a build at once (Settings); ${busy.join(', ')} still running`
       )
+    this.park((build) => build !== v.build)
     for (const { lane, text } of v.lanes) {
       const s = this.lane(v.build, lane, provider)
+      this.lanes.get(`${v.build}#${lane}`)!.parked = undefined
       s.close()
       // the lane forks for itself: a Codex fork stays write-locked in the app-server that made it
       const resume = v.from ? await s.fork(v.from, `${v.build}#${lane}`) : null
@@ -98,13 +113,15 @@ export class VariantService {
   }
 
   async send(build: string, lane: string, text: string): Promise<void> {
-    const a = this.get(build, lane)
-    if (!a?.state.build) throw new Error(`no variant ${lane}`)
+    const entry = this.lanes.get(`${build}#${lane}`)
+    const state = entry?.parked ?? entry?.service.state
+    if (!entry || !state?.build) throw new Error(`no variant ${lane}`)
     const running = this.running(build)
     if (!running.includes(lane) && running.length >= this.cap())
       throw new Error(`at most ${this.cap()} variants of a build at once (Settings)`)
-    const { provider, sessionId, model, effort, speed, mode } = a.state
-    await a.send({
+    this.park((other) => other !== build)
+    const { provider, sessionId, model, effort, speed, mode } = state
+    await entry.service.send({
       provider,
       build,
       text,
@@ -116,13 +133,26 @@ export class VariantService {
     })
   }
 
+  /** Closes the idle sessions of these builds; each lane keeps its state and resumes on the next message. */
+  park(of: (build: string) => boolean): void {
+    for (const l of this.lanes.values()) {
+      if (l.service.state.status !== 'idle' || !of(l.build)) continue
+      l.parked = l.service.state
+      l.service.close()
+    }
+  }
+
   interrupt(build: string, lane: string): Promise<void> {
     return this.get(build, lane)?.interrupt() ?? Promise.resolve()
   }
 
   /** Ends the live queries of one build's lanes, or of every lane (the sessions stay resumable). */
   closeAll(build?: string): void {
-    for (const l of this.lanes.values()) if (!build || l.build === build) l.service.close()
+    for (const l of this.lanes.values()) {
+      if (build && l.build !== build) continue
+      l.parked = undefined
+      l.service.close()
+    }
   }
 
   reset(): void {
@@ -131,10 +161,10 @@ export class VariantService {
   }
 
   state(): LaneEvent<AgentState>[] {
-    return [...this.lanes.values()].map(({ build, lane, service }) => ({
+    return [...this.lanes.values()].map(({ build, lane, service, parked }) => ({
       build,
       lane,
-      data: service.state
+      data: parked ?? service.state
     }))
   }
 

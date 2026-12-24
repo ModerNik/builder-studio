@@ -145,7 +145,7 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
         writeAtomic(file, JSON.stringify({ minecraftVersion: version }) + '\n')
         // live sessions were started for the old version; they stay resumable
         agent.closeBuild(name)
-        variants.closeAll(name)
+        variants.park((build) => build === name)
       })
   )
   handle('schematic:choose', SchematicChooseSchema, ({ build, minecraftVersion }) =>
@@ -186,7 +186,7 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
   )
   // the watcher holds handles on Windows, so folder moves pause it
   handle('builds:archive', z.string(), async (name) => {
-    idle(name)
+    buildIdle(name)
     await projects.dispose()
     let archived = false
     try {

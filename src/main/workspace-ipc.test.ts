@@ -160,6 +160,7 @@ vi.mock('./agent/variants', () => ({
     state = (): typeof state.variants => state.variants
     busy = (): boolean => false
     closeAll = vi.fn()
+    park = vi.fn()
     reset = vi.fn()
     start = state.variantStart
   }
@@ -353,6 +354,7 @@ it('creates builds while other builds work, one at a time, without closing their
   await expect(invoke('builds:upgrade', { name: 'starter', version: '1.13' })).rejects.toThrow(
     'on starter to finish'
   )
+  await expect(invoke('builds:archive', 'starter')).rejects.toThrow('on starter to finish')
 })
 
 it('guards concurrent IPC and companion requests, permits cancellation, then activates through existing settings lifecycle', async () => {

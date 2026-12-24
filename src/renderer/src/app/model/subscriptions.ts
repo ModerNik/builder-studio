@@ -66,7 +66,7 @@ export function useAppSubscriptions(pathname: string, current: string | null): v
     const present = (build: string, what: string, open: () => void): void => {
       if (!onOtherBuild(build)) return open()
       toast(`${buildLabel(build)}: ${what} ready`, {
-        id: `show:${build}`,
+        id: `show:${build}:${what}`,
         action: { label: 'Show', onClick: open }
       })
     }
