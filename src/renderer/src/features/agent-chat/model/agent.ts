@@ -302,6 +302,8 @@ export function switchProvider(provider: Provider): boolean {
   return true
 }
 const interruptedThreads = new Set<string>()
+// threads stopped before their message was accepted: it returns to the composer without an error
+const stoppedSends = new Set<string>()
 
 function receiveState(id: string, state: AgentState): void {
   const t = useAgent.getState().threads[id]
@@ -547,6 +549,7 @@ export async function send(
   const { active, threads } = useAgent.getState()
   const t = threads[active]
   if (!t || t.sending || (opts.thread && opts.thread !== active)) return false
+  stoppedSends.delete(active)
   patch(active, () => ({ sending: true }))
   const attachments = opts.attachments?.length ? opts.attachments : undefined
   const itemId = `me:${crypto.randomUUID()}`
@@ -591,7 +594,7 @@ export async function send(
         items: cur.items.filter((x) => x.id !== itemId),
         title: cur.title ?? t.title
       }))
-      fail(active)(e)
+      if (!stoppedSends.delete(active)) fail(active)(e)
       return false
     })
     .finally(() => patch(active, () => ({ sending: false })))
@@ -635,6 +638,7 @@ export async function revisePlan(feedback: string): Promise<boolean> {
 export async function interruptThread(id: string): Promise<void> {
   if (!id) return
   interruptedThreads.add(id)
+  if (useAgent.getState().threads[id]?.sending) stoppedSends.add(id)
   await studio.agent.interrupt(id)
 }
 

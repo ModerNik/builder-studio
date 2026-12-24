@@ -2,6 +2,7 @@
 // builds/<build>/<stem>_<L>.<ext> and --name <name>_<L> on every tool call or approval request.
 import {
   CAPABILITIES,
+  type AgentSend,
   type AgentState,
   type Permit,
   type PermissionAsk,
@@ -13,6 +14,8 @@ import type { Service } from './provider-agent'
 
 export class VariantService {
   private lanes = new Map<string, Service>()
+  // each lane's state when the user stopped it: a stop can close the session, which clears it
+  private stopped = new Map<string, AgentState>()
 
   constructor(
     private make: (lane: string, provider: Provider, emit: AgentDeps['emit']) => Service,
@@ -37,6 +40,15 @@ export class VariantService {
     return [...this.lanes]
       .filter(([, a]) => a.state.status === 'running' || a.state.status === 'starting')
       .map(([l]) => l)
+  }
+
+  private async submit(lane: string, a: Service, m: AgentSend): Promise<void> {
+    this.stopped.delete(lane)
+    try {
+      await a.send(m)
+    } catch (e) {
+      if (!this.stopped.has(lane)) throw e // the user stopped it while it started
+    }
   }
 
   async start(v: VariantStart): Promise<void> {
@@ -65,7 +77,7 @@ export class VariantService {
       s.close()
       // the lane forks for itself: a Codex fork stays write-locked in the app-server that made it
       const resume = v.from ? await s.fork(v.from, `${v.build}#${lane}`) : null
-      await s.send({
+      await this.submit(lane, s, {
         provider,
         build: v.build,
         text,
@@ -81,11 +93,12 @@ export class VariantService {
 
   async send(lane: string, text: string): Promise<void> {
     const a = this.lanes.get(lane)
-    if (!a?.state.build) throw new Error(`no variant ${lane}`)
+    const state = a?.state.build ? a.state : this.stopped.get(lane)
+    if (!a || !state?.build) throw new Error(`no variant ${lane}`)
     if (!this.running().includes(lane) && this.running().length >= this.cap())
       throw new Error(`at most ${this.cap()} variants at once (Settings)`)
-    const { provider, build, sessionId, model, effort, speed, mode } = a.state
-    await a.send({
+    const { provider, build, sessionId, model, effort, speed, mode } = state
+    await this.submit(lane, a, {
       provider,
       build,
       text,
@@ -97,8 +110,11 @@ export class VariantService {
     })
   }
 
-  interrupt(lane: string): Promise<void> {
-    return this.lanes.get(lane)?.interrupt() ?? Promise.resolve()
+  async interrupt(lane: string): Promise<void> {
+    const a = this.lanes.get(lane)
+    if (!a) return
+    if (a.state.build) this.stopped.set(lane, a.state)
+    await a.interrupt()
   }
 
   /** Ends every lane's live query (the sessions stay resumable). */
@@ -109,6 +125,7 @@ export class VariantService {
   reset(): void {
     this.closeAll()
     this.lanes.clear()
+    this.stopped.clear()
   }
 
   state(): Record<string, AgentState> {

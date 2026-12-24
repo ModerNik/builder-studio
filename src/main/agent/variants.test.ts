@@ -11,6 +11,44 @@ const lane = (provider: Provider): Service =>
     send: vi.fn(async () => {})
   }) as unknown as Service
 
+it('starts the other lanes and resumes the stopped one after a stop closes its session', async () => {
+  const made: Service[] = []
+  const service = new VariantService(
+    () => (made.push(lane('codex')), made.at(-1)!),
+    () => 'codex',
+    vi.fn(),
+    () => 2
+  )
+  const start = service.start({
+    build: 'tower',
+    lanes: [
+      { lane: 'A', text: 'build A' },
+      { lane: 'B', text: 'build B' }
+    ],
+    from: null,
+    model: null,
+    effort: null
+  })
+  const a = made[0]
+  a.state = { ...a.state, sessionId: 'session-a' }
+  a.interrupt = vi.fn(async () => {
+    a.state = { ...a.state, build: null, sessionId: null, status: 'off' }
+  })
+  vi.mocked(a.send).mockImplementationOnce(async () => {
+    await service.interrupt('A')
+    throw new Error('Agent start canceled')
+  })
+  await start
+  expect(made[1].send).toHaveBeenCalled()
+  await service.send('A', 'go on')
+  expect(a.send).toHaveBeenLastCalledWith(
+    expect.objectContaining({ build: 'tower', resume: { provider: 'codex', id: 'session-a' } })
+  )
+  vi.mocked(a.send).mockRejectedValueOnce(new Error('offline'))
+  a.state = { ...a.state, build: 'tower' }
+  await expect(service.send('A', 'again')).rejects.toThrow('offline')
+})
+
 it('runs lanes on the selected provider, forks in each lane and keeps the cap', async () => {
   let provider: Provider = 'codex'
   const made: Service[] = []
