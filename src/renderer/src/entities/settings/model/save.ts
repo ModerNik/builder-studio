@@ -5,14 +5,7 @@ import { reloadWorkspace } from './settings'
 import { useDetected } from '@/entities/settings/model/detected'
 import type { Settings } from '@shared/api'
 
-const RELOAD_KEYS = [
-  'provider',
-  'claudeAuth',
-  'codex',
-  'gitBash',
-  'ollamaEndpoint',
-  'ollamaModel'
-] as const
+const RELOAD_KEYS = ['codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const
 // saves run one after another, each on top of the last saved settings
 let queue: Promise<unknown> = Promise.resolve()
 
@@ -35,7 +28,9 @@ export function useSaveSettings(): UseMutationResult<
       queue = run.catch(() => undefined)
       return run
     },
-    onSuccess: ({ prev, next }) => {
+    onSuccess: ({ prev, next }, patch) => {
+      // where the next thread runs; main announces what else depends on it
+      if (Object.keys(patch).every((key) => key === 'provider')) return
       if (next.workspace !== prev.workspace) reloadWorkspace()
       else if (RELOAD_KEYS.some((key) => next[key] !== prev[key])) window.location.reload()
       else void queryClient.invalidateQueries()
@@ -54,7 +49,6 @@ export type PathKey = Exclude<
   | 'importSource'
   | 'setup'
   | 'provider'
-  | 'claudeAuth'
   | 'previousRuntime'
   | 'browser'
   | 'git'

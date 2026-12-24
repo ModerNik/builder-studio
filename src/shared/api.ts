@@ -198,7 +198,6 @@ export const SettingsSchema = z.object({
     )
     .optional(),
   claude: z.string().default(''), // claude.exe; empty = detected (main/detect.ts)
-  claudeAuth: z.enum(['cli', 'apiKey']).default('apiKey'),
   provider: ProviderSchema.default('claude'),
   codex: z.string().default(''), // codex.exe; empty = detected (main/detect.ts)
   gitBash: z.string().default(''), // Claude's separate Windows prerequisite, never MinGit
@@ -736,7 +735,11 @@ export type AgentModel = {
   isDefault?: boolean
   efforts?: Effort[]
   defaultEffort?: Effort
+  speeds?: { value: string; name: string; description?: string }[] // tiers besides standard speed
 }
+
+// one of the model's speeds; null = standard
+const SpeedSchema = z.string().min(1).max(64).nullable().optional()
 
 /** A different build or session than the live one restarts the query. */
 export const AgentSendSchema = z.object({
@@ -746,6 +749,7 @@ export const AgentSendSchema = z.object({
   resume: SessionRefSchema.nullable(),
   model: z.string().nullable(), // null = the CLI's default
   effort: z.enum(EFFORTS).nullable(),
+  speed: SpeedSchema,
   title: z.string().optional(),
   mode: z.enum(MODES).optional(),
   attachments: z.array(z.string().min(1)).max(10).optional() // workspace-relative, from agent.attach
@@ -797,6 +801,7 @@ export interface AgentState {
   mode: AgentMode
   model: string | null
   effort: Effort | null
+  speed: string | null // null = standard
   context: { tokens: number; max: number; categories?: { name: string; tokens: number }[] } | null
   cost: number | null // provider-reported USD; unavailable stays null
   usage: {
@@ -806,7 +811,7 @@ export interface AgentState {
     cacheWrite: number | null
     reasoning: number | null
   } | null
-  auth: string | null // Claude: init apiKeySource; Codex: the account type
+  auth: string | null // Claude: the sign-in Claude Code reports; Codex: the account type
   error: string | null
 }
 
@@ -864,6 +869,7 @@ export const VariantStartSchema = z.object({
   from: z.uuid().nullable(), // the Agent panel's session to fork per lane; null = fresh sessions
   model: z.string().nullable(),
   effort: z.enum(EFFORTS).nullable(),
+  speed: SpeedSchema,
   mode: z.enum(MODES).optional()
 })
 export type VariantStart = z.infer<typeof VariantStartSchema>
@@ -1161,17 +1167,21 @@ export interface StudioApi {
     install(tool: ProviderInstall): Promise<void>
     login(): Promise<void>
     cancelLogin(): Promise<void>
-    hasApiKey(): Promise<boolean> // whether an Anthropic API key is saved; the key is never sent back
-    setApiKey(key: string): Promise<void> // '' removes it
     send(thread: string, a: AgentSend): Promise<string | undefined>
     interrupt(thread: string): Promise<void>
     close(thread: string): Promise<void> // ends the thread's live session; it stays resumable
-    configure(thread: string, model: string | null, effort: Effort | null): Promise<void> // its live session too
+    // changes the live session too
+    configure(
+      thread: string,
+      model: string | null,
+      effort: Effort | null,
+      speed: string | null
+    ): Promise<void>
     setMode(thread: string, mode: AgentMode): Promise<void>
     state(): Promise<{ primary: AgentState; threads: Record<string, AgentState> }>
     pending(): Promise<{ thread: string; ask: PermissionAsk }[]>
     permit(thread: string, p: Permit): Promise<void>
-    sessions(build: string): Promise<AgentSession[]> // tagged with the build, newest first
+    sessions(build: string): Promise<AgentSession[]> // every provider's, tagged with the build, newest first
     history(ref: SessionRef): Promise<AgentMsg[]>
     historyPage(
       ref: SessionRef,
@@ -1191,8 +1201,8 @@ export interface StudioApi {
     ): Promise<SessionRef | null>
     rename(ref: SessionRef, title: string): Promise<void>
     remove(ref: SessionRef): Promise<void> // Claude deletes the transcript, Codex archives the thread
-    models(): Promise<AgentModel[]>
-    commands(thread: string | null): Promise<AgentCommand[]>
+    models(provider: Provider): Promise<AgentModel[]>
+    commands(provider: Provider, thread: string | null): Promise<AgentCommand[]>
     mcp(thread: string): Promise<McpStatus[]> // [] until the thread has a live session
     mcpToggle(thread: string, name: string, enabled: boolean): Promise<void>
     attach(build: string, name: string, data: Uint8Array): Promise<string> // builds/<b>/attachments/…
@@ -1375,8 +1385,6 @@ export type Channel =
   | 'agent:install'
   | 'agent:login'
   | 'agent:cancelLogin'
-  | 'agent:hasApiKey'
-  | 'agent:setApiKey'
   | 'agent:interrupt'
   | 'agent:close'
   | 'agent:configure'

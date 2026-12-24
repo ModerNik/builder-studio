@@ -20,7 +20,7 @@ export function getSettings(): Settings {
       raw = { ...EMPTY, ...JSON.parse(readFileSync(file(), 'utf8')) }
     } catch (e) {
       if (!isMissing(e)) throw e
-      raw = { ...EMPTY, claudeAuth: 'cli' }
+      raw = { ...EMPTY }
     }
     if (!app.isPackaged) raw = applyDevEnvSettings(raw)
     // Older or hand-edited files keep every valid field; invalid ones use defaults in memory only.

@@ -1,4 +1,4 @@
-// The signed-in CLI and explicit API key are separate billing choices. Never fall back between them.
+// Claude runs only on the account signed in to Claude Code, never on an API key.
 import { existsSync, readdirSync, readFileSync } from 'fs'
 import { randomUUID } from 'crypto'
 import { homedir } from 'os'
@@ -29,7 +29,8 @@ import {
   type Settings
 } from '@shared/api'
 import { STUDIO_TOOLS, type McpDeps } from './mcp'
-import { AskQueue, offState, parseQuestions, targetInstruction, trimAnswers } from './ask-queue'
+import { offState } from '@shared/constants'
+import { AskQueue, parseQuestions, targetInstruction, trimAnswers } from './ask-queue'
 import { guard, ruleAllows, suggestRule } from './permissions'
 import { laneGuard } from './lanes'
 import { pythonEnv } from '../app/settings'
@@ -61,14 +62,24 @@ const MODELS = [
 
 /** Sources reported by Claude Code for its locally managed account. */
 const SUBSCRIPTION: readonly string[] = ['none', 'oauth', '/login managed key']
-const SUBSCRIBED = 'Claude tried to use a subscription login, so the session was ended.'
-export const NO_KEY = 'Choose Claude Code sign-in or add your Anthropic API key in Settings → AI.'
-function billingError(source: string | undefined, local: boolean): string | null {
-  if (local)
-    return SUBSCRIPTION.includes(source ?? 'none')
-      ? null
-      : 'Claude Code reported a different billing source. Check your CLI login and API key settings.'
-  return SUBSCRIPTION.includes(source ?? 'none') ? SUBSCRIBED + ' ' + NO_KEY : null
+const billingError = (source: string | undefined): string | null =>
+  SUBSCRIPTION.includes(source ?? 'none')
+    ? null
+    : 'Claude Code reported a different billing source. Check your CLI login and its API key settings.'
+
+function claudeEnv(s: Settings): Record<string, string | undefined> {
+  const bash = claudePrerequisites(s)
+  const env: Record<string, string | undefined> = {
+    ...pythonEnv(s),
+    MCB_EVENTS: '1', // build.py prints @mcb lines, so the transcript can show job cards
+    MCP_TOOL_TIMEOUT: '86400000', // request_review waits for the user as long as they take
+    CLAUDE_AGENT_SDK_CLIENT_APP: 'builder-studio/0.3'
+  }
+  // Never inherit a parent token, account override or API endpoint.
+  for (const k of Object.keys(env))
+    if (/^(ANTHROPIC_|CLAUDE_CODE_|CLAUDECODE$)/i.test(k)) delete env[k]
+  if (bash) env.CLAUDE_CODE_GIT_BASH_PATH = bash
+  return env
 }
 
 function inbox(): {
@@ -136,7 +147,6 @@ export interface AgentDeps {
   projectSettings?(build: string): Settings
   addRule(build: string, rule: string): void
   tools: McpDeps
-  apiKey(): string | null // the user's Anthropic API key, decrypted on demand; Claude only
   checkpoint?(session: string, turn: string): void | Promise<void>
 }
 
@@ -145,7 +155,7 @@ let sdkLoad: Promise<Sdk> | undefined
 const sdk = (): Promise<Sdk> => (sdkLoad ??= import('@anthropic-ai/claude-agent-sdk'))
 export class AgentService {
   readonly capabilities: AgentCapabilities = CAPABILITIES.claude
-  state: AgentState = offState('claude', this.capabilities)
+  state: AgentState = offState('claude')
   private q: Query | null = null
   private box: ReturnType<typeof inbox> | null = null
   private asks: AskQueue
@@ -187,7 +197,7 @@ export class AgentService {
       throw new Error('Wait for Claude Code to finish starting.')
     if (!live) {
       const q = this.start(a, lib)
-      // Confirm the selected billing source before submitting the first message.
+      // Confirm the billing source before submitting the first message.
       const { apiKeySource, apiProvider, subscriptionType } = await q
         .accountInfo()
         .catch((error) => {
@@ -195,19 +205,23 @@ export class AgentService {
           throw error
         })
       if (q !== this.q) throw new Error('Agent start canceled')
-      const local = this.d.settings().claudeAuth === 'cli'
       const mismatch =
-        local && (!subscriptionType || apiProvider !== 'firstParty')
+        !subscriptionType || apiProvider !== 'firstParty'
           ? 'Sign in to Claude Code with an eligible Claude account.'
-          : billingError(apiKeySource, local)
+          : billingError(apiKeySource)
       if (mismatch) {
         this.close()
         this.set({ error: mismatch })
         throw new Error(mismatch)
       }
     } else {
-      if (a.model !== this.state.model || a.effort !== this.state.effort)
-        await this.configure(a.model, a.effort)
+      const speed = a.speed ?? null
+      if (
+        a.model !== this.state.model ||
+        a.effort !== this.state.effort ||
+        speed !== this.state.speed
+      )
+        await this.configure(a.model, a.effort, speed)
       if ((a.mode ?? 'default') !== this.state.mode) await this.setMode(a.mode ?? 'default')
     }
     this.reviewAbort.abort()
@@ -247,23 +261,8 @@ export class AgentService {
     this.close()
     const s = this.d.projectSettings?.(a.build) ?? this.d.settings()
     if (!s.workspace) throw new Error('set the workspace in Settings first')
-    const local = s.claudeAuth === 'cli'
-    const key = local ? undefined : (this.d.apiKey() ?? undefined)
-    if (!local && !key) throw new Error(NO_KEY)
-    const bash = claudePrerequisites(s)
+    const env = claudeEnv(s)
     const resources = agentResources(s)
-    const env: Record<string, string | undefined> = {
-      ...pythonEnv(s),
-      MCB_EVENTS: '1', // build.py prints @mcb lines, so the transcript can show job cards
-      MCP_TOOL_TIMEOUT: '86400000', // request_review waits for the user as long as they take
-      CLAUDE_AGENT_SDK_CLIENT_APP: 'builder-studio/0.3',
-      ANTHROPIC_API_KEY: key
-    }
-    // Never inherit a parent token, account override or API endpoint.
-    for (const k of Object.keys(env))
-      if (/^(ANTHROPIC_|CLAUDE_CODE_|CLAUDECODE$)/i.test(k) && (local || k !== 'ANTHROPIC_API_KEY'))
-        delete env[k]
-    if (bash) env.CLAUDE_CODE_GIT_BASH_PATH = bash
     const studio = createSdkMcpServer({
       name: 'studio',
       version: '0.3.0',
@@ -313,6 +312,7 @@ export class AgentService {
         title: a.resume ? undefined : a.title,
         model: a.model ?? undefined,
         effort: a.effort ?? undefined,
+        settings: { fastMode: a.speed === 'fast' }, // over the user's own setting: the picker shows the speed
         env,
         stderr: (t) => {
           this.stderr = [...this.stderr, ...t.split(/\r?\n/).filter(Boolean)].slice(-50)
@@ -323,24 +323,25 @@ export class AgentService {
     this.box = box
     this.tagged = !!a.resume
     this.set({
-      ...offState('claude', this.capabilities),
+      ...offState('claude'),
       build: a.build,
       sessionId: a.resume?.id ?? null,
       status: 'starting',
       mode: a.mode ?? 'default',
       model: a.model,
-      effort: a.effort
+      effort: a.effort,
+      speed: a.speed ?? null
     })
-    void this.pump(q, a.build, s.workspace, local)
+    void this.pump(q, a.build, s.workspace)
     return q
   }
 
-  private async pump(q: Query, build: string, repo: string, local: boolean): Promise<void> {
+  private async pump(q: Query, build: string, repo: string): Promise<void> {
     try {
       for await (const m of q) {
         if (q !== this.q) return
         const mismatch =
-          m.type === 'system' && m.subtype === 'init' ? billingError(m.apiKeySource, local) : null
+          m.type === 'system' && m.subtype === 'init' ? billingError(m.apiKeySource) : null
         if (mismatch) {
           this.close()
           this.set({ error: mismatch })
@@ -424,15 +425,20 @@ export class AgentService {
     this.box = null
     this.asks.denyAll()
     q?.close()
-    this.set(offState('claude', this.capabilities))
+    this.set(offState('claude'))
   }
 
-  async configure(model: string | null, effort: Effort | null): Promise<void> {
+  async configure(
+    model: string | null,
+    effort: Effort | null,
+    speed: string | null = null
+  ): Promise<void> {
     if (this.q) {
       if (model !== this.state.model) await this.q.setModel(model ?? undefined)
       if (effort !== this.state.effort) await this.q.applyFlagSettings({ effortLevel: effort })
+      if (speed !== this.state.speed) await this.q.applyFlagSettings({ fastMode: speed === 'fast' })
     }
-    this.set({ model, effort })
+    this.set({ model, effort, speed })
   }
 
   async setMode(mode: AgentMode): Promise<void> {
@@ -678,14 +684,45 @@ export class AgentService {
   }
 
   async models(): Promise<AgentModel[]> {
-    const live = await this.q?.supportedModels().catch(() => null)
-    const list = live
+    const all = await (this.q ? this.q.supportedModels() : this.probeModels()).catch(() => null)
+    const list = all
       ?.filter((m) => m.value !== 'default')
       .map((m) => ({
         value: m.value,
         name: m.displayName,
-        efforts: m.supportsEffort === false ? [] : m.supportedEffortLevels
+        efforts: m.supportsEffort ? m.supportedEffortLevels : [],
+        ...(m.supportsFastMode
+          ? {
+              speeds: [
+                { value: 'fast', name: 'Fast', description: 'Quicker replies, higher usage rate' }
+              ]
+            }
+          : {})
       }))
     return list?.length ? list : MODELS
+  }
+
+  /** Starts Claude Code only to ask for its models: nothing is sent and no session is saved. */
+  private async probeModels(): ReturnType<Query['supportedModels']> {
+    const s = this.d.settings()
+    const env = claudeEnv(s)
+    const { query } = await sdk()
+    const q = query({
+      prompt: inbox().iter,
+      options: {
+        cwd: homedir(),
+        pathToClaudeCodeExecutable: s.claude,
+        settingSources: [],
+        persistSession: false,
+        env
+      }
+    })
+    const timer = setTimeout(() => q.close(), 15_000)
+    try {
+      return await q.supportedModels()
+    } finally {
+      clearTimeout(timer)
+      q.close()
+    }
   }
 }
