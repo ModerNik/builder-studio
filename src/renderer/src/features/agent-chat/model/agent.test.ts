@@ -243,6 +243,34 @@ it('keeps threads running while the panel follows other builds', async () => {
   expect(useAgent.getState().threads[useAgent.getState().active].build).toBe('tower')
 })
 
+it('marks a thread as compacting from /compact until its turn ends or the send fails', async () => {
+  const { useAgent, follow, send } = await import('./agent')
+  await Promise.resolve()
+  follow('tower')
+  const id = useAgent.getState().active
+  const compacting = (): boolean => !!useAgent.getState().threads[id].compacting
+  const status = (status: AgentState['status']): void =>
+    state.onState({ thread: id, data: { ...OFF, build: 'tower', sessionId: 's1', status } })
+
+  await send('/compact', { command: true })
+  // resuming a stored session reports off before it starts
+  for (const s of ['off', 'starting', 'running'] as const) {
+    status(s)
+    expect(compacting()).toBe(true)
+  }
+  status('idle')
+  expect(compacting()).toBe(false)
+
+  await send('build it')
+  status('running')
+  expect(compacting()).toBe(false)
+  status('idle')
+
+  state.api.send.mockRejectedValueOnce(new Error('no'))
+  await send('/compact', { command: true })
+  expect(compacting()).toBe(false)
+})
+
 // A module reload simulates a fresh renderer over the same profile.
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- test helper
 async function boot(workspace = 'one') {
