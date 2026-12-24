@@ -15,7 +15,10 @@ const state = vi.hoisted(() => ({
   showItemInFolder: vi.fn(),
   agent: 'off',
   auth: false,
-  variants: {} as Record<string, { status: string }>,
+  busyBuild: '',
+  closeBuild: vi.fn(),
+  closeAll: vi.fn(),
+  variants: [] as { build: string; lane: string; data: { status: string } }[],
   reviews: [] as unknown[],
   runtimeBusy: false,
   gitRoot: '',
@@ -143,7 +146,9 @@ vi.mock('./agent/provider-agent', () => ({
     select = state.select
     reset = state.reset
     close = vi.fn()
-    closeAll = vi.fn()
+    closeAll = state.closeAll
+    busyOn = (build: string): boolean => state.busyBuild === build
+    closeBuild = state.closeBuild
     send = state.send
     diagnose = async (): Promise<{ ok: boolean; detail: string }[]> => [
       { ok: !state.unavailable.has('ai'), detail: 'provider login needed' }
@@ -153,6 +158,9 @@ vi.mock('./agent/provider-agent', () => ({
 vi.mock('./agent/variants', () => ({
   VariantService: class {
     state = (): typeof state.variants => state.variants
+    busy = (): boolean => false
+    closeAll = vi.fn()
+    park = vi.fn()
     reset = vi.fn()
     start = state.variantStart
   }
@@ -244,7 +252,8 @@ beforeEach(async () => {
     jobs: [],
     agent: 'off',
     auth: false,
-    variants: {},
+    busyBuild: '',
+    variants: [],
     reviews: [],
     runtimeBusy: false,
     gitRoot: '',
@@ -291,14 +300,14 @@ it('rejects workspace actions during jobs, live sessions, authentication, varian
   await expect(invoke('workspace:preview', preview)).rejects.toThrow('Close agent')
   state.jobs = []
   state.agent = 'running'
-  await expect(invoke('builds:create', 'starter')).rejects.toThrow('Close agent')
+  await expect(invoke('workspace:bootstrap')).rejects.toThrow('Close agent')
   state.agent = 'off'
   state.auth = true
   await expect(invoke('workspace:bootstrap')).rejects.toThrow('Close agent')
   state.auth = false
-  state.variants = { A: { status: 'idle' } }
+  state.variants = [{ build: 'starter', lane: 'A', data: { status: 'idle' } }]
   await expect(invoke('workspace:recover', 'D:/destination')).rejects.toThrow('Close agent')
-  state.variants = {}
+  state.variants = []
   state.reviews = [{}]
   await expect(invoke('workspace:preview', preview)).rejects.toThrow('Close agent')
   state.reviews = []
@@ -309,6 +318,43 @@ it('rejects workspace actions during jobs, live sessions, authentication, varian
   )
   expect(state.preview).not.toHaveBeenCalled()
   expect(state.create).not.toHaveBeenCalled()
+})
+
+it('creates builds while other builds work, one at a time, without closing their sessions', async () => {
+  state.jobs = [{ state: 'running', spec: { build: 'castle' } }]
+  state.agent = 'running'
+  state.busyBuild = 'castle'
+  state.variants = [{ build: 'castle', lane: 'A', data: { status: 'running' } }]
+  state.reviews = [{ build: 'castle' }]
+  let finish!: (name: string) => void
+  state.create.mockReturnValueOnce(new Promise<string>((done) => (finish = done)))
+  const first = invoke('builds:create', 'lego')
+  const second = invoke('builds:create', 'harbor')
+  await vi.waitFor(() => expect(state.create).toHaveBeenCalledTimes(1))
+  await expect(invoke('builds:list')).resolves.toBeDefined()
+  // the workspace itself can't change under a build being created
+  await expect(invoke('workspace:bootstrap')).rejects.toThrow('build change in progress')
+  expect(state.create).toHaveBeenCalledTimes(1)
+  finish('lego')
+  await expect(first).resolves.toBe('lego')
+  await expect(second).resolves.toBe('starter')
+  expect(state.closeAll).not.toHaveBeenCalled()
+  expect(state.dispose).not.toHaveBeenCalled()
+
+  // a failed one doesn't hold up the queue
+  state.create.mockRejectedValueOnce(new Error('taken'))
+  await expect(invoke('builds:create', 'lego')).rejects.toThrow('taken')
+  await expect(invoke('builds:create', 'mill')).resolves.toBe('starter')
+
+  await expect(invoke('builds:upgrade', { name: 'starter', version: '1.13' })).resolves.toBe(
+    undefined
+  )
+  expect(state.closeBuild).toHaveBeenCalledExactlyOnceWith('starter')
+  state.busyBuild = 'starter'
+  await expect(invoke('builds:upgrade', { name: 'starter', version: '1.13' })).rejects.toThrow(
+    'on starter to finish'
+  )
+  await expect(invoke('builds:archive', 'starter')).rejects.toThrow('on starter to finish')
 })
 
 it('guards concurrent IPC and companion requests, permits cancellation, then activates through existing settings lifecycle', async () => {

@@ -285,7 +285,7 @@ export class AgentService {
         systemPrompt: {
           type: 'preset',
           preset: 'claude_code',
-          append: resources.instructions + targetInstruction(s.minecraftVersion)
+          append: resources.instructions + targetInstruction(a.build, s.minecraftVersion)
         },
         agents: {
           'render-critic': {
