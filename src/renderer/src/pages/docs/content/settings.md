@@ -125,7 +125,7 @@ Older settings files are migrated automatically and backed up to `settings.json.
 | `minecraftFiles`   | Paths keyed by Java release ID                            | `{}`                                    | Game jar and texture pack overrides per version                                  |
 | `pack`             | path                                                      | `""`                                    | Older 26.3 texture pack override                                                 |
 | `agentAllow`       | `{ [build]: string[] }`                                   | `{}`                                    | Per-build **Always** permission rules, `Tool` or `Tool(prefix)`                  |
-| `variantCap`       | 2–6                                                       | `3`                                     | Variant sessions at once                                                         |
+| `variantCap`       | 2–6                                                       | `3`                                     | Variant sessions at once for each build                                          |
 | `appearance`       | `{ theme: "dark" \| "light" \| "system", scale: 0.67–2 }` | `{ theme: "dark", scale: 1 }`           | Color theme (`system` follows the OS) and UI zoom scale                          |
 | `linter`           | `{ enabled: boolean, rules: Record<LintRule, boolean> }`  | `{ enabled: true, rules: { ... } }`     | Master linter switch and per-rule toggles (`floating` defaults to `false`)       |
 
