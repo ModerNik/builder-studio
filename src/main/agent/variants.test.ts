@@ -55,6 +55,31 @@ it('runs lanes on the selected provider, forks in each lane and keeps the cap', 
   expect(made[0].close).toHaveBeenCalled()
   expect(made[1].send).toHaveBeenCalledWith(expect.objectContaining({ provider: 'claude' }))
 
+  // the cap and the letters are each build's own
+  const running = (s: Service): void => void (s.state.status = 'running')
+  running(made[1])
+  await service.start({ ...request, build: 'castle', from: null })
+  await service.start({
+    ...request,
+    build: 'castle',
+    lanes: [{ lane: 'B', text: 'build B' }],
+    from: null
+  })
+  made.slice(2).forEach(running)
+  expect(service.state().map((l) => `${l.build}#${l.lane}`)).toEqual([
+    'tower#A',
+    'castle#A',
+    'castle#B'
+  ])
+  await expect(
+    service.start({ ...request, build: 'castle', lanes: [{ lane: 'C', text: 'x' }], from: null })
+  ).rejects.toThrow('at most 2')
+  vi.mocked(made[1].close).mockClear()
+  service.closeAll('castle')
+  expect(made[2].close).toHaveBeenCalled()
+  expect(made[1].close).not.toHaveBeenCalled()
+  running(made[1])
+
   provider = 'antigravity'
   await expect(service.start({ ...request, from: null })).rejects.toThrow(
     /isolate parallel variant/

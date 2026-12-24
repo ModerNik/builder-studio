@@ -10,12 +10,12 @@ AI is optional. Everything else in Builder Studio works without it.
 Connect one or more in **Settings → Providers** (or setup step 5). The one picked there starts new threads;
 switch provider and model at any time in the [message box](#provider-model-reasoning-and-speed).
 
-| Provider   | Runs               | Sign-in                                              | Notes                                                                                                                                                                                             |
-| ---------- | ------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Provider        | Runs               | Sign-in                                     | Notes                                                                                                                                                                                             |
+| --------------- | ------------------ | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Claude**      | Online (Anthropic) | Claude Code account                         | Uses the installed Claude Code CLI                                                                                                                                                                |
-| **Antigravity** | Online (Google) | **Sign in with Google** | Uses Antigravity CLI and your available models |
-| **Codex**  | Online (OpenAI)    | **Sign in with ChatGPT** opens your browser          | Uses the `codex` CLI                                                                                                                                                                              |
-| **Ollama** | On your PC         | None                                                 | Runs through the Codex CLI against your Ollama server. Set **Server address** (default `http://127.0.0.1:11434`) and **Model**, an already-installed model. Builder Studio never downloads models |
+| **Antigravity** | Online (Google)    | **Sign in with Google**                     | Uses Antigravity CLI and your available models                                                                                                                                                    |
+| **Codex**       | Online (OpenAI)    | **Sign in with ChatGPT** opens your browser | Uses the `codex` CLI                                                                                                                                                                              |
+| **Ollama**      | On your PC         | None                                        | Runs through the Codex CLI against your Ollama server. Set **Server address** (default `http://127.0.0.1:11434`) and **Model**, an already-installed model. Builder Studio never downloads models |
 
 Studio detects installed CLIs. Choose **Install** to run WinGet for the missing program. If WinGet is unavailable, install the provider CLI yourself and choose **Check again**. A signed-in account still needs model access. Providers enforce plan quotas, regional limits and any paid usage you have enabled.
 
@@ -90,8 +90,11 @@ cards with their own steps nested inside.
 
 ### Threads and sessions
 
-- Several **threads** can work at once, on the same or different builds; up to 4 hold a live session,
-  and a new one closes the oldest idle thread. A warning appears when two threads work on the same
+- Any number of **threads** can work at once, on the same or different builds. Create, open and draft
+  other builds while they run; when a build you don't have open wants to show a version or needs a
+  review, a notification offers to open it. Your AI plan's limits still apply.
+- Up to 4 idle threads keep a live session; starting another thread closes the oldest beyond that, and it resumes when you
+  write to it. A warning appears when two threads work on the same
   build, since their edits can collide.
 - The thread picker lists this build's stored **sessions** from every provider. Open one to read and continue it,
   **Fork** it to try another direction, **Rename** it, or **Close** a thread (the session stays in the

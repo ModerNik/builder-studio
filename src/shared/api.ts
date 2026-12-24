@@ -881,7 +881,10 @@ export const VariantStartSchema = z.object({
   mode: z.enum(MODES).optional()
 })
 export type VariantStart = z.infer<typeof VariantStartSchema>
+/** Every build drafts its own variants, so a lane letter means something only with its build. */
+export const LaneRefSchema = z.object({ build: z.string().min(1), lane: LaneIdSchema })
 export interface LaneEvent<T> {
+  build: string
   lane: string
   data: T
 }
@@ -1220,12 +1223,12 @@ export interface StudioApi {
   }
   variants: {
     start(v: VariantStart): Promise<void>
-    send(lane: string, text: string): Promise<void>
-    interrupt(lane: string): Promise<void>
-    close(): Promise<void>
-    state(): Promise<Record<string, AgentState>>
-    pending(): Promise<{ lane: string; ask: PermissionAsk }[]>
-    permit(lane: string, p: Permit): Promise<void>
+    send(build: string, lane: string, text: string): Promise<void>
+    interrupt(build: string, lane: string): Promise<void>
+    close(build: string): Promise<void>
+    state(): Promise<LaneEvent<AgentState>[]>
+    pending(): Promise<LaneEvent<PermissionAsk>[]>
+    permit(build: string, lane: string, p: Permit): Promise<void>
     onMsg(cb: (e: LaneEvent<AgentMsg>) => void): () => void
     onState(cb: (e: LaneEvent<AgentState>) => void): () => void
     onAsk(cb: (e: LaneEvent<PermissionAsk | { done: string }>) => void): () => void

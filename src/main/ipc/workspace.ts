@@ -48,6 +48,10 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
     imports,
     schematicImports,
     workspaceOperation,
+    buildOperation,
+    buildIdle,
+    agent,
+    variants,
     availability,
     saveSettings,
     idle,
@@ -101,7 +105,7 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
       z.object({ name: ProjectNameSchema, minecraftVersion: MinecraftVersionSchema.optional() })
     ]),
     (input) =>
-      workspaceOperation(() => {
+      buildOperation(() => {
         const { name, minecraftVersion } = typeof input === 'string' ? { name: input } : input
         const s = resolved(getSettings(), minecraftVersion)
         return createBuild(s, name, pythonEnv(s))
@@ -111,7 +115,8 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
     'builds:upgrade',
     z.object({ name: z.string(), version: MinecraftVersionSchema }),
     ({ name, version }) =>
-      workspaceOperation(async () => {
+      buildOperation(async () => {
+        buildIdle(name)
         const { workspace } = resolved()
         const previous = projectMinecraftVersion(workspace, name)
         if (MINECRAFT_VERSIONS.indexOf(version) <= MINECRAFT_VERSIONS.indexOf(previous))
@@ -136,7 +141,11 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
         if (projectMinecraftVersion(workspace, name) !== previous)
           throw new Error('The project target changed during validation. Try again.')
         await noLinks(file)
+        buildIdle(name) // work may have started during validation
         writeAtomic(file, JSON.stringify({ minecraftVersion: version }) + '\n')
+        // live sessions were started for the old version; they stay resumable
+        agent.closeBuild(name)
+        variants.closeAll(name)
       })
   )
   handle('schematic:choose', SchematicChooseSchema, ({ build, minecraftVersion }) =>
@@ -145,7 +154,9 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
   handle('schematic:inspect', SchematicInspectSchema, (arg) => schematicImports.inspect(arg))
   handle('schematic:commit', SchematicCommitSchema, async (arg) => {
     if (arg.name) await availability.require('newBuild')
-    return workspaceOperation(async () => {
+    return buildOperation(async () => {
+      const target = schematicImports.buildOf(arg.id)
+      if (target) buildIdle(target)
       const result = await schematicImports.commit(arg)
       if (result.part)
         jobs.run(
@@ -153,7 +164,7 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
           projectSettings(result.build)
         )
       return result
-    }, false)
+    })
   })
   handle('schematic:cancel', z.uuid(), (id) => schematicImports.cancel(id))
   handle('builds:list', none, () => listBuilds(resolved().workspace))

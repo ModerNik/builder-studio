@@ -3,6 +3,7 @@
 import {
   CAPABILITIES,
   type AgentState,
+  type LaneEvent,
   type Permit,
   type PermissionAsk,
   type Provider,
@@ -12,31 +13,48 @@ import type { AgentDeps } from './agent'
 import type { Service } from './provider-agent'
 
 export class VariantService {
-  private lanes = new Map<string, Service>()
+  // <build>#<lane>: every build drafts its own variants, independently of the others
+  private lanes = new Map<string, { build: string; lane: string; service: Service }>()
 
   constructor(
-    private make: (lane: string, provider: Provider, emit: AgentDeps['emit']) => Service,
+    private make: (
+      build: string,
+      lane: string,
+      provider: Provider,
+      emit: AgentDeps['emit']
+    ) => Service,
     private provider: () => Provider,
     private broadcast: (channel: string, payload: unknown) => void,
     private cap: () => number
   ) {}
 
-  private lane(l: string, provider: Provider): Service {
-    let a = this.lanes.get(l)
+  private get(build: string, lane: string): Service | undefined {
+    return this.lanes.get(`${build}#${lane}`)?.service
+  }
+
+  private lane(build: string, lane: string, provider: Provider): Service {
+    let a = this.get(build, lane)
     if (!a || a.state.provider !== provider) {
       a?.close()
       const emit: AgentDeps['emit'] = (ch, data) =>
-        this.broadcast(ch.replace('agent:', 'variant:'), { lane: l, data })
-      a = this.make(l, provider, emit)
-      this.lanes.set(l, a)
+        this.broadcast(ch.replace('agent:', 'variant:'), { build, lane, data })
+      a = this.make(build, lane, provider, emit)
+      this.lanes.set(`${build}#${lane}`, { build, lane, service: a })
     }
     return a
   }
 
-  private running(): string[] {
-    return [...this.lanes]
-      .filter(([, a]) => a.state.status === 'running' || a.state.status === 'starting')
-      .map(([l]) => l)
+  private running(build?: string): string[] {
+    return [...this.lanes.values()]
+      .filter(
+        ({ build: b, service: { state } }) =>
+          (!build || b === build) && (state.status === 'running' || state.status === 'starting')
+      )
+      .map(({ lane }) => lane)
+  }
+
+  busy(build?: string): boolean {
+    return this.running(build).length > 0
   }
 
   async start(v: VariantStart): Promise<void> {
@@ -53,15 +71,15 @@ export class VariantService {
     if (!capabilities.modes.includes(mode))
       throw new Error(`Permission mode "${mode}" is unavailable for this provider.`)
     const lanes: string[] = v.lanes.map((x) => x.lane)
-    const busy = this.running()
+    const busy = this.running(v.build)
     if (new Set(lanes).size !== lanes.length) throw new Error('each variant needs its own letter')
     for (const l of lanes) if (busy.includes(l)) throw new Error(`variant ${l} is still running`)
     if (busy.length + lanes.length > this.cap())
       throw new Error(
-        `at most ${this.cap()} variants at once (Settings); ${busy.join(', ')} still running`
+        `at most ${this.cap()} variants of a build at once (Settings); ${busy.join(', ')} still running`
       )
     for (const { lane, text } of v.lanes) {
-      const s = this.lane(lane, provider)
+      const s = this.lane(v.build, lane, provider)
       s.close()
       // the lane forks for itself: a Codex fork stays write-locked in the app-server that made it
       const resume = v.from ? await s.fork(v.from, `${v.build}#${lane}`) : null
@@ -79,12 +97,13 @@ export class VariantService {
     }
   }
 
-  async send(lane: string, text: string): Promise<void> {
-    const a = this.lanes.get(lane)
+  async send(build: string, lane: string, text: string): Promise<void> {
+    const a = this.get(build, lane)
     if (!a?.state.build) throw new Error(`no variant ${lane}`)
-    if (!this.running().includes(lane) && this.running().length >= this.cap())
-      throw new Error(`at most ${this.cap()} variants at once (Settings)`)
-    const { provider, build, sessionId, model, effort, speed, mode } = a.state
+    const running = this.running(build)
+    if (!running.includes(lane) && running.length >= this.cap())
+      throw new Error(`at most ${this.cap()} variants of a build at once (Settings)`)
+    const { provider, sessionId, model, effort, speed, mode } = a.state
     await a.send({
       provider,
       build,
@@ -97,13 +116,13 @@ export class VariantService {
     })
   }
 
-  interrupt(lane: string): Promise<void> {
-    return this.lanes.get(lane)?.interrupt() ?? Promise.resolve()
+  interrupt(build: string, lane: string): Promise<void> {
+    return this.get(build, lane)?.interrupt() ?? Promise.resolve()
   }
 
-  /** Ends every lane's live query (the sessions stay resumable). */
-  closeAll(): void {
-    for (const a of this.lanes.values()) a.close()
+  /** Ends the live queries of one build's lanes, or of every lane (the sessions stay resumable). */
+  closeAll(build?: string): void {
+    for (const l of this.lanes.values()) if (!build || l.build === build) l.service.close()
   }
 
   reset(): void {
@@ -111,15 +130,21 @@ export class VariantService {
     this.lanes.clear()
   }
 
-  state(): Record<string, AgentState> {
-    return Object.fromEntries([...this.lanes].map(([l, a]) => [l, a.state]))
+  state(): LaneEvent<AgentState>[] {
+    return [...this.lanes.values()].map(({ build, lane, service }) => ({
+      build,
+      lane,
+      data: service.state
+    }))
   }
 
-  pending(): { lane: string; ask: PermissionAsk }[] {
-    return [...this.lanes].flatMap(([lane, a]) => a.pending().map((ask) => ({ lane, ask })))
+  pending(): LaneEvent<PermissionAsk>[] {
+    return [...this.lanes.values()].flatMap(({ build, lane, service }) =>
+      service.pending().map((data) => ({ build, lane, data }))
+    )
   }
 
-  permit(lane: string, p: Permit): void {
-    this.lanes.get(lane)?.permit(p)
+  permit(build: string, lane: string, p: Permit): void {
+    this.get(build, lane)?.permit(p)
   }
 }

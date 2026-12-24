@@ -210,8 +210,11 @@ export function createHandle(ctx: IpcContext): Handle {
       provider = (request as { send: { provider: Provider } }).send.provider
     else if (channel === 'agent:fork' || channel === 'agent:rewind')
       provider = (request as { ref: SessionRef }).ref.provider
-    else if (channel === 'variants:send')
-      provider = ctx.variants.state()[(request as { lane: string }).lane]?.provider
+    else if (channel === 'variants:send') {
+      const { build, lane } = request as { build: string; lane: string }
+      provider = ctx.variants.state().find((v) => v.build === build && v.lane === lane)
+        ?.data.provider
+    }
     return provider && { ...resolved(), provider }
   }
 
@@ -232,7 +235,6 @@ export function createHandle(ctx: IpcContext): Handle {
       if (state.workspaceBusy && !WORKSPACE_BUSY_ALLOWED.has(channel))
         throw new Error('Wait for the workspace operation to finish, or cancel the import')
       const parsed = schema.parse(arg)
-      if (channel === 'builds:create') servicesIdle()
       let feature = OPERATION_FEATURES[channel]
       const jobSpec = channel === 'jobs:run' ? (parsed as JobSpec) : null
       if (jobSpec) feature = jobFeature(jobSpec)
