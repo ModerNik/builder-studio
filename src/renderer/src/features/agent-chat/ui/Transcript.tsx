@@ -81,6 +81,8 @@ export interface TranscriptProps {
   items: Item[]
   asks: PermissionAsk[]
   working?: boolean
+  /** The running turn is a /compact, so the working line says so. */
+  compacting?: boolean
   hasOlderHistory?: boolean
   loadingOlderHistory?: boolean
   onLoadOlderHistory?: () => void
@@ -157,6 +159,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
     items,
     asks,
     working = false,
+    compacting,
     hasOlderHistory = false,
     loadingOlderHistory = false,
     onLoadOlderHistory,
@@ -653,7 +656,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
                 {...props}
               />
             ))}
-            {working && <Working label={activity(items, asks.length)} />}
+            {working && <Working label={activity(items, asks.length, compacting)} />}
             {children}
           </div>
         </div>

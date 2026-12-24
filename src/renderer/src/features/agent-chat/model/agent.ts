@@ -54,6 +54,7 @@ export type Thread = {
   hasOlderHistory?: boolean
   loadingOlderHistory?: boolean
   sending?: boolean
+  compacting?: boolean // /compact was sent and its turn has not ended
   runStartedAt?: number
   runEndedAt?: number
   lastOutcome?: 'done' | 'failed' | 'canceled'
@@ -356,6 +357,7 @@ function receiveState(id: string, state: AgentState): void {
     return {
       state,
       ...lifecycle,
+      ...(wasBusy && !isBusy ? { compacting: false } : {}),
       ...(isBusy ? { suggestion: null } : {}),
       ...(state.status !== 'off' ? { mode: state.mode } : {}),
       ...(state.build === cur.build && state.sessionId ? { session: state.sessionId } : {})
@@ -566,7 +568,7 @@ export async function send(
         ...(attachments ? { attachments } : {})
       })
     }))
-  } else patch(active, () => ({ suggestion: null }))
+  } else patch(active, () => ({ suggestion: null, compacting: true }))
   const { provider } = t.state
   return requestAgentPrefs(provider)
     .then((pick) => {
@@ -592,7 +594,8 @@ export async function send(
     .catch((e: unknown) => {
       patch(active, (cur) => ({
         items: cur.items.filter((x) => x.id !== itemId),
-        title: cur.title ?? t.title
+        title: cur.title ?? t.title,
+        ...(opts.command ? { compacting: false } : {})
       }))
       if (!stoppedSends.delete(active)) fail(active)(e)
       return false

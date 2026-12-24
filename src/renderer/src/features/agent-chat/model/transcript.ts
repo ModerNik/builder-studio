@@ -606,8 +606,9 @@ const VERBS: [RegExp, string][] = [
   [/__request_review$/, 'Waiting for review']
 ]
 
-export function activity(items: Item[], asks: number): string {
+export function activity(items: Item[], asks: number, compacting = false): string {
   if (asks) return 'Waiting for you'
+  if (compacting) return 'Compacting'
   const tool = items.findLast((x) => x.kind === 'tool' && x.result === undefined)
   if (tool?.kind === 'tool') {
     if (tool.name === 'Bash') return isBuildRun(tool.input) ? 'Building' : 'Running'
