@@ -405,6 +405,41 @@ describe('Codex app-server provider', () => {
     expect(t.conn.request).toHaveBeenLastCalledWith('thread/fork', { threadId: ID })
   })
 
+  it('steers the running turn, except with a skill, and drops what Codex never read', async () => {
+    const t = setup()
+    const steer = (id: string, text = 'use $MCB_PYTHON'): Promise<void> =>
+      t.agent.steer({ ...t.send, text, steer: id })
+    await expect(steer('early')).rejects.toThrow('No turn is running.')
+    await t.agent.send(t.send)
+    await steer('one')
+    expect(t.callsFor('turn/steer')).toEqual([
+      {
+        threadId: ID,
+        expectedTurnId: 'turn-1',
+        clientUserMessageId: 'one',
+        input: [{ type: 'text', text: 'use $MCB_PYTHON', text_elements: [] }]
+      }
+    ])
+    await expect(steer('skill', 'use $castle')).rejects.toThrow(/Skills start with a new turn/)
+    await steer('two')
+    const read = { type: 'userMessage', id: 'item', clientId: 'one', content: [] }
+    t.notify('item/started', { item: read })
+    t.notify('item/completed', { item: read })
+    t.complete()
+    expect(t.messages().filter((m) => m.type === 'steer')).toEqual([
+      { type: 'steer', id: 'one', state: 'read' },
+      { type: 'steer', id: 'two', state: 'dropped' }
+    ])
+
+    const [turn] = mkTurns('one').data as { items: Record<string, unknown>[] }[]
+    turn.items.push({ ...turn.items[0], id: 'steer' })
+    vi.mocked(t.conn.request).mockResolvedValueOnce({ data: [turn], nextCursor: null })
+    expect((await t.agent.history(ID)).filter((m) => m.type === 'user')).toEqual([
+      { type: 'user', id: 'message:one', text: 'one', point: 'one' },
+      { type: 'user', id: 'steer', text: 'one', steer: true }
+    ])
+  })
+
   it('sends attachments, $skills and plan mode, then switches the thread back to auto', async () => {
     const t = setup()
     await expect(t.agent.send({ ...t.send, attachments: ['../outside.png'] })).rejects.toThrow(
