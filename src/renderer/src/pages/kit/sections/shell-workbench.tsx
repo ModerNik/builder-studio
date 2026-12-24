@@ -12,6 +12,7 @@ import {
 import { cn } from '@/shared/lib/utils'
 import { useContainerWidth } from '@/shared/lib/layout'
 import { useCommands } from '@/shared/lib/commands'
+import { UsageLimitsButton } from '@/features/agent-chat/ui/UsageLimits'
 import { WorkbenchShell } from '@/widgets/workbench-shell/ui/WorkbenchShell'
 import { TitleBar } from '@/widgets/workbench-shell/ui/TitleBar'
 import { WindowControls } from '@/widgets/workbench-shell/ui/WindowControls'
@@ -272,9 +273,6 @@ export function DemoWorkbench({
       keys: 'Ctrl+`',
       side: 'bottom',
       defaultOpen: false,
-      badge: 'dot',
-      badgeTone: 'running',
-      badgeLabel: 'Generate draft: Checking blocks',
       content: <ActivityPane />
     }
   ]
@@ -287,6 +285,12 @@ export function DemoWorkbench({
       screen={screen}
       onScreenChange={setScreen}
       panels={page ? [] : panels}
+      panelActions={
+        <UsageLimitsButton
+          top={{ name: 'Weekly limit', used: 78, resetsAt: null }}
+          onClick={() => undefined}
+        />
+      }
       titleBar={
         <TitleBar
           crumbs={

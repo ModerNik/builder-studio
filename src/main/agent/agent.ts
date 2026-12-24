@@ -26,6 +26,7 @@ import {
   type McpStatus,
   type PermissionAsk,
   type Permit,
+  type ProviderUsage,
   type Settings
 } from '@shared/api'
 import { STUDIO_TOOLS, type McpDeps } from './mcp'
@@ -37,6 +38,7 @@ import { pythonEnv } from '../app/settings'
 import { agentResources } from './agent-resources'
 import { sliceHistoryMessages } from './history-page'
 import { claudeEvents, isStopMarker, stoppedEvent } from './claude-events'
+import { claudeLimits } from './limits'
 import { claudePrerequisites } from './provider-config'
 import { filesText, imageType, splitAttachments } from '../workspace/refs'
 import { toolPath } from '../workspace/paths'
@@ -720,7 +722,7 @@ export class AgentService {
   }
 
   async models(): Promise<AgentModel[]> {
-    const all = await (this.q ? this.q.supportedModels() : this.probeModels()).catch(() => null)
+    const all = await this.ask((q) => q.supportedModels()).catch(() => null)
     const list = all
       ?.filter((m) => m.value !== 'default')
       .map((m) => ({
@@ -738,8 +740,17 @@ export class AgentService {
     return list?.length ? list : MODELS
   }
 
-  /** Starts Claude Code only to ask for its models: nothing is sent and no session is saved. */
-  private async probeModels(): ReturnType<Query['supportedModels']> {
+  async limits(): Promise<ProviderUsage> {
+    return claudeLimits(
+      await this.ask((q) =>
+        q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })
+      )
+    )
+  }
+
+  /** Asks the live session, or starts Claude Code only to ask: nothing is sent and no session is saved. */
+  private async ask<T>(question: (q: Query) => Promise<T>): Promise<T> {
+    if (this.q) return question(this.q)
     const s = this.d.settings()
     const env = claudeEnv(s)
     const { query } = await sdk()
@@ -755,7 +766,7 @@ export class AgentService {
     })
     const timer = setTimeout(() => q.close(), 15_000)
     try {
-      return await q.supportedModels()
+      return await question(q)
     } finally {
       clearTimeout(timer)
       q.close()
