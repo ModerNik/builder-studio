@@ -56,7 +56,11 @@ function fixtureResources(root: string): string {
 }
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- test fixture bundle
-function setup(provider: 'codex' | 'ollama' = 'codex', lane: string | null = null) {
+function setup(
+  provider: 'codex' | 'ollama' = 'codex',
+  lane: string | null = null,
+  replies: Record<string, unknown> = {}
+) {
   const root = mkdtempSync(join(tmpdir(), 'studio provider сборка '))
   const settings: Settings = SettingsSchema.parse({
     workspace: join(root, 'workspace'),
@@ -110,7 +114,8 @@ function setup(provider: 'codex' | 'ollama' = 'codex', lane: string | null = nul
         }
       ],
       nextCursor: null
-    }
+    },
+    ...replies
   }
   const conn: CodexConnection = {
     initialized: vi.fn(),
@@ -125,7 +130,6 @@ function setup(provider: 'codex' | 'ollama' = 'codex', lane: string | null = nul
     openAuth: vi.fn(async () => {}),
     emit: (channel, payload) => events.push({ channel, payload }),
     addRule: vi.fn(),
-    apiKey: () => null,
     tools: {
       show: vi.fn(),
       sheet: vi.fn(),
@@ -449,6 +453,36 @@ describe('Codex app-server provider', () => {
       approvalPolicy: 'never'
     })
     expect(t.callsFor('skills/list')).toHaveLength(1)
+  })
+
+  it('sends the service tier only when it changes and offers the tiers of each model', async () => {
+    const t = setup('codex', null, {
+      'model/list': {
+        data: [
+          {
+            model: 'gpt',
+            displayName: 'GPT',
+            supportedReasoningEfforts: [],
+            serviceTiers: [{ id: 'priority', name: 'Fast', description: 'Quicker' }]
+          }
+        ],
+        nextCursor: null
+      }
+    })
+    for (const speed of [null, 'priority', 'priority', null]) {
+      await t.agent.send({ ...t.send, speed })
+      expect(t.agent.state.speed).toBe(speed)
+      t.complete()
+    }
+    expect(t.callsFor('turn/start').map((p) => p.serviceTier)).toEqual([
+      undefined,
+      'priority',
+      undefined,
+      'default'
+    ])
+    expect(await t.agent.models()).toMatchObject([
+      { speeds: [{ value: 'priority', name: 'Fast', description: 'Quicker' }] }
+    ])
   })
 
   it('lists skills and MCP servers, archives sessions, keeps .mcp.json secrets off argv, and reports broken .mcp.json', async () => {

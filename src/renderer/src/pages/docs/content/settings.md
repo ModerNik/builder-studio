@@ -40,11 +40,11 @@ Toggle the linter on or off and enable or disable each lint rule individually. T
 skips automatic checks in the workspace and makes the lint step optional in **Export**. Turning off
 **Dark areas** also skips the dark-cell light flood fill during checks.
 
-## AI assistant
+## Providers
 
-The provider (Claude, Codex, Antigravity or Ollama), its installation and sign-in status, the Claude Code account option, the Anthropic API key for Claude (saved
-encrypted, shown only as set or not set), Ollama's server address and model,
-and **Variants drafted at once** (2–6, default 3). See [AI assistant](ai-assistant.md).
+The provider for new threads and variants (Claude, Codex, Antigravity or Ollama), each one's
+installation and sign-in status, Ollama's server address and model, and **Variants drafted at once**
+(2–6, default 3). See [Providers](ai-assistant.md).
 
 ## External agents
 
@@ -116,8 +116,7 @@ Older settings files are migrated automatically and backed up to `settings.json.
 | `schematics`       | path                                                      | `""`                                    | Export destination                                                               |
 | `jar`              | path                                                      | `""`                                    | Minecraft client jar                                                             |
 | `claude`           | path                                                      | `""` (detected)                         | `claude.exe`                                                                     |
-| `provider`         | `"claude"` \| `"codex"` \| `"antigravity" \| "ollama"`                     | `"claude"`                              | AI assistant                                                                     |
-| `claudeAuth` | `"cli"` or `"apiKey"` | `"cli"` on new installs | Existing settings keep API billing until you switch |
+| `provider`         | `"claude"` \| `"codex"` \| `"antigravity" \| "ollama"`    | `"claude"`                              | Provider for new threads                                                         |
 | `codex`            | path                                                      | `""` (detected)                         | `codex.exe`                                                                      |
 | `gitBash`          | path                                                      | `""` (detected)                         | Git Bash, needed by Claude Code on Windows                                       |
 | `ollamaEndpoint`   | URL                                                       | `"http://127.0.0.1:11434"`              | Ollama server                                                                    |

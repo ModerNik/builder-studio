@@ -22,7 +22,7 @@ const FEATURES: Record<Feature, string> = {
   render: 'Preview images',
   proto: 'Drafts without previews',
   export: 'Export to Minecraft',
-  ai: 'AI assistant',
+  ai: 'Provider',
   variants: 'Parallel variants',
   newBuild: 'New builds',
   commit: 'Saving build versions'

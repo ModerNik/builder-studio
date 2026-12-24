@@ -29,7 +29,6 @@ We will acknowledge receipt and work with you on a fix and coordinated disclosur
 
 Builder Studio is designed around the following local safety boundaries:
 
-- **API keys:** Anthropic API keys for the embedded Claude assistant are encrypted with Windows DPAPI via Electron's `safeStorage` in a separate file, never stored in `settings.json`, and never logged.
 - **Local MCP server:** The external-agent MCP server (`http://127.0.0.1:7341/mcp`) binds to loopback only and rejects requests with an `Origin` header or non-loopback `Host` header so web pages cannot reach it.
 - **Read-only Minecraft worlds:** Site terrain previews read saves only through temporary copies; Builder Studio never writes to Minecraft world folders.
 - **Electron hardening:** Packaged builds enable ASAR integrity validation and disable `RunAsNode`, `NODE_OPTIONS`, and Node CLI inspect arguments via Electron fuses.
