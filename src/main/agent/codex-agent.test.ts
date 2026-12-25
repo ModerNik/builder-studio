@@ -344,6 +344,17 @@ describe('Codex app-server provider', () => {
     )
   })
 
+  it('keeps a variant session with its lane after a turn, so a follow-up resumes it', async () => {
+    const t = setup('codex', 'A')
+    await t.agent.send(t.send)
+    t.complete()
+    await expect(t.agent.send({ ...t.send, resume: { provider: 'codex', id: ID } })).resolves.toBe(
+      'turn-1'
+    )
+    expect(await t.agent.sessions('tower')).toEqual([])
+    expect((await t.agent.sessions('tower#A')).map((s) => s.id)).toEqual([ID])
+  })
+
   it('forks sessions, manages server lifecycle on fork, and toggles MCP servers', async () => {
     const t = setup()
     await t.agent.send(t.send)
