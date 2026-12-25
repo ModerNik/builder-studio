@@ -241,7 +241,8 @@ describe('ReviewService shared application service', () => {
         await requireFeature('browse')
         workspaceReady()
         await service.logRound({ build, markdown })
-      }
+      },
+      build: {} as never
     }
   })
 

@@ -25,7 +25,7 @@ import {
 import { writeAtomic } from '../workspace/paths'
 import { getSettings, projectSettings, pythonEnv, resolved } from '../app/settings'
 import { MINECRAFT_VERSIONS } from '@shared/minecraft'
-import { listWorlds, savesDirs } from '../workspace/site'
+import { savesDirs } from '../workspace/site'
 import { inspectWorld } from '../world/world-reader'
 import { readSiteMeta, saveSiteMeta, updateBuildOrigin } from '../world/site-meta'
 import { command, installedGit } from '../runtime/runtime'
@@ -227,15 +227,7 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
   })
   handle('jobs:cancel', z.number().int(), (id) => jobs.cancel(id))
   handle('jobs:list', none, () => jobs.list())
-  handle('site:worlds', none, () =>
-    listWorlds([
-      ...new Set(
-        [resolved().saves, ...savesDirs(resolved().schematics, app.getPath('appData'))].filter(
-          Boolean
-        )
-      )
-    ])
-  )
+  handle('site:worlds', none, () => ctx.worlds())
   handle('site:pick', none, () =>
     pickPath(state.win, {
       title: 'Choose a Minecraft world save folder',

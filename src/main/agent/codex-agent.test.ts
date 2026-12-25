@@ -136,7 +136,8 @@ function setup(
       status: () => ({ tab: 'workspace' }),
       versions: async () => [VERSION],
       ask: (req, signal) => queue.ask(req, signal),
-      logRound: vi.fn(async () => {})
+      logRound: vi.fn(async () => {}),
+      build: {} as never
     },
     connect: vi.fn((_file, _args, _options, onMessage, onError) => {
       receive = onMessage
