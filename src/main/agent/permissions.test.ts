@@ -26,9 +26,7 @@ describe('guard', () => {
     expect(guard('Bash', bash('ls /c/Users'), repo)).toMatch(/outside/)
     expect(guard('Bash', bash('cat ../other/README.md'), repo)).toMatch(/outside/)
     expect(guard('Bash', bash('cat ~/.ssh/id_rsa'), repo)).toMatch(/outside/)
-    expect(guard('Write', { file_path: 'D:\\Studio\\other\\x.py' }, repo)).toMatch(
-      /outside/
-    )
+    expect(guard('Write', { file_path: 'D:\\Studio\\other\\x.py' }, repo)).toMatch(/outside/)
     expect(guard('Read', { file_path: '../x' }, repo)).toMatch(/outside/)
   })
   it('accepts absolute paths inside the repo, in either spelling', () => {

@@ -58,8 +58,8 @@ export default function ContextMenuSection(): ReactElement {
         </ContextMenuContent>
       </ContextMenu>
       <Guidance>
-        A context menu is a shortcut, never the only way to reach an action: every item also lives in a
-        visible menu or button. Same rows and keys as Dropdown menu.
+        A context menu is a shortcut, never the only way to reach an action: every item also lives
+        in a visible menu or button. Same rows and keys as Dropdown menu.
       </Guidance>
     </div>
   )
