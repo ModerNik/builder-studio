@@ -29,9 +29,15 @@ import {
   type ProviderUsage,
   type Settings
 } from '@shared/api'
-import { STUDIO_TOOLS, type McpDeps } from './mcp'
+import { LANE_TOOLS, STUDIO_TOOLS, type McpDeps } from './mcp'
 import { offState } from '@shared/constants'
-import { AskQueue, parseQuestions, targetInstruction, trimAnswers } from './ask-queue'
+import {
+  AskQueue,
+  parseQuestions,
+  questionInstruction,
+  targetInstruction,
+  trimAnswers
+} from './ask-queue'
 import { guard, ruleAllows, suggestRule } from './permissions'
 import { laneGuard } from './lanes'
 import { pythonEnv } from '../app/settings'
@@ -47,7 +53,7 @@ import { toolPath } from '../workspace/paths'
 const DISALLOWED = ['mcp__builder-studio']
 const STOP_TIMEOUT_MS = 10_000
 const AUTO = STUDIO_TOOLS.filter((t) => !t.requiresApproval).map((t) => `mcp__studio__${t.name}`)
-const LANE_DISALLOWED = STUDIO_TOOLS.filter((t) => t.name !== 'status').map(
+const LANE_DISALLOWED = STUDIO_TOOLS.filter((t) => !LANE_TOOLS.has(t.name)).map(
   (t) => `mcp__studio__${t.name}`
 )
 // the CLI's aliases, as supportedModels() lists them; full ids work too
@@ -378,6 +384,10 @@ export class AgentService {
     if (!s.workspace) throw new Error('set the workspace in Settings first')
     const env = claudeEnv(s)
     const resources = agentResources(s)
+    const deps: McpDeps = {
+      ...this.d.tools,
+      questions: (questions) => this.asks.quiz(a.build, questions, this.reviewAbort.signal)
+    }
     const studio = createSdkMcpServer({
       name: 'studio',
       version: '0.3.0',
@@ -387,12 +397,7 @@ export class AgentService {
           t.description,
           t.shape,
           (args) =>
-            t.run(
-              this.d.tools,
-              args as Record<string, unknown>,
-              this.reviewAbort.signal,
-              this.state
-            ),
+            t.run(deps, args as Record<string, unknown>, this.reviewAbort.signal, this.state),
           { alwaysLoad: true }
         )
       )
@@ -406,7 +411,10 @@ export class AgentService {
         systemPrompt: {
           type: 'preset',
           preset: 'claude_code',
-          append: resources.instructions + targetInstruction(a.build, s.minecraftVersion)
+          append:
+            resources.instructions +
+            targetInstruction(a.build, s.minecraftVersion) +
+            questionInstruction('mcp__studio__ask_questions', 'AskUserQuestion')
         },
         agents: {
           'render-critic': {
@@ -731,7 +739,7 @@ export class AgentService {
         return {
           behavior: 'deny',
           message:
-            'The user skipped these questions. Continue using your best judgment or ask in chat.'
+            'The user skipped these questions. Continue using your best judgment without repeating them.'
         }
       const flatAnswers = Object.fromEntries(
         trimAnswers(answers).map(([k, v]) => [k, v.join(', ')])
