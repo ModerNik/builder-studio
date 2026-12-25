@@ -520,6 +520,29 @@ describe('Codex app-server provider', () => {
     ])
   })
 
+  it('changes only the speed of a running turn, and steers even when Codex refuses that', async () => {
+    const t = setup()
+    await t.agent.send(t.send)
+    await t.agent.configure('gpt', 'high', 'priority')
+    expect(t.callsFor('thread/settings/update')).toEqual([
+      { threadId: ID, serviceTier: 'priority' }
+    ])
+    expect(t.agent.state).toMatchObject({ effort: null, speed: 'priority' })
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.mocked(t.conn.request).mockRejectedValueOnce(new Error('unknown method'))
+    await t.agent.steer({ ...t.send, steer: 'one' })
+    expect(error).toHaveBeenCalledOnce()
+    error.mockRestore()
+    expect(t.callsFor('turn/steer')).toHaveLength(1)
+    t.complete()
+    await t.agent.send({ ...t.send, model: 'gpt', effort: 'high' })
+    expect(t.callsFor('turn/start').at(-1)).toMatchObject({
+      model: 'gpt',
+      effort: 'high',
+      serviceTier: 'default'
+    })
+  })
+
   it('reads plan limits per window, and none for Ollama', async () => {
     const plan = {
       limitId: 'codex',
