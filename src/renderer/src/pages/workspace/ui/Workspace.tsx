@@ -527,6 +527,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
                   height={height}
                   focus={focus}
                   onStats={setStats}
+                  onAsk={askAgent}
                   edit={edit}
                 />
               )}
