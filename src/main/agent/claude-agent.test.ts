@@ -238,6 +238,26 @@ it('shows a stop in stored history as a note, not as a user message', async () =
   await expect(planner().rewindPoints('source')).resolves.toHaveLength(1)
 })
 
+it('marks in stored history where background work started another turn', async () => {
+  const notice = {
+    type: 'user',
+    message: { content: '<task-notification>done</task-notification>' },
+    origin: { kind: 'task-notification' }
+  }
+  sdk.history.mockResolvedValue([
+    { uuid: 'u', type: 'user', message: { content: 'Build it' } },
+    { ...notice, uuid: 'read-mid-turn', isQueuedCommand: true },
+    { uuid: 'a', type: 'assistant', message: { content: 'Built' } },
+    { ...notice, uuid: 'wake' }
+  ])
+  await expect(planner().history('source')).resolves.toMatchObject([
+    { type: 'user', id: 'u:0' },
+    { type: 'text', id: 'a:0' },
+    { type: 'turn-end', id: 'wake:before', text: 'completed' }
+  ])
+  await expect(planner().rewindPoints('source')).resolves.toHaveLength(1)
+})
+
 it('rewinds to the message immediately before a Claude prompt', async () => {
   sdk.history.mockResolvedValue([
     { uuid: 'first', type: 'user', message: { content: 'First prompt' } },
@@ -518,6 +538,36 @@ it('is idle while only a background command runs and works again when its end wa
     t.agent.close()
   }
 })
+
+it.each(['close', 'failure'] as const)(
+  'knows whether background work is live, and forgets it on %s',
+  async (end) => {
+    const t = await steering()
+    const tasks = (...list: object[]): Record<string, unknown> => ({
+      type: 'system',
+      subtype: 'background_tasks_changed',
+      tasks: list
+    })
+    try {
+      expect(t.agent.backgroundWork).toBe(false)
+      await t.feed(tasks({ task_id: 'build' }, { task_id: 'watch', ambient: true }))
+      await t.result(t.first)
+      expect(t.agent.state.status).toBe('idle')
+      expect(t.agent.backgroundWork).toBe(true)
+      await t.feed(tasks({ task_id: 'watch', ambient: true }))
+      expect(t.agent.backgroundWork).toBe(false)
+
+      await t.feed(tasks({ task_id: 'build' }))
+      expect(t.agent.backgroundWork).toBe(true)
+      if (end === 'close') t.agent.close()
+      else sdk.fail(new Error('provider disconnected'))
+      await vi.waitFor(() => expect(t.agent.state.status).toBe('off'))
+      expect(t.agent.backgroundWork).toBe(false)
+    } finally {
+      t.agent.close()
+    }
+  }
+)
 
 it('stops background subagents, which end without a result', async () => {
   const t = await steering()

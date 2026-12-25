@@ -80,6 +80,7 @@ export interface CodexDeps extends AgentDeps {
 }
 
 export class CodexAgent {
+  readonly backgroundWork = false // this provider does not report any
   readonly capabilities: AgentCapabilities
   state: AgentState
   private rpc: CodexConnection | null = null
@@ -824,12 +825,11 @@ export class CodexAgent {
         : (turn.error?.message ??
           (turn.status !== 'completed' ? `Provider turn ${turn.status}` : null))
       this.set({ status: 'idle', error })
-      if (this.state.sessionId && this.state.build)
-        this.remember(
-          this.state.sessionId,
-          this.state.build,
-          this.owned(this.state.sessionId).title
-        )
+      if (this.state.sessionId) {
+        // the stored build carries the lane tag, which state.build lacks
+        const { build, title } = this.owned(this.state.sessionId)
+        this.remember(this.state.sessionId, build, title)
+      }
       this.emit({
         type: 'turn-end',
         id: turn.id,
