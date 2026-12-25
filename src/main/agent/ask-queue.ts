@@ -1,9 +1,58 @@
+import { randomUUID } from 'crypto'
 import type { AgentQuestion, PermissionAsk, Permit } from '@shared/api'
+
+export const questionInstruction = (tool: string, fallback?: string): string =>
+  `\nWhen you need a decision, preference or missing detail from the user, call ${tool} in this chat. ` +
+  'Do not write a list of questions in a message or silently assume the answers. Check the available context first. ' +
+  'Group related questions in one call. Give concise choices and a recommendation when useful, or omit options for free text such as a link. ' +
+  'Wait for answers before doing work that depends on them. Respect skipped questions and do not ask them again. ' +
+  'Keep formal render reviews separate from chat questions. ' +
+  (fallback ? `If the quiz tool is unavailable, use ${fallback}. ` : '') +
+  '\n'
+
+export function questionResult(
+  questions: AgentQuestion[],
+  replies: Record<string, string[]>
+): {
+  answers: { question: string; answer: string[] }[]
+} {
+  return {
+    answers: questions.map((q) => ({
+      question: q.question,
+      answer: q.secret && replies[q.id]?.length ? ['••••'] : (replies[q.id] ?? [])
+    }))
+  }
+}
 
 export class AskQueue {
   private asks = new Map<string, { ask: PermissionAsk; done: (p: Permit) => void }>()
 
   constructor(private emit: (payload: PermissionAsk | { done: string }) => void) {}
+
+  async quiz(
+    build: string,
+    questions: AgentQuestion[],
+    signal: AbortSignal
+  ): Promise<Record<string, string[]>> {
+    const reply = await this.ask(
+      {
+        id: randomUUID(),
+        build,
+        tool: 'ask_questions',
+        kind: 'question',
+        questions,
+        input: { questions },
+        title: null,
+        reason: null,
+        guard: null,
+        rule: null,
+        agent: null
+      },
+      signal
+    )
+    signal.throwIfAborted()
+    return reply.decision === 'allow' ? Object.fromEntries(trimAnswers(reply.answers)) : {}
+  }
 
   ask(ask: PermissionAsk, signal: AbortSignal): Promise<Permit> {
     if (signal.aborted) return Promise.resolve({ id: ask.id, decision: 'deny' })

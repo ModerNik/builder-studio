@@ -70,13 +70,22 @@ A thread stays with the provider it started on: picking another one opens a new 
 unsent message along. The earlier thread stays in the thread picker. Ollama has no reasoning or speed
 setting and uses the model chosen in Settings.
 
+### Questions in chat
+
+When the assistant needs your input, **Questions for you** appears above the message box.
+Choose an option or type an answer. Recommendations are never selected automatically.
+Use **Next**, **Back** or the progress bar to move between questions.
+**Send answers** on the last question sends the batch immediately.
+**Skip question** leaves one question unanswered. **Skip & send** on the last question sends only your earlier answers.
+The assistant waits for your response even in **Auto**.
+
 ### Permission modes
 
 | Mode             | Behavior                                                                                                                    |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | **Manual**       | Asks before each edit and command                                                                                           |
 | **Accept edits** | Runs edits and commands without asking                                                                                      |
-| **Auto**         | Claude: a classifier approves calls for you and risky calls still ask. Codex and Ollama: never asks, bounded by the sandbox |
+| **Auto**         | Claude may ask before risky calls. Codex and Ollama run commands and edits within the sandbox without approval prompts      |
 | **Plan**         | Plans first and asks before it edits. **Implement plan** switches the thread to **Auto** and starts the work                |
 
 **Shift Tab** in the input cycles modes.
@@ -186,6 +195,7 @@ The embedded assistant gets an MCP server named `studio`. Ask in plain words, an
 | `show_in_viewer(path)`        | Shows a `.litematic` version in the 3D view, or a notice to open it                                                     |
 | `show_sheet(paths)`           | Shows renders in the chat; click one to open it full size                                                               |
 | `status()`                    | What's open: build, version, tab, picked block, review; running jobs                                                    |
+| `ask_questions(questions)`    | Opens a quiz in the current chat and waits for your answers                                                             |
 | `request_review(...)`         | Opens Review and waits; returns the saved round when you send it                                                        |
 | `log_round(build, markdown)`  | Appends a `### Round N` gist to DESIGN.md (asks first)                                                                  |
 | `write_brief(build, brief)`   | Replaces the brief in DESIGN.md and goes on in the same thread                                                          |
@@ -206,7 +216,7 @@ the tool without a card.
 
 Antigravity gets its tools through the localhost companion server for
 [external agents](external-agents.md), and its own permissions decide when to ask. The other providers do not
-use that server.
+use that server. Only embedded chats can open a quiz.
 
 ## Using an assistant outside the app
 

@@ -316,7 +316,10 @@ describe('Codex app-server provider', () => {
       'thread/start',
       expect.objectContaining({
         approvalPolicy: 'untrusted',
-        dynamicTools: [expect.objectContaining({ name: 'status' })]
+        dynamicTools: [
+          expect.objectContaining({ name: 'ask_questions' }),
+          expect.objectContaining({ name: 'status' })
+        ]
       })
     )
     const edit = (id: string, path: string): void =>
@@ -809,6 +812,68 @@ describe('Codex app-server provider', () => {
     expect(t.conn.request).not.toHaveBeenCalledWith('thread/prediction/request', expect.anything())
   })
 
+  it.each(['codex', 'ollama'] as const)(
+    '%s offers the quiz tool, waits in Auto, and returns choices, skipped answers and custom text',
+    async (provider) => {
+      const t = setup(provider)
+      await t.agent.send({ ...t.send, mode: 'auto' })
+      expect(t.callsFor('thread/start')[0]).toMatchObject({
+        developerInstructions: expect.stringContaining('ask_questions'),
+        dynamicTools: expect.arrayContaining([expect.objectContaining({ name: 'ask_questions' })])
+      })
+      const questions = [
+        {
+          question: 'Which details?',
+          options: ['Wheels', 'Island'],
+          multiSelect: true,
+          recommended: 'Wheels',
+          context: 'Choose a mix.'
+        },
+        { question: 'Survival?', options: ['Yes', 'No'] },
+        { question: 'Lava trick?' }
+      ]
+      t.notify('item/tool/call', { tool: 'ask_questions', arguments: { questions } }, 101)
+      const [quiz] = t.agent.pending()
+      expect(quiz).toMatchObject({
+        kind: 'question',
+        build: 'tower',
+        questions: [
+          { id: '0', multiSelect: true, recommended: 'Wheels', context: 'Choose a mix.' },
+          { id: '1', allowOther: true },
+          { id: '2', options: [] }
+        ]
+      })
+      expect(t.conn.respond).not.toHaveBeenCalled()
+      t.agent.permit({
+        id: quiz.id,
+        decision: 'allow',
+        answers: { 0: ['Wheels', 'Island'], 2: ['  https://example.org  '] }
+      })
+      await vi.waitFor(() =>
+        expect(t.conn.respond).toHaveBeenCalledWith(101, {
+          success: true,
+          contentItems: [
+            {
+              type: 'inputText',
+              text: JSON.stringify(
+                {
+                  answers: [
+                    { question: 'Which details?', answer: ['Wheels', 'Island'] },
+                    { question: 'Survival?', answer: [] },
+                    { question: 'Lava trick?', answer: ['https://example.org'] }
+                  ]
+                },
+                null,
+                2
+              )
+            }
+          ]
+        })
+      )
+      expect(t.agent.pending()).toEqual([])
+    }
+  )
+
   it('answers item/tool/requestUserInput with mapped answers or empty answers when skipped', async () => {
     const t = setup()
     await t.agent.send(t.send)
@@ -855,6 +920,8 @@ describe('Codex app-server provider', () => {
         answers: { stone: { answers: ['Deepslate'] }, secret_note: { answers: ['abc'] } }
       })
     )
+    expect(JSON.stringify(t.messages())).not.toContain('abc')
+    expect(JSON.stringify(t.messages())).toContain('••••')
     ask(72, 'q-2', [
       {
         id: 'roof',
