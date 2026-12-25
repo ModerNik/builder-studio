@@ -597,10 +597,15 @@ it('gates companion and application viewer tools while keeping existing sheets a
       call('request_review', { build: 'starter', question: '?', variants: ['draft'] })
     ).rejects.toThrow('texture pack')
     await expect(
-      call('show_sheet', { path: 'builds/starter/out/sheet.png' })
+      call('show_sheet', { paths: ['builds/starter/out/sheet.png'] })
     ).resolves.toMatchObject({
       content: [{ type: 'text', text: expect.stringContaining('showing') }]
     })
+    await expect(
+      call('show_sheet', {
+        paths: ['builds/starter/out/sheet.png', 'builds/starter/out/gone.png']
+      })
+    ).rejects.toThrow('no such file: builds/starter/out/gone.png')
     expect(state.bridgeCall).not.toHaveBeenCalled()
     expect(state.tools!.status()).toMatchObject({ jobs: [], reviews: [] })
   } finally {
