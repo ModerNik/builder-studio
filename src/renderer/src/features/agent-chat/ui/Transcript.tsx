@@ -121,7 +121,7 @@ export interface TranscriptProps {
   onCopyToolOutput?: (id: string) => Promise<void>
   onExportToolOutput?: (req: ToolOutputExportRequest) => Promise<string | null>
   onShowFile?: (path: string, sheet: boolean) => void
-  /** Opens the renders the assistant showed together, at `path`. */
+  /** Opens the pictures the assistant showed or read together, at `path`. */
   onOpenRenders?: ReplyPicturesProps['onOpenRenders']
   onCompareFile?: (base: string, target: string) => void
   onReviewFile?: (path: string) => void
@@ -723,7 +723,12 @@ function Row({ row, active, ctx }: RowProps & { row: ActivityRow }): ReactElemen
 function Images({ steps, ctx }: { steps: readonly Step[]; ctx: RenderContext }): ReactNode {
   const { fileUrl } = ctx
   if (!fileUrl) return null
-  return <ViewedImages images={viewedImages(steps).map((path) => ({ path, url: fileUrl(path) }))} />
+  return (
+    <ViewedImages
+      images={viewedImages(steps).map((path) => ({ path, url: fileUrl(path) }))}
+      onOpen={(path, labels) => ctx.onOpenRenders?.(Object.keys(labels), path, labels)}
+    />
+  )
 }
 
 function Steps({

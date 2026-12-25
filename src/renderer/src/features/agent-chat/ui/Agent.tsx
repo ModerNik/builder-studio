@@ -639,7 +639,7 @@ export function Transcript({
       }}
       onOpenRenders={(group, path, labels) => {
         const build = /^builds\/(.+?)\/out\//.exec(path)?.[1]
-        if (build) openSheetViewer({ build, path, group, labels, mtime: Date.now() })
+        openSheetViewer({ build, path, group, labels, mtime: Date.now() })
       }}
       onCompareFile={(base, target) => {
         const build = /^builds\/(.+?)\/out\//.exec(target)?.[1]

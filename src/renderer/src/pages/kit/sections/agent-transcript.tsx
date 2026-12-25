@@ -13,6 +13,7 @@ import {
   ThinkingRow,
   ThoughtRow,
   TurnFold,
+  ViewedImages,
   WorkingLine
 } from '@/features/agent-chat/ui/ActivityRow'
 import { AssistantMessage, MessageBubble, SystemNote } from '@/features/agent-chat/ui/Messages'
@@ -749,7 +750,20 @@ export default function AgentTranscript(): ReactElement {
             >
               {DONE_STEPS.map(kitStep)}
             </StepGroup>
-            <StepGroup steps={FAILED_STEPS} open={false} onToggle={() => undefined}>
+            <StepGroup
+              steps={FAILED_STEPS}
+              open={false}
+              onToggle={() => undefined}
+              images={
+                <ViewedImages
+                  images={['sheet', 'compare'].map((name) => ({
+                    path: `out/${name}.png`,
+                    url: `${hero}#${name}`
+                  }))}
+                  onOpen={() => undefined}
+                />
+              }
+            >
               {null}
             </StepGroup>
           </Cell>

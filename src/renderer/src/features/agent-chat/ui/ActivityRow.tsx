@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { renderLabel } from '@/entities/build/model/workspace'
+import { Tip } from '@/shared/ui/common/Tip'
 import { formatClock, formatElapsed, useElapsed } from '@/shared/ui/common/time'
 import {
   liveLabel,
@@ -209,26 +210,37 @@ export function StepGroup({
   )
 }
 
-/** The pictures a run of steps opened. One that cannot be loaded is left out. */
+/** The pictures a run of steps opened, each opening full size. One that cannot be loaded is left out. */
 export function ViewedImages({
-  images
+  images,
+  onOpen
 }: {
   images: readonly { path: string; url: string }[]
+  /** `labels` names the pictures shown together by path. */
+  onOpen: (path: string, labels: Readonly<Record<string, string>>) => void
 }): ReactElement | null {
   const [broken, setBroken] = useState<readonly string[]>([])
   const shown = images.filter((i) => !broken.includes(i.url))
   if (!shown.length) return null
+  const labels = Object.fromEntries(shown.map(({ path }) => [path, path.split(/[\\/]/).pop()!]))
   return (
     <div className="mt-1 flex flex-wrap gap-1.5 pl-7.5">
       {shown.map(({ path, url }) => (
-        <img
-          key={url}
-          src={url}
-          alt={path.split(/[\\/]/).pop()}
-          title={path}
-          onError={() => setBroken((b) => [...b, url])}
-          className="h-16 max-w-32 rounded-lg border border-border-default object-cover"
-        />
+        <Tip key={url} label={path}>
+          <button
+            type="button"
+            aria-label={`Open image: ${labels[path]}`}
+            onClick={() => onOpen(path, labels)}
+            className="focus-ring cursor-pointer overflow-hidden rounded-lg border border-border-default transition-colors duration-(--dur-fast) can-hover:border-border-strong"
+          >
+            <img
+              src={url}
+              alt=""
+              onError={() => setBroken((b) => [...b, url])}
+              className="h-16 max-w-32 object-cover"
+            />
+          </button>
+        </Tip>
       ))}
     </div>
   )
