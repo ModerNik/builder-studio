@@ -69,6 +69,10 @@ const CAMERAS = [...(Object.keys(VIEWS) as ViewName[]), 'orbit' as ViewName]
 
 export function Review(): ReactElement {
   const { name } = useParams({ from: '/build/$name/review' })
+  return <BuildReview key={name} name={name} />
+}
+
+function BuildReview({ name }: { name: string }): ReactElement {
   const navigate = useNavigate()
   const { tier } = useWorkbench()
   const phone = tier === 'phone'
