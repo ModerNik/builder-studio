@@ -55,7 +55,8 @@ describe('Location site state persistence', () => {
       origin: [12, 69, -4],
       rotation: 270,
       margin: 32,
-      clipY: 9
+      clipY: 9,
+      locked: true
     }
     localStorage.setItem(legacySiteWorldKey('keep'), 'C:\\saves\\Old')
     writeSiteState('keep', state)
