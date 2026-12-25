@@ -363,7 +363,7 @@ export function WorldMapViewport({
       let res: Resources | null = null
       if (pack) {
         try {
-          // same key as the build viewer, Render Studio and block icons: one parsed pack for all of them
+          // same key as the build viewer and Render Studio: one parsed pack for all of them
           const loaded = await acquirePack(pack)
           if (!active) {
             releasePack(pack)

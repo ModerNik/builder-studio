@@ -86,7 +86,6 @@ export default function BlockPickerSection(): ReactElement {
     'minecraft:stone_bricks',
     'minecraft:glass'
   ])
-  const none = (): undefined => undefined
   return (
     <div className="flex flex-col gap-6">
       <Specimens title="Block tile">
@@ -116,7 +115,6 @@ export default function BlockPickerSection(): ReactElement {
             }}
             onForget={(id) => setRecent((r) => r.filter((x) => x !== id))}
             onClearRecent={() => setRecent([])}
-            icon={none}
             color={color}
             className="w-full"
           />
