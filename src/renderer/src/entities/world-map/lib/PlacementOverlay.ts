@@ -80,6 +80,7 @@ export class PlacementOverlay {
   private margin = 48
   private buildSize: Vec3 = [16, 16, 16]
   private clipY: number | null = null
+  private locked = false
 
   private loadedSrc: string | null = null
   private loadedSchematic: Schematic | null = null
@@ -277,6 +278,7 @@ export class PlacementOverlay {
     margin: number
     groundY: number | null
     clipY?: number | null
+    locked?: boolean
   }): void {
     this.mode = params.mode
     this.areaBox = params.box
@@ -284,6 +286,7 @@ export class PlacementOverlay {
     this.rotation = params.rotation
     this.margin = params.margin
     this.clipY = params.clipY ?? null
+    this.locked = params.locked ?? false
 
     this.buildGroup.visible = this.mode === 'build'
     this.positionBuildGroup()
@@ -296,7 +299,7 @@ export class PlacementOverlay {
 
   private updateTransformAttachment(): void {
     // TransformControls hides the Y arrow by itself when the camera looks straight down
-    if (this.mode === 'build') {
+    if (this.mode === 'build' && !this.locked) {
       this.transform.attach(this.anchor)
       this.transformHelper.visible = true
     } else {
@@ -390,7 +393,9 @@ export class PlacementOverlay {
       const prism = new THREE.LineSegments(boxEdges(w, h, d), prismMat)
       prism.position.set(cx, baseY + h / 2, cz)
       this.boxGroup.add(prism)
+    }
 
+    if (this.mode === 'area' && !this.locked) {
       const corners: [number, number][] = [
         [x1, z1],
         [x2 + 1, z1],
@@ -408,7 +413,9 @@ export class PlacementOverlay {
         mesh.renderOrder = 15
         this.handlesGroup.add(mesh)
       })
-    } else if (!this.buildObj) {
+    }
+
+    if (this.mode === 'build' && !this.buildObj) {
       // Fallback wireframe box while .litematic is loading
       const [fw, fd] = rotatedFootprint(this.buildSize, this.rotation)
       const h = this.buildSize[1]

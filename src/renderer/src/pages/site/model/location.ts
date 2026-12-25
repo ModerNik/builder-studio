@@ -73,6 +73,7 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
   const [clipYOverride, setClipYOverride] = useState<number | null | undefined>(
     initialStored ? initialStored.clipY : undefined
   )
+  const [locked, setLocked] = useState(initialStored?.locked ?? false)
   const [placementOverride, setPlacementOverride] = useState<PlacementOverride>(() =>
     initialStored && (initialStored.origin !== null || initialStored.areaBox !== null)
       ? {
@@ -212,7 +213,8 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
       origin: hasResolvedOrigin ? origin : null,
       rotation,
       margin,
-      clipY
+      clipY,
+      locked
     })
   }, [
     name,
@@ -231,7 +233,8 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
     origin,
     rotation,
     margin,
-    clipY
+    clipY,
+    locked
   ])
 
   const source: WorldDataSource | null = useMemo(() => {
@@ -423,6 +426,8 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
     setMargin: setMarginOverride,
     clipY,
     setClipY: setClipYOverride,
+    locked,
+    setLocked,
     buildSize,
     buildHeight,
     setBuildSize: setLoadedBuildSize,

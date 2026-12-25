@@ -21,9 +21,7 @@ import { PlacementOverlay } from '../lib/PlacementOverlay'
 import { WorldScene } from '../lib/WorldScene'
 import { WorldStreamer } from '../lib/WorldStreamer'
 import {
-  boxDimensions,
   buildBoxFromOrigin,
-  centeredBox,
   computeGroundStats,
   normalizeBox,
   nudgeBox,
@@ -161,6 +159,8 @@ interface Props {
   rotation: RotationDeg
   onRotate?: (delta: 90 | -90) => void
   margin: number
+  /** Hides the handles and ignores every map gesture and key that moves, resizes or turns the placement. */
+  locked?: boolean
   buildSrc?: string | null
   /** Optional local build layer ceiling (0..height-1); null shows every layer. */
   clipY?: number | null
@@ -187,6 +187,7 @@ export function WorldMapViewport({
   rotation,
   onRotate,
   margin,
+  locked = false,
   buildSrc = null,
   clipY = null,
   onBuildSize,
@@ -251,7 +252,6 @@ export function WorldMapViewport({
   })
 
   const dragRef = useRef<
-    | { kind: 'click'; startX: number; startY: number; travel: number }
     | { kind: 'draw'; anchorX: number; anchorZ: number }
     | { kind: 'corner'; fixedX: number; fixedZ: number }
     | null
@@ -409,7 +409,7 @@ export function WorldMapViewport({
   // Debounce expensive ground sampling during box drags
   useEffect(() => {
     const statsBox = mode === 'build' ? buildBoxFromOrigin(origin, buildSize, rotation) : areaBox
-    const draggingBox = dragRef.current?.kind === 'draw' || dragRef.current?.kind === 'corner'
+    const draggingBox = dragRef.current !== null
 
     let ground = lastGroundRef.current
     if (!draggingBox) {
@@ -432,10 +432,11 @@ export function WorldMapViewport({
       rotation,
       margin,
       groundY: ground?.median ?? null,
-      clipY
+      clipY,
+      locked
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputeStats only reads refs
-  }, [mode, areaBox, origin, rotation, margin, buildSize, clipY, onGroundStats])
+  }, [mode, areaBox, origin, rotation, margin, buildSize, clipY, locked, onGroundStats])
 
   const setCursorReadout = (hit: WorldCursor | null): void => {
     const el = cursorTextRef.current
@@ -465,7 +466,7 @@ export function WorldMapViewport({
   }
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>): void => {
-    if (e.button !== 0 || overlayRef.current?.isDragging) return
+    if (locked || e.button !== 0 || overlayRef.current?.isDragging) return
     const scene = sceneRef.current
     const overlay = overlayRef.current
     if (!scene || !overlay) return
@@ -495,11 +496,8 @@ export function WorldMapViewport({
         scene.controls.enabled = false
         onAreaBoxChange?.([hit.x, hit.z, hit.x, hit.z])
         e.currentTarget.setPointerCapture(e.pointerId)
-        return
       }
     }
-
-    dragRef.current = { kind: 'click', startX: e.clientX, startY: e.clientY, travel: 0 }
   }
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>): void => {
@@ -507,14 +505,7 @@ export function WorldMapViewport({
     if (!scene) return
 
     const drag = dragRef.current
-    if (drag?.kind === 'click') {
-      drag.travel = Math.max(
-        drag.travel,
-        Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY)
-      )
-      return
-    }
-    if (drag?.kind === 'draw' || drag?.kind === 'corner') {
+    if (drag) {
       const hit = scene.pickTerrain(e.clientX, e.clientY, false)
       setCursorReadout(hit)
       if (!hit) return
@@ -547,37 +538,22 @@ export function WorldMapViewport({
     }
   }
 
-  const onPointerUp = (e: PointerEvent<HTMLDivElement>): void => {
+  const onPointerUp = (): void => {
     const scene = sceneRef.current
     const drag = dragRef.current
     dragRef.current = null
     if (scene && !overlayRef.current?.isDragging) scene.controls.enabled = true
 
-    if (drag?.kind === 'draw' || drag?.kind === 'corner') {
-      if (dragBoxRafRef.current) {
-        cancelAnimationFrame(dragBoxRafRef.current)
-        dragBoxRafRef.current = 0
-      }
-      const pending = pendingDragBoxRef.current
-      pendingDragBoxRef.current = null
-      if (pending) propsRef.current.onAreaBoxChange?.(pending)
-      const box = pending ?? propsRef.current.areaBox
-      if (box) recomputeStats(box)
-      return
+    if (!drag) return
+    if (dragBoxRafRef.current) {
+      cancelAnimationFrame(dragBoxRafRef.current)
+      dragBoxRafRef.current = 0
     }
-
-    if (!drag || drag.kind !== 'click' || drag.travel >= 5 || !scene) return
-    if (overlayRef.current?.isDragging) return
-
-    const hit = scene.pickTerrain(e.clientX, e.clientY, true)
-    if (!hit) return
-    setCursorReadout(hit)
-    if (mode === 'area') {
-      const [w, d] = areaBox ? boxDimensions(areaBox) : [32, 32]
-      onAreaBoxChange?.(centeredBox(hit.x, hit.z, w, d))
-    } else {
-      onOriginChange?.([hit.x, hit.y + 1, hit.z])
-    }
+    const pending = pendingDragBoxRef.current
+    pendingDragBoxRef.current = null
+    if (pending) propsRef.current.onAreaBoxChange?.(pending)
+    const box = pending ?? propsRef.current.areaBox
+    if (box) recomputeStats(box)
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
@@ -603,7 +579,7 @@ export function WorldMapViewport({
     }
     if ((e.key === 'r' || e.key === 'R') && mode === 'build') {
       e.preventDefault()
-      onRotate?.(e.shiftKey ? -90 : 90)
+      if (!locked) onRotate?.(e.shiftKey ? -90 : 90)
       return
     }
     if ('wasdWASD'.includes(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -622,6 +598,7 @@ export function WorldMapViewport({
     else return
 
     e.preventDefault()
+    if (locked) return
     if (mode === 'area' && areaBox) {
       onAreaBoxChange?.(nudgeBox(areaBox, dx, dz))
     } else if (mode === 'build') {
