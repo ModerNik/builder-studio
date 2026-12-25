@@ -76,6 +76,7 @@ import {
   type Attachment,
   type MessageBubbleEditState
 } from './Messages'
+import type { ReplyPicturesProps } from './ReplyProse'
 import { JobCard, SubagentRow, ToolCallRow, ToolResult } from './ToolCallRow'
 
 const sum = (counts: Record<string, number>): number =>
@@ -121,7 +122,7 @@ export interface TranscriptProps {
   onExportToolOutput?: (req: ToolOutputExportRequest) => Promise<string | null>
   onShowFile?: (path: string, sheet: boolean) => void
   /** Opens the renders the assistant showed together, at `path`. */
-  onOpenRenders?: (group: readonly string[], path: string) => void
+  onOpenRenders?: ReplyPicturesProps['onOpenRenders']
   onCompareFile?: (base: string, target: string) => void
   onReviewFile?: (path: string) => void
   /** Live versions of the owning build, enabling per-turn artifact links, status and voxel diffs. */
@@ -136,7 +137,7 @@ export interface TranscriptProps {
   otherLanes?: readonly string[]
   /** Lint problems in an @mcb lint event; every count by default, undefined hides the badge. */
   lintProblems?: (counts: Record<string, number>) => number | undefined
-  fileUrl?: (path: string) => string
+  fileUrl?: (path: string, version?: number) => string
   onEditMessage?: (item: Extract<Item, { kind: 'user' }>) => void
   onForkMessage?: (item: Extract<Item, { kind: 'user' }>) => void
   onRewindMessage?: (item: Extract<Item, { kind: 'user' }>) => void
@@ -824,7 +825,13 @@ function RowItem({
   }
   if (i.kind === 'text' && !i.thought)
     return (
-      <AssistantMessage streaming={i.live} timestamp={i.timestamp} footer={footer}>
+      <AssistantMessage
+        streaming={i.live}
+        timestamp={i.timestamp}
+        footer={footer}
+        fileUrl={fileUrl && ((path) => fileUrl(path, i.timestamp))}
+        onOpenRenders={ctx.onOpenRenders}
+      >
         {i.text}
       </AssistantMessage>
     )
@@ -834,7 +841,7 @@ function RowItem({
   if (renders.length && fileUrl)
     return (
       <ShownRenders
-        images={renders.map((path) => ({ path, url: fileUrl(path) }))}
+        images={renders.map((path) => ({ path, url: fileUrl(path, i.timestamp) }))}
         onOpen={(path) => ctx.onOpenRenders?.(renders, path)}
       />
     )
