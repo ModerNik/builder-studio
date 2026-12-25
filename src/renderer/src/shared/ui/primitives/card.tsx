@@ -32,7 +32,9 @@ function CardTitle({ className, ...props }: React.ComponentProps<'h3'>): React.R
 }
 
 function CardDescription({ className, ...props }: React.ComponentProps<'p'>): React.ReactElement {
-  return <p data-slot="card-description" className={cn('text-sm text-fg-muted', className)} {...props} />
+  return (
+    <p data-slot="card-description" className={cn('text-sm text-fg-muted', className)} {...props} />
+  )
 }
 
 function CardAction({ className, ...props }: React.ComponentProps<'div'>): React.ReactElement {

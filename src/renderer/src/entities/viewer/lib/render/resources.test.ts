@@ -38,8 +38,7 @@ describe('buildAtlasMipmaps', () => {
   it('weights RGB by alpha so transparent cutout pixels do not darken foliage or bars', () => {
     const base = new Uint8Array([
       // 2x2 block: two opaque green texels and two transparent black texels
-      80, 200, 60, 255, 0, 0, 0, 0,
-      0, 0, 0, 0, 80, 200, 60, 255
+      80, 200, 60, 255, 0, 0, 0, 0, 0, 0, 0, 0, 80, 200, 60, 255
     ])
     const mips = buildAtlasMipmaps(base, 2, 2)
     expect(mips).toHaveLength(2)
