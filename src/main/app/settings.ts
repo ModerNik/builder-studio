@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { SettingsSchema, type PathCheck, type Settings } from '@shared/api'
-import { applyDevEnvSettings } from './dev-env'
+import { applyDevEnvSettings, devResourcesDir, readDevBaseSettings } from './dev-env'
 import { resolveLocations, runtimeEnv } from './locations'
 import { projectMinecraftVersion } from '../workspace/projects'
 import { isMissing } from '../workspace/paths'
@@ -12,6 +12,12 @@ const file = (): string => join(app.getPath('userData'), 'settings.json')
 
 const EMPTY: Settings = SettingsSchema.parse({})
 let current: Settings | undefined
+let devBaseUserData = ''
+
+/** Development-only default userData captured before `BS_USER_DATA` redirects it. */
+export function setDevBaseUserData(dir: string): void {
+  devBaseUserData = dir
+}
 
 export function getSettings(): Settings {
   if (!current) {
@@ -20,7 +26,11 @@ export function getSettings(): Settings {
       raw = { ...EMPTY, ...JSON.parse(readFileSync(file(), 'utf8')) }
     } catch (e) {
       if (!isMissing(e)) throw e
-      raw = { ...EMPTY }
+      const inherited =
+        !app.isPackaged && devBaseUserData
+          ? readDevBaseSettings(devBaseUserData, app.getPath('userData'))
+          : null
+      raw = inherited ? { ...EMPTY, ...inherited } : { ...EMPTY }
     }
     if (!app.isPackaged) raw = applyDevEnvSettings(raw)
     // Older or hand-edited files keep every valid field; invalid ones use defaults in memory only.
@@ -87,7 +97,9 @@ export function resolved(s = getSettings(), version = s.minecraftVersion): Setti
       jar: detectedJar(version),
       resources: app.isPackaged
         ? join(process.resourcesPath, 'engine')
-        : join(app.getAppPath(), 'out/runtime/engine/resources'),
+        : process.env['VITEST']
+          ? join(app.getAppPath(), 'out/runtime/engine/resources')
+          : devResourcesDir(app.getAppPath()),
       runtime: join(app.getPath('userData'), 'runtime', 'current'),
       cache: join(app.getPath('userData'), 'cache'),
       claude: s.claude ? '' : detectedClaude()

@@ -12,7 +12,14 @@ import { ReviewQueue } from './workspace/review'
 import { listWorlds, savesDirs, type World } from './workspace/site'
 import { ReviewService } from './services/review-service'
 import { validateExportDir } from './workspace/ship'
-import { getSettings, projectSettings, pythonEnv, resolved, setSettings } from './app/settings'
+import {
+  getSettings,
+  projectSettings,
+  pythonEnv,
+  resolved,
+  setDevBaseUserData,
+  setSettings
+} from './app/settings'
 import { loadDevEnv } from './app/dev-env'
 import { startMcp, type McpDeps } from './agent/mcp'
 import { batchDeltas } from './agent/delta-batch'
@@ -50,10 +57,13 @@ perfMark('main-entry')
 
 registerSchemes()
 
-if (!app.isPackaged && !process.env['VITEST']) loadDevEnv(app.getAppPath())
+if (!app.isPackaged && !process.env['VITEST']) {
+  setDevBaseUserData(app.getPath('userData'))
+  loadDevEnv(app.getAppPath())
+}
 
-// BS_USER_DATA=out/test-profile runs on a throwaway profile (settings, runtime, cache) instead of the real one;
-// set before anything below reads userData
+// BS_USER_DATA=out/test-profile runs on an isolated profile (cookies, cache, local writes) while inheriting
+// the default profile's settings and `.env*` unless BS_CLEAN_PROFILE=1; set before anything below reads userData.
 if (process.env['BS_USER_DATA']) app.setPath('userData', resolve(process.env['BS_USER_DATA']))
 
 const state = {
