@@ -78,7 +78,7 @@ const AgentPanel = lazy(() =>
   import('@/features/agent-chat/ui/Agent').then((m) => ({ default: m.AgentPanel }))
 )
 const SheetViewerHost = lazy(() =>
-  import('@/features/render-studio/ui/SheetViewerLightbox').then((m) => ({
+  import('@/features/render-studio/ui/SheetViewerHost').then((m) => ({
     default: m.SheetViewerHost
   }))
 )

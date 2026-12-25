@@ -12,7 +12,7 @@ const SHEET = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/(?:[\w.-]+\/)*[\w.-]+\.pn
 
 export interface McpDeps {
   show(path: string, build: string): void | Promise<void>
-  sheet(path: string, build: string): void | Promise<void> // throws if the file is missing
+  sheet(paths: string[], build: string): void | Promise<void> // throws if a file is missing
   status(): unknown
   versions(build: string): Promise<string[]> // repo-relative .litematic paths; throws for an unknown build
   ask(req: Omit<ReviewRequest, 'id'>, signal?: AbortSignal): Promise<SavedRound | null>
@@ -54,7 +54,8 @@ export const STUDIO_TOOLS: readonly StudioTool[] = [
     name: 'show_in_viewer',
     mcpName: 'show',
     description:
-      'Open a .litematic in Builder Studio (the 3D view of its build). path: repo-relative, builds/<name>/out/<file>.litematic.',
+      'Show a .litematic in Builder Studio: the 3D view switches to it if the user has that build open there, otherwise ' +
+      'they get a notice to open it. path: repo-relative, builds/<name>/out/<file>.litematic.',
     shape: { path: z.string() },
     async run(d, { path }) {
       const m = VERSION_PATH.exec(path)
@@ -68,14 +69,20 @@ export const STUDIO_TOOLS: readonly StudioTool[] = [
     name: 'show_sheet',
     mcpName: 'sheet',
     description:
-      'Show a render sheet PNG to the user in Builder Studio, without loading it into your context. path: repo-relative, builds/<name>/out/…/<file>.png.',
-    shape: { path: z.string() },
-    async run(d, { path }) {
-      const m = SHEET.exec(path)
-      if (!m || path.split('/').includes('..'))
-        throw new Error(`not a sheet under builds/<name>/out/: ${path}`)
-      await d.sheet(path, m[1])
-      return text(`showing ${path}`)
+      'Show finished renders to the user as pictures in the chat, without loading them into your context. paths: one PNG per ' +
+      'view, best view first, all of one build, repo-relative (builds/<name>/out/…/<view>.png). The user pages through them ' +
+      'full size, so pass the single views (iso_se.png, a close-up), never sheet.png or views tiled into one image.',
+    shape: { paths: z.array(z.string()).min(1).max(8) },
+    async run(d, { paths }) {
+      const builds = paths.map((path) => {
+        const m = SHEET.exec(path)
+        if (!m || path.split('/').includes('..'))
+          throw new Error(`not a render under builds/<name>/out/: ${path}`)
+        return m[1]
+      })
+      if (new Set(builds).size > 1) throw new Error('show the renders of one build at a time')
+      await d.sheet(paths, builds[0])
+      return text(`showing ${paths.join(', ')}`)
     }
   }),
   defineTool({
