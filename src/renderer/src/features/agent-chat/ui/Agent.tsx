@@ -533,13 +533,11 @@ function ActiveTranscript({
   )
 }
 
-const reveal = (path: string): void =>
-  useShow.setState({ path, sheet: null, compare: null, t: Date.now() })
+const reveal = (path: string): void => useShow.setState({ path, compare: null, t: Date.now() })
 
 const revealCompare = (base: string, target: string): void =>
   useShow.setState({
     path: null,
-    sheet: null,
     compare: { base, target, mode: 'changes' },
     t: Date.now()
   })
@@ -638,6 +636,10 @@ export function Transcript({
         }
         reveal(path)
         void navigate({ to: '/build/$name', params: { name: build } })
+      }}
+      onOpenRenders={(group, path) => {
+        const build = /^builds\/(.+?)\/out\//.exec(path)?.[1]
+        if (build) openSheetViewer({ build, path, group, mtime: Date.now() })
       }}
       onCompareFile={(base, target) => {
         const build = /^builds\/(.+?)\/out\//.exec(target)?.[1]

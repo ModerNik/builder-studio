@@ -16,7 +16,7 @@ import type { VariantService } from './variants'
 
 export interface McpDeps {
   show(path: string, build: string): void | Promise<void>
-  sheet(path: string, build: string): void | Promise<void> // throws if the file is missing
+  sheet(paths: string[], build: string): void | Promise<void> // throws if a file is missing
   status(): unknown
   versions(build: string): Promise<string[]> // repo-relative .litematic paths; throws for an unknown build
   ask(req: Omit<ReviewRequest, 'id'>, signal?: AbortSignal): Promise<SavedRound | null>

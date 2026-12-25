@@ -4,7 +4,17 @@ vi.mock('@/shared/api/studio', () => ({
   studio: {}
 }))
 
-import { latestRenderOf } from './workspace'
+import { latestRenderOf, renderLabel } from './workspace'
+
+describe('renderLabel', () => {
+  it('names a render by its view', () => {
+    expect(
+      ['v1_3d/iso_se.png', 'v1_3d/eye_s.png', 'v1_3d/sheet.png', 'shots/roof_detail.png'].map(
+        renderLabel
+      )
+    ).toEqual(['Southeast', 'Eye (south)', 'All views', 'Roof detail'])
+  })
+})
 
 describe('latestRenderOf', () => {
   it('prefers the selected version sheet, then build sheet, then build preview', () => {
