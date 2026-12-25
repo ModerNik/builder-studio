@@ -10,7 +10,6 @@ import {
   Download,
   Focus,
   Image,
-  LocateFixed,
   PencilRuler,
   Play,
   Pyramid,
@@ -34,7 +33,7 @@ import { activeThread, follow, useAgent, useAgentPrefs } from '@/features/agent-
 import { changeDraft } from '@/features/agent-chat/model/drafts'
 import { comparisonBaseline } from '@/widgets/version-compare/model/comparison'
 import { COMMAND_IDS, executeCommand, useCommands } from '@/shared/lib/commands'
-import { latestRenderOf, selectedPartsCenter } from '@/entities/build/model/workspace'
+import { latestRenderOf } from '@/entities/build/model/workspace'
 import {
   usePortalHost,
   useRegisterScreenPanels
@@ -120,16 +119,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
   const moreTrigger = useRef<HTMLButtonElement>(null)
   const editorPanel = usePortalHost()
   const activityPanel = usePortalHost('h-full min-h-0')
-  const activityBadgeTone =
-    job?.state === 'running' ? 'running' : job?.state === 'failed' ? 'danger' : undefined
-  const activityBadgeLabel =
-    job?.state === 'running'
-      ? job.stage
-        ? `${PART_LABEL[job.spec.part]}: ${job.stage}`
-        : `${PART_LABEL[job.spec.part]} running`
-      : job?.state === 'failed'
-        ? `${PART_LABEL[job.spec.part]} failed`
-        : undefined
   const panels = useMemo<WorkbenchPanel[]>(
     () => [
       {
@@ -151,13 +140,10 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         keys: 'Ctrl+`',
         scope: 'workspace',
         size: '--dock-activity',
-        badge: activityBadgeTone ? 'dot' : undefined,
-        badgeTone: activityBadgeTone,
-        badgeLabel: activityBadgeLabel,
         content: activityPanel.content
       }
     ],
-    [editorPanel.content, activityPanel.content, activityBadgeTone, activityBadgeLabel]
+    [editorPanel.content, activityPanel.content]
   )
   useRegisterScreenPanels(panels)
   const height = stats.dims?.[1] ?? 0
@@ -216,7 +202,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     hasVersion: !!version,
     newest: !!version && version.path === build?.versions[0]?.path,
     minecraftVersion: a.minecraftVersion ?? minecraftVersion,
-    pack: a.pack,
     onSelect: a.onPick,
     selectParts: a.partsView
   })
@@ -284,11 +269,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     if (!latestRender) return
     openSheetViewer({ build: name, path: latestRender.path, mtime: latestRender.mtime })
   }
-  const selectedCenter = selectedPartsCenter(a.chosen)
-  const focusSelectedParts = (): void => {
-    if (!selectedCenter) return
-    ping(setFocus, selectedCenter)
-  }
   const perspective = useProjection((s) => s.projection === 'perspective')
   const toggleProjection = (): void => {
     useProjection.setState({ projection: perspective ? 'isometric' : 'perspective' })
@@ -327,18 +307,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
       icon: ChangesIcon,
       order: 3,
       run: () => showView('compare', 'changes')
-    },
-    {
-      id: COMMAND_IDS.workspaceFocusPart,
-      keys: 'F',
-      label: 'Focus selected part',
-      category: 'Workspace',
-      scope: 'workspace',
-      keywords: ['focus', 'part', 'locate', 'camera', 'center', 'zoom'],
-      icon: LocateFixed,
-      order: 4,
-      enabled: () => !!selectedCenter,
-      run: focusSelectedParts
     },
     {
       id: COMMAND_IDS.workspaceIsolatePart,
@@ -490,7 +458,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
       canCheck={canCheck}
       onCheck={() => void executeCommand(COMMAND_IDS.buildCheck, 'button')}
       onLocate={(cell) => ping(setFocus, cell)}
-      onFocusSelected={() => void executeCommand(COMMAND_IDS.workspaceFocusPart, 'button')}
       onAsk={askAgent}
     />
   )
@@ -564,9 +531,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
                   onClip={setClipY}
                   height={height}
                   focus={focus}
-                  onFocusSelected={() =>
-                    void executeCommand(COMMAND_IDS.workspaceFocusPart, 'button')
-                  }
                   onStats={setStats}
                   edit={edit}
                 />

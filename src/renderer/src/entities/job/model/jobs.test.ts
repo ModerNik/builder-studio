@@ -30,12 +30,15 @@ it('keeps a running job log out of the job list, capped, and folds it in at the 
   expect(useJobs.getState().jobs[0].log.at(-1)).toBe(String(MAX_JOB_LOG - 1))
 })
 
-it('keeps only the newest jobs, like main', () => {
+it('keeps only the newest jobs, like main, and every running one', () => {
   const { apply } = useJobs.getState()
+  const running = { id: 99, state: 'running', events: [], log: [] } as unknown as Job
+  apply({ id: 99, kind: 'start', job: running })
   for (let id = 100; id < 100 + MAX_JOBS + 5; id++)
     apply({ id, kind: 'start', job: { id, events: [], log: [] } as unknown as Job })
   const ids = useJobs.getState().jobs.map((j) => j.id)
-  expect(ids).toHaveLength(MAX_JOBS)
+  expect(ids).toHaveLength(MAX_JOBS + 1)
+  expect(ids.at(-1)).toBe(99)
   expect(ids[0]).toBe(100 + MAX_JOBS + 4)
 })
 

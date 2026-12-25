@@ -10,12 +10,12 @@ AI is optional. Everything else in Builder Studio works without it.
 Connect one or more in **Settings → Providers** (or setup step 5). The one picked there starts new threads;
 switch provider and model at any time in the [message box](#provider-model-reasoning-and-speed).
 
-| Provider   | Runs               | Sign-in                                              | Notes                                                                                                                                                                                             |
-| ---------- | ------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Provider        | Runs               | Sign-in                                     | Notes                                                                                                                                                                                             |
+| --------------- | ------------------ | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Claude**      | Online (Anthropic) | Claude Code account                         | Uses the installed Claude Code CLI                                                                                                                                                                |
-| **Antigravity** | Online (Google) | **Sign in with Google** | Uses Antigravity CLI and your available models |
-| **Codex**  | Online (OpenAI)    | **Sign in with ChatGPT** opens your browser          | Uses the `codex` CLI                                                                                                                                                                              |
-| **Ollama** | On your PC         | None                                                 | Runs through the Codex CLI against your Ollama server. Set **Server address** (default `http://127.0.0.1:11434`) and **Model**, an already-installed model. Builder Studio never downloads models |
+| **Antigravity** | Online (Google)    | **Sign in with Google**                     | Uses Antigravity CLI and your available models                                                                                                                                                    |
+| **Codex**       | Online (OpenAI)    | **Sign in with ChatGPT** opens your browser | Uses the `codex` CLI                                                                                                                                                                              |
+| **Ollama**      | On your PC         | None                                        | Runs through the Codex CLI against your Ollama server. Set **Server address** (default `http://127.0.0.1:11434`) and **Model**, an already-installed model. Builder Studio never downloads models |
 
 Studio detects installed CLIs. Choose **Install** to run WinGet for the missing program. If WinGet is unavailable, install the provider CLI yourself and choose **Check again**. A signed-in account still needs model access. Providers enforce plan quotas, regional limits and any paid usage you have enabled.
 
@@ -42,6 +42,17 @@ added alongside the workspace's own `CLAUDE.md`, skills and hooks.
 - Selected parts from the Editor's Parts tab arrive as a chip and are sent with the next message.
 - Pickers in the message box: **permission mode** and the model picker below.
 
+### Steer a running turn
+
+Send a message while the assistant works to change its course without stopping it. It reads the message
+between steps, after a running command finishes, and carries on with what it was doing.
+
+- The message shows **Waiting to be read** until then. A turn that ends first answers it right after.
+- **Stop** ends the turn and drops messages the assistant has not read yet. They stay in the
+  transcript, marked **Not read**.
+- Codex and Ollama load `$` skills only at the start of a turn, so a steer cannot use one.
+- A steer is part of its turn: rewind, fork and edit work from the message that started the turn.
+
 ### Provider, model, reasoning and speed
 
 The model button in the message box (or `/model`) opens one picker for all of them:
@@ -51,7 +62,9 @@ The model button in the message box (or `/model`) opens one picker for all of th
 - **Reasoning** sets how long the model thinks. The levels depend on the model.
 - **Speed** shows for models with a faster tier. **Fast** answers sooner and uses more of your plan.
 
-Changes apply to the open thread from its next message, and each provider remembers its last choice.
+You can change them while the assistant works. With Claude, **Reasoning** and **Speed** apply to the
+running turn right away, and another model takes over with your next message, even one that steers the turn. With the
+other providers changes apply from the next turn. Each provider remembers its last choice.
 A thread stays with the provider it started on: picking another one opens a new thread and takes your
 unsent message along. The earlier thread stays in the thread picker. Ollama has no reasoning or speed
 setting and uses the model chosen in Settings.
@@ -83,24 +96,38 @@ the workspace clears all Always rules.
 
 ### Transcript
 
-Streamed text, a card per tool call (Edit and Write show a diff), a **job card** for every `build.py`
-run the assistant makes (version, seconds, lint, block changes, **3D view**, **Compare**, **Review** and
-**Sheet** buttons), and subagent calls as
-cards with their own steps nested inside.
+Replies stream in as text. The commands, edits, reads and thoughts between two replies share one row,
+such as **Ran 3 commands**. Click it to list the steps, and click a step for its details: Edit and Write
+show a diff. A subagent has its own row with its steps inside.
+
+- While the assistant works, the row shows the current step under a running clock.
+- A finished turn folds its steps under **Worked for 1m 12s** and keeps the answer. Click the line to
+  see the work again.
+- Every `build.py` run gets a **job card**: version, seconds, lint, block changes, and the **3D view**,
+  **Compare**, **Review** and **Sheet** buttons.
 
 ### Threads and sessions
 
-- Several **threads** can work at once, on the same or different builds; up to 4 hold a live session,
-  and a new one closes the oldest idle thread. A warning appears when two threads work on the same
+- Any number of **threads** can work at once, on the same or different builds. Create, open and draft
+  other builds while they run; when a build you don't have open wants to show a version or needs a
+  review, a notification offers to open it. Your AI plan's limits still apply.
+- Up to 4 idle threads keep a live session; starting another thread closes the oldest beyond that, and it resumes when you
+  write to it. A warning appears when two threads work on the same
   build, since their edits can collide.
 - The thread picker lists this build's stored **sessions** from every provider. Open one to read and continue it,
   **Fork** it to try another direction, **Rename** it, or **Close** a thread (the session stays in the
   list). **+** starts a new thread.
 
-### Meter
+### Context usage
 
-Status, context tokens (amber from 150k, red from 200k, with **Compact**), the
-sign-in kind as the CLI reports it, and the session cost as the CLI reports it. A badge shows variant sessions working in parallel.
+The ring beside **Send** shows how much of the model's context this conversation fills: amber from 75%,
+red from 90%, and “–” until the provider reports it. Click it for the details and **Compact**.
+
+### Usage limits
+
+The gauge button next to **Chat** shows how much of your plans you have used, for every connected
+provider, and when each limit resets. It appears once a provider is connected and gets an amber dot
+from 75% and a red one from 90% of a limit. Claude and Codex report limits; Antigravity and Ollama do not.
 
 ### Chat commands
 

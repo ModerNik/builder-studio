@@ -2,17 +2,21 @@ import type { ComponentProps, ReactElement } from 'react'
 import { X } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { Swatch } from '@/shared/ui/data/values'
+import { useBlockIcon, type Painter } from '../model/icons'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/primitives/tooltip'
 
 export function BlockIcon({
-  icon,
+  icons,
+  state,
   color,
   className
 }: {
-  icon?: string
+  icons?: Painter
+  state?: string
   color?: string | null
   className?: string
 }): ReactElement {
+  const icon = useBlockIcon(icons, state)
   return icon ? (
     <img
       src={icon}
@@ -27,7 +31,8 @@ export function BlockIcon({
 
 export function BlockTile({
   label,
-  icon,
+  icons,
+  state,
   color,
   selected = false,
   onRemove,
@@ -35,7 +40,9 @@ export function BlockTile({
   ...props
 }: Omit<ComponentProps<'button'>, 'children' | 'color'> & {
   label: string
-  icon?: string
+  icons?: Painter
+  /** The block state to draw from `icons`; the color shows until then. */
+  state?: string
   color?: string | null
   selected?: boolean
   /** Shows a × on hover; the owner handles Delete on the focused tile. */
@@ -55,7 +62,7 @@ export function BlockTile({
           )}
           {...props}
         >
-          <BlockIcon icon={icon} color={color} />
+          <BlockIcon icons={icons} state={state} color={color} />
         </button>
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>

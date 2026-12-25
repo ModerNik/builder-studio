@@ -16,7 +16,8 @@ import {
   type HistoryPage,
   type McpStatus,
   type PermissionAsk,
-  type Permit
+  type Permit,
+  type ProviderUsage
 } from '@shared/api'
 import type { AgentDeps } from './agent'
 import { offState } from '@shared/constants'
@@ -37,6 +38,7 @@ import { pythonEnv } from '../app/settings'
 import { filesText, splitAttachments } from '../workspace/refs'
 import { isMissing, toolPath, writeAtomic } from '../workspace/paths'
 import { laneGuard } from './lanes'
+import { codexLimits, type CodexRateLimits } from './limits'
 
 const SavedSession = z.object({
   workspace: z.string(),
@@ -78,6 +80,7 @@ export interface CodexDeps extends AgentDeps {
 }
 
 export class CodexAgent {
+  readonly backgroundWork = false // this provider does not report any
   readonly capabilities: AgentCapabilities
   state: AgentState
   private rpc: CodexConnection | null = null
@@ -86,6 +89,7 @@ export class CodexAgent {
   private epoch = 0
   private turn: string | null = null
   private lastCompletedTurn: string | null = null
+  private steers = new Set<string>() // sent into the running turn and not read yet
   private abort = new AbortController()
   private asks: AskQueue
   private loginId: string | null = null
@@ -346,7 +350,7 @@ export class CodexAgent {
       if (!live) {
         this.abort.abort()
         this.abort = new AbortController()
-        const options = this.threadOptions(a.mode, a.model, s)
+        const options = this.threadOptions(a.build, a.mode, a.model, s)
         const result = await rpc.request<ThreadResult>(
           a.resume ? 'thread/resume' : 'thread/start',
           a.resume
@@ -365,11 +369,6 @@ export class CodexAgent {
         this.threadPlanMode = !!a.resume
         this.tier = result.serviceTier ?? null
         this.set({ build: a.build, sessionId: id, model: result.model, context: null, usage: null })
-        this.emit({
-          type: 'note',
-          id: `session:${id}`,
-          text: `${this.provider} session ${id.slice(0, 8)} · ${result.model}`
-        })
       }
       if (a.text === '/compact' && !a.attachments?.length) {
         this.abort = new AbortController()
@@ -430,7 +429,43 @@ export class CodexAgent {
     }
   }
 
+  /** Adds a message to the running turn; Codex reads it between steps. */
+  async steer(a: AgentSend & { steer: string }): Promise<void> {
+    const { rpc, turn } = this
+    if (!rpc || !turn || this.abort.signal.aborted) throw new Error('No turn is running.')
+    const { workspace } = this.d.settings()
+    const { images, files } = splitAttachments(a.attachments ?? [])
+    for (const f of files) toolPath(workspace, f)
+    const imagePaths = images.map((p) => toolPath(workspace, p))
+    const names = new Set([...a.text.matchAll(/\$([\w:-]+)/g)].map((m) => m[1]))
+    if (names.size && (await this.skills(rpc)).some((k) => names.has(k.name)))
+      throw new Error(
+        'Skills start with a new turn. Wait for this one to finish or stop it, then send again.'
+      )
+    await this.applySpeed(a.speed ?? null)
+    this.steers.add(a.steer)
+    try {
+      await rpc.request('turn/steer', {
+        threadId: this.state.sessionId,
+        expectedTurnId: turn,
+        clientUserMessageId: a.steer,
+        input: [
+          { type: 'text', text: a.text + filesText(files), text_elements: [] },
+          ...imagePaths.map((path) => ({ type: 'localImage', path }))
+        ]
+      })
+    } catch (e) {
+      this.steers.delete(a.steer)
+      throw e
+    }
+  }
+  private dropSteers(): void {
+    for (const id of this.steers) this.emit({ type: 'steer', id, state: 'dropped' })
+    this.steers.clear()
+  }
+
   private threadOptions(
+    build: string,
     mode: AgentMode | undefined,
     model: string | null,
     s = this.d.settings()
@@ -449,7 +484,7 @@ export class CodexAgent {
       ),
       developerInstructions:
         agentResources(s).instructions +
-        targetInstruction(s.minecraftVersion) +
+        targetInstruction(build, s.minecraftVersion) +
         (l
           ? `\nYou are parallel variant ${l}. Write only builds/<build>/<name>_${l}.<ext> files, run builds only with --name <name>_${l}, and leave git alone; anything else is declined.\n`
           : '\nUse show_in_viewer, show_sheet and request_review to work with the user. Use log_round only after approval.\n') +
@@ -475,6 +510,7 @@ export class CodexAgent {
     this.loginId = null
     this.loginStarting = false
     this.edits.clear()
+    this.dropSteers()
     this.threadPlanMode = false
     this.set(offState(this.provider))
   }
@@ -489,19 +525,36 @@ export class CodexAgent {
       })
     } else if (this.state.status === 'starting' || this.state.status === 'running') this.close()
   }
+  /** While a turn runs only the thread's speed is set; the next turn starts with the model and reasoning. */
   async configure(
     model: string | null,
     effort: Effort | null,
     speed: string | null = null
   ): Promise<void> {
-    if (this.state.status === 'running' || this.state.status === 'starting')
-      throw new Error('Wait for the agent before changing its model.')
     if (
       this.provider === 'ollama' &&
       (effort || (model && model !== this.d.settings().ollamaModel))
     )
       throw new Error('Configure the installed Ollama model in Settings; effort is unavailable.')
-    this.set({ model, effort, speed })
+    if (this.state.status === 'running') return this.applySpeed(speed)
+    if (this.state.status !== 'starting') this.set({ model, effort, speed })
+  }
+  private async applySpeed(speed: string | null): Promise<void> {
+    const { rpc, epoch } = this
+    if (!rpc || speed === this.tier) return
+    try {
+      await rpc.request('thread/settings/update', {
+        threadId: this.state.sessionId,
+        serviceTier: speed ?? 'default'
+      })
+    } catch (e) {
+      // the next turn sends the speed again
+      console.error(`thread/settings/update: ${e}`)
+      return
+    }
+    if (epoch !== this.epoch) return
+    this.tier = speed
+    this.set({ speed })
   }
   /** Takes effect with the next turn's collaboration mode. */
   async setMode(mode: AgentMode): Promise<void> {
@@ -684,6 +737,17 @@ export class CodexAgent {
     }
     if (p.threadId !== this.state.sessionId) return
     if (m.method === 'turn/started') this.turn = (p.turn as { id: string }).id
+    // a reasoning item arrives as numbered summary parts: a new part starts a new paragraph
+    const nextPart = m.method === 'item/reasoning/summaryPartAdded' && Number(p.summaryIndex) > 0
+    if (m.method === 'item/reasoning/summaryTextDelta' || nextPart)
+      this.emit({
+        type: 'text',
+        id: String(p.itemId),
+        text: nextPart ? '\n\n' : String(p.delta),
+        parent: null,
+        delta: true,
+        thought: true
+      })
     if (m.method === 'item/agentMessage/delta' || m.method === 'item/plan/delta')
       this.emit({
         type: 'text',
@@ -700,8 +764,10 @@ export class CodexAgent {
           item.id,
           ((item.changes as { path: string }[] | undefined) ?? []).map((c) => c.path)
         )
-      if (item.type !== 'userMessage')
-        for (const event of codexEvents(item, m.method === 'item/completed')) this.emit(event)
+      if (item.type === 'userMessage') {
+        const id = String(item.clientId)
+        if (this.steers.delete(id)) this.emit({ type: 'steer', id, state: 'read' })
+      } else for (const event of codexEvents(item, m.method === 'item/completed')) this.emit(event)
     }
     if (m.method === 'thread/tokenUsage/updated') {
       const usage = p.tokenUsage as {
@@ -752,20 +818,23 @@ export class CodexAgent {
       const turn = p.turn as { id: string; status: string; error?: { message: string } }
       if (this.state.sessionId) void this.d.checkpoint?.(this.state.sessionId, turn.id)
       this.turn = null
-      const error =
-        turn.error?.message ?? (turn.status !== 'completed' ? `Provider turn ${turn.status}` : null)
+      this.dropSteers()
+      const stopped = turn.status === 'interrupted'
+      const error = stopped
+        ? null
+        : (turn.error?.message ??
+          (turn.status !== 'completed' ? `Provider turn ${turn.status}` : null))
       this.set({ status: 'idle', error })
-      if (this.state.sessionId && this.state.build)
-        this.remember(
-          this.state.sessionId,
-          this.state.build,
-          this.owned(this.state.sessionId).title
-        )
+      if (this.state.sessionId) {
+        // the stored build carries the lane tag, which state.build lacks
+        const { build, title } = this.owned(this.state.sessionId)
+        this.remember(this.state.sessionId, build, title)
+      }
       this.emit({
         type: 'turn-end',
         id: turn.id,
-        text: error ?? turn.status,
-        error: turn.status !== 'completed'
+        text: stopped ? 'Stopped' : (error ?? turn.status),
+        error: !stopped && turn.status !== 'completed'
       })
       if (
         this.provider === 'codex' &&
@@ -808,17 +877,16 @@ export class CodexAgent {
       return [
         ...t.items.flatMap((i) =>
           codexEvents(i, true).map((e) => {
-            if (e.type === 'user' && !tagged) {
-              tagged = true
-              return { ...e, point: t.id }
-            }
-            return e
+            if (e.type !== 'user') return e
+            if (tagged) return { ...e, steer: true }
+            tagged = true
+            return { ...e, point: t.id }
           })
         ),
         {
           type: 'turn-end' as const,
           id: t.id,
-          text: t.error?.message ?? t.status,
+          text: t.status === 'interrupted' ? 'Stopped' : (t.error?.message ?? t.status),
           error: t.status === 'failed'
         }
       ]
@@ -947,7 +1015,7 @@ export class CodexAgent {
     try {
       const rpc = await this.ready(s)
       const result = await rpc.request<ThreadResult>('thread/resume', {
-        ...this.threadOptions(mode, model, s),
+        ...this.threadOptions(build, mode, model, s),
         threadId: sessionId
       })
       if (epoch !== this.epoch) throw new Error('Agent start canceled')
@@ -1009,6 +1077,11 @@ export class CodexAgent {
         error: null
       }))
     ]
+  }
+  async limits(): Promise<ProviderUsage> {
+    if (this.provider === 'ollama') return { plan: null, limits: [] }
+    const rpc = await this.ready()
+    return codexLimits(await rpc.request<CodexRateLimits>('account/rateLimits/read', {}))
   }
   async models(): Promise<AgentModel[]> {
     if (this.provider === 'ollama') {

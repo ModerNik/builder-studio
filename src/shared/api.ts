@@ -760,7 +760,8 @@ export const AgentSendSchema = z.object({
   speed: SpeedSchema,
   title: z.string().optional(),
   mode: z.enum(MODES).optional(),
-  attachments: z.array(z.string().min(1)).max(10).optional() // workspace-relative, from agent.attach
+  attachments: z.array(z.string().min(1)).max(10).optional(), // workspace-relative, from agent.attach
+  steer: z.uuid().optional() // the message's id: joins the running turn, or starts one if that turn just ended
 })
 export type AgentSend = z.infer<typeof AgentSendSchema>
 /** The Agent panel runs several threads at once; each send names its thread (a renderer-made uuid). */
@@ -769,6 +770,16 @@ export const ThreadSendSchema = z.object({ thread: z.uuid(), send: AgentSendSche
 export interface ThreadEvent<T> {
   thread: string | null
   data: T
+}
+/** One window of a provider's plan, such as its 5-hour or weekly limit. */
+export interface UsageLimit {
+  name: string
+  used: number // percent
+  resetsAt: number | null // ms since the epoch
+}
+export interface ProviderUsage {
+  plan: string | null
+  limits: UsageLimit[] // [] = the provider reports none
 }
 /** A skill or slash command the composer offers after / (Claude) or $ (Codex). */
 export interface AgentCommand {
@@ -881,7 +892,10 @@ export const VariantStartSchema = z.object({
   mode: z.enum(MODES).optional()
 })
 export type VariantStart = z.infer<typeof VariantStartSchema>
+/** Every build drafts its own variants, so a lane letter means something only with its build. */
+export const LaneRefSchema = z.object({ build: z.string().min(1), lane: LaneIdSchema })
 export interface LaneEvent<T> {
+  build: string
   lane: string
   data: T
 }
@@ -894,9 +908,15 @@ export interface AgentSession {
   modified: number
 }
 
+/** The id a streamed text or thought keeps until its final version (`replaceLive`) takes its place. */
+export const liveId = (m: { parent: string | null; thought?: boolean }): string =>
+  `live:${m.parent ?? ''}${m.thought ? ':thought' : ''}`
+
 /** Provider-independent events. Native SDK/protocol payloads stay in main. */
 export type AgentMsg =
-  | { type: 'user'; id: string; text: string; point?: string; timestamp?: number }
+  | { type: 'user'; id: string; text: string; point?: string; timestamp?: number; steer?: boolean }
+  /** What became of a steer: read mid-turn, never read, or answered as a turn of its own (`point`). */
+  | { type: 'steer'; id: string; state: 'read' | 'dropped' | 'turn'; point?: string }
   | {
       type: 'text'
       id: string
@@ -905,6 +925,7 @@ export type AgentMsg =
       delta?: boolean
       replaceLive?: boolean
       plan?: boolean // a Codex plan-mode proposal
+      thought?: boolean // the model's reasoning, not a reply
       timestamp?: number
     }
   | {
@@ -913,6 +934,7 @@ export type AgentMsg =
       name: string
       input: Record<string, unknown>
       parent: string | null
+      timestamp?: number
     }
   | {
       type: 'tool-result'
@@ -922,7 +944,7 @@ export type AgentMsg =
       events?: McbEvent[]
       output?: ToolOutputRef
     }
-  | { type: 'note' | 'turn-end'; id: string; text: string; error?: boolean }
+  | { type: 'note' | 'turn-end'; id: string; text: string; error?: boolean; timestamp?: number }
   | { type: 'suggestion'; id: string; text: string | null }
 
 export const WORLD_DIMENSIONS = ['overworld', 'nether', 'end'] as const
@@ -1210,6 +1232,7 @@ export interface StudioApi {
     rename(ref: SessionRef, title: string): Promise<void>
     remove(ref: SessionRef): Promise<void> // Claude deletes the transcript, Codex archives the thread
     models(provider: Provider): Promise<AgentModel[]>
+    limits(provider: Provider): Promise<ProviderUsage>
     commands(provider: Provider, thread: string | null): Promise<AgentCommand[]>
     mcp(thread: string): Promise<McpStatus[]> // [] until the thread has a live session
     mcpToggle(thread: string, name: string, enabled: boolean): Promise<void>
@@ -1220,12 +1243,12 @@ export interface StudioApi {
   }
   variants: {
     start(v: VariantStart): Promise<void>
-    send(lane: string, text: string): Promise<void>
-    interrupt(lane: string): Promise<void>
-    close(): Promise<void>
-    state(): Promise<Record<string, AgentState>>
-    pending(): Promise<{ lane: string; ask: PermissionAsk }[]>
-    permit(lane: string, p: Permit): Promise<void>
+    send(build: string, lane: string, text: string): Promise<void>
+    interrupt(build: string, lane: string): Promise<void>
+    close(build: string): Promise<void>
+    state(): Promise<LaneEvent<AgentState>[]>
+    pending(): Promise<LaneEvent<PermissionAsk>[]>
+    permit(build: string, lane: string, p: Permit): Promise<void>
     onMsg(cb: (e: LaneEvent<AgentMsg>) => void): () => void
     onState(cb: (e: LaneEvent<AgentState>) => void): () => void
     onAsk(cb: (e: LaneEvent<PermissionAsk | { done: string }>) => void): () => void
@@ -1411,6 +1434,7 @@ export type Channel =
   | 'agent:rewind'
   | 'agent:rename'
   | 'agent:models'
+  | 'agent:limits'
   | 'agent:setMode'
   | 'agent:remove'
   | 'agent:commands'

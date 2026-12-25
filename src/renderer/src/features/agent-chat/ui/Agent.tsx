@@ -31,7 +31,11 @@ import {
 } from '@/shared/ui/primitives/dialog'
 import { Input } from '@/shared/ui/primitives/input'
 import { Transcript as KitTranscript } from '@/features/agent-chat/ui/Transcript'
-import { SystemNote, type MessageBubbleEditState } from '@/features/agent-chat/ui/Messages'
+import {
+  MessageBubble,
+  SystemNote,
+  type MessageBubbleEditState
+} from '@/features/agent-chat/ui/Messages'
 import { buildUrl } from '@/shared/lib/urls'
 import { useAvailability } from '@/entities/availability/model/availability'
 import { useBuild, useShow } from '@/entities/build/model/builds'
@@ -148,8 +152,7 @@ function BuildAgent({ build }: { build: string }): ReactElement {
         setPanel('context')
         break
       case 'model':
-        if (running) toast.info('Wait for the current turn to finish before choosing a model.')
-        else setPanel('model')
+        setPanel('model')
         break
       case 'rename':
         if (args) void rename(args)
@@ -237,11 +240,7 @@ function BuildAgent({ build }: { build: string }): ReactElement {
         inputRef={inputRef}
         modelOpen={panel === 'model'}
         setModelOpen={(open) => setPanel(open ? 'model' : null)}
-        meter={
-          state.context && (
-            <ContextRing context={state.context} onClick={() => setPanel('context')} />
-          )
-        }
+        meter={<ContextRing context={state.context} onClick={() => setPanel('context')} />}
       />
       {panel === 'context' && (
         <ContextDialog
@@ -366,6 +365,7 @@ function ActiveTranscript({
   const engine = !!useAvailability().data?.features.engine.ok
   const session = useThread((t) => t.session)
   const items = useThread((t) => t.items)
+  const steers = useThread((t) => t.steers)
   const asks = useThread((t) => t.asks)
   const hasOlderHistory = useThread((t) => !!t.hasOlderHistory)
   const loadingOlderHistory = useThread((t) => !!t.loadingOlderHistory)
@@ -374,6 +374,8 @@ function ActiveTranscript({
   const sibling = useSiblingBusy()
   const loading = useAgent((s) => s.loading)
   const working = busy(state)
+  const compacting = useThread((t) => !!t.compacting)
+  const startedAt = useThread((t) => t.runStartedAt)
   const ref = session ? { provider: state.provider, id: session } : null
   const [editTarget, setEditTarget] = useState<{
     threadId: string
@@ -417,7 +419,7 @@ function ActiveTranscript({
     await forkThread(ref, build, item.point).finally(() => setForking(false))
   }
 
-  const last = items.findLast((i) => i.kind === 'user')
+  const last = items.findLast((i) => i.kind === 'user' && !i.steer)
   return (
     <Transcript
       owner={{ id, build, state, session }}
@@ -428,6 +430,8 @@ function ActiveTranscript({
       items={items}
       asks={asks}
       working={working}
+      compacting={compacting}
+      startedAt={startedAt}
       hasOlderHistory={hasOlderHistory}
       loadingOlderHistory={loadingOlderHistory}
       onLoadOlderHistory={hasOlderHistory ? () => void loadOlderHistory(id) : undefined}
@@ -495,6 +499,16 @@ function ActiveTranscript({
         )
       }
     >
+      {steers?.map((s) => (
+        <MessageBubble
+          key={s.id}
+          steer="waiting"
+          timestamp={s.timestamp}
+          attachments={s.attachments?.map((path) => ({ path, url: buildUrl(path) }))}
+        >
+          {s.text}
+        </MessageBubble>
+      ))}
       {sibling && (
         <SystemNote>
           Another thread is working on {displayName} too; their edits can collide.
@@ -539,6 +553,8 @@ export function Transcript({
   items,
   asks,
   working = false,
+  compacting,
+  startedAt,
   hasOlderHistory = false,
   loadingOlderHistory = false,
   onLoadOlderHistory,
@@ -562,6 +578,8 @@ export function Transcript({
   items: Item[]
   asks: PermissionAsk[]
   working?: boolean
+  compacting?: boolean
+  startedAt?: number
   hasOlderHistory?: boolean
   loadingOlderHistory?: boolean
   onLoadOlderHistory?: () => void
@@ -593,6 +611,8 @@ export function Transcript({
       items={items}
       asks={asks}
       working={working}
+      compacting={compacting}
+      startedAt={startedAt}
       hasOlderHistory={hasOlderHistory}
       loadingOlderHistory={loadingOlderHistory}
       onLoadOlderHistory={onLoadOlderHistory}

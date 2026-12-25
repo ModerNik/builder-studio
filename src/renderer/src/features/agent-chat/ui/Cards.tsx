@@ -2,7 +2,6 @@ import { useId, type ReactElement, type ReactNode } from 'react'
 import { ShieldAlert, ShieldQuestion } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
 import { cn } from '@/shared/lib/utils'
-import { formatElapsed, useElapsed } from '@/shared/ui/common/time'
 import { Tip } from '@/shared/ui/common/Tip'
 
 export { PlanCard } from './PlanCard'
@@ -110,28 +109,5 @@ export function CommandPreview({ children }: { children: string }): ReactElement
     <pre className="max-h-48 overflow-auto rounded-md border border-border-subtle bg-surface-sunken p-2 font-mono text-sm break-words whitespace-pre-wrap text-fg select-text">
       {children}
     </pre>
-  )
-}
-
-export function WorkingIndicator({
-  label,
-  startedAt,
-  className
-}: {
-  label: string
-  startedAt: number
-  className?: string
-}): ReactElement {
-  const s = useElapsed(startedAt)
-  return (
-    <div role="status" className={cn('flex items-center gap-2.5 px-1.5 py-0.5 text-sm', className)}>
-      <span aria-hidden className="working-dot" />
-      <span className="shimmer font-medium">{label}…</span>
-      {s > 0 && (
-        <span aria-hidden className="font-mono text-xs text-fg-muted tabular-nums">
-          {formatElapsed(s)}
-        </span>
-      )}
-    </div>
   )
 }

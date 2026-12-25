@@ -97,6 +97,16 @@ it('discovers models, connects Studio MCP and resumes only in the owning build',
         update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
       }
     })
+  // thoughts and replies share one stream without ids
+  for (const [sessionUpdate, text] of [
+    ['agent_thought_chunk', 'Look '],
+    ['agent_thought_chunk', 'first'],
+    ['agent_message_chunk', 'Then answer']
+  ])
+    stub.receive({
+      method: 'session/update',
+      params: { sessionId: id, update: { sessionUpdate, content: { type: 'text', text } } }
+    })
   stub.receive({
     method: 'session/update',
     params: {
@@ -110,6 +120,8 @@ it('discovers models, connects Studio MCP and resumes only in the owning build',
   expect(await agent.history(id)).toMatchObject([
     { type: 'user' },
     { type: 'text', text: 'Hello' },
+    { type: 'text', text: 'Look first', thought: true },
+    { type: 'text', text: 'Then answer' },
     { type: 'tool', name: 'Read' },
     { type: 'turn-end', error: false }
   ])
@@ -122,6 +134,47 @@ it('discovers models, connects Studio MCP and resumes only in the owning build',
     'session/resume',
     expect.objectContaining({ sessionId: id })
   )
+  agent.close()
+})
+it('steers with a second prompt and ends the turn when both are answered', async () => {
+  const agent = setup()
+  await agent.send(turn)
+  const endFirst = stub.complete
+  await agent.steer({ ...turn, text: 'Use spruce', steer: 'steer-1' })
+  expect(stub.request).toHaveBeenLastCalledWith('session/prompt', {
+    sessionId: id,
+    prompt: [{ type: 'text', text: 'Use spruce' }]
+  })
+  expect(stub.emit).toHaveBeenCalledWith('agent:msg', {
+    type: 'steer',
+    id: 'steer-1',
+    state: 'read'
+  })
+  endFirst()
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(agent.state.status).toBe('running')
+  stub.complete()
+  await vi.waitFor(() => expect(agent.state.status).toBe('idle'))
+  expect(await agent.history(id)).toMatchObject([
+    { type: 'user', text: 'Hi' },
+    { type: 'user', text: 'Use spruce', steer: true },
+    { type: 'turn-end' }
+  ])
+  agent.close()
+})
+it('leaves the running turn on its model and starts the next one with the new pick', async () => {
+  const agent = setup()
+  await agent.send(turn)
+  stub.request.mockClear()
+  await agent.configure('other', null)
+  expect(stub.request).not.toHaveBeenCalled()
+  stub.complete()
+  await vi.waitFor(() => expect(agent.state.status).toBe('idle'))
+  await agent.send({ ...turn, model: 'other', resume: { provider: turn.provider, id } })
+  expect(stub.request).toHaveBeenCalledWith('session/set_model', {
+    sessionId: id,
+    modelId: 'other'
+  })
   agent.close()
 })
 it('allows only one action and cancels outstanding permissions on stop', async () => {

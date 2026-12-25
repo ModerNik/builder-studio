@@ -119,12 +119,7 @@ export function registerAgent(ctx: IpcContext, handle: Handle): void {
     (a) =>
       agent.rewind(a.ref, a.build, a.point, a.files, () => {
         idle(a.build)
-        if (
-          Object.values(variants.state()).some(
-            (v) => v.build === a.build && (v.status === 'running' || v.status === 'starting')
-          )
-        )
-          throw new Error('Wait for variants on this build to finish.')
+        if (variants.busy(a.build)) throw new Error('Wait for variants on this build to finish.')
       })
   )
   handle('agent:rename', z.object({ ref: SessionRefSchema, title: z.string().min(1) }), (a) =>
@@ -132,6 +127,7 @@ export function registerAgent(ctx: IpcContext, handle: Handle): void {
   )
   handle('agent:remove', SessionRefSchema, (ref) => agent.remove(ref))
   handle('agent:models', ProviderSchema, (provider) => agent.models(provider))
+  handle('agent:limits', ProviderSchema, (provider) => agent.limits(provider))
   handle('agent:commands', z.object({ provider: ProviderSchema, thread: thread.nullable() }), (a) =>
     agent.commands(a.provider, a.thread)
   )

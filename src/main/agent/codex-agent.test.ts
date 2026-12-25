@@ -344,6 +344,17 @@ describe('Codex app-server provider', () => {
     )
   })
 
+  it('keeps a variant session with its lane after a turn, so a follow-up resumes it', async () => {
+    const t = setup('codex', 'A')
+    await t.agent.send(t.send)
+    t.complete()
+    await expect(t.agent.send({ ...t.send, resume: { provider: 'codex', id: ID } })).resolves.toBe(
+      'turn-1'
+    )
+    expect(await t.agent.sessions('tower')).toEqual([])
+    expect((await t.agent.sessions('tower#A')).map((s) => s.id)).toEqual([ID])
+  })
+
   it('forks sessions, manages server lifecycle on fork, and toggles MCP servers', async () => {
     const t = setup()
     await t.agent.send(t.send)
@@ -403,6 +414,41 @@ describe('Codex app-server provider', () => {
     vi.mocked(t.conn.request).mockResolvedValueOnce(turns)
     await expect(t.agent.fork(ID, t.send.build, 'two')).resolves.toBe(ID2)
     expect(t.conn.request).toHaveBeenLastCalledWith('thread/fork', { threadId: ID })
+  })
+
+  it('steers the running turn, except with a skill, and drops what Codex never read', async () => {
+    const t = setup()
+    const steer = (id: string, text = 'use $MCB_PYTHON'): Promise<void> =>
+      t.agent.steer({ ...t.send, text, steer: id })
+    await expect(steer('early')).rejects.toThrow('No turn is running.')
+    await t.agent.send(t.send)
+    await steer('one')
+    expect(t.callsFor('turn/steer')).toEqual([
+      {
+        threadId: ID,
+        expectedTurnId: 'turn-1',
+        clientUserMessageId: 'one',
+        input: [{ type: 'text', text: 'use $MCB_PYTHON', text_elements: [] }]
+      }
+    ])
+    await expect(steer('skill', 'use $castle')).rejects.toThrow(/Skills start with a new turn/)
+    await steer('two')
+    const read = { type: 'userMessage', id: 'item', clientId: 'one', content: [] }
+    t.notify('item/started', { item: read })
+    t.notify('item/completed', { item: read })
+    t.complete()
+    expect(t.messages().filter((m) => m.type === 'steer')).toEqual([
+      { type: 'steer', id: 'one', state: 'read' },
+      { type: 'steer', id: 'two', state: 'dropped' }
+    ])
+
+    const [turn] = mkTurns('one').data as { items: Record<string, unknown>[] }[]
+    turn.items.push({ ...turn.items[0], id: 'steer' })
+    vi.mocked(t.conn.request).mockResolvedValueOnce({ data: [turn], nextCursor: null })
+    expect((await t.agent.history(ID)).filter((m) => m.type === 'user')).toEqual([
+      { type: 'user', id: 'message:one', text: 'one', point: 'one' },
+      { type: 'user', id: 'steer', text: 'one', steer: true }
+    ])
   })
 
   it('sends attachments, $skills and plan mode, then switches the thread back to auto', async () => {
@@ -483,6 +529,57 @@ describe('Codex app-server provider', () => {
     expect(await t.agent.models()).toMatchObject([
       { speeds: [{ value: 'priority', name: 'Fast', description: 'Quicker' }] }
     ])
+  })
+
+  it('changes only the speed of a running turn, and steers even when Codex refuses that', async () => {
+    const t = setup()
+    await t.agent.send(t.send)
+    await t.agent.configure('gpt', 'high', 'priority')
+    expect(t.callsFor('thread/settings/update')).toEqual([
+      { threadId: ID, serviceTier: 'priority' }
+    ])
+    expect(t.agent.state).toMatchObject({ effort: null, speed: 'priority' })
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.mocked(t.conn.request).mockRejectedValueOnce(new Error('unknown method'))
+    await t.agent.steer({ ...t.send, steer: 'one' })
+    expect(error).toHaveBeenCalledOnce()
+    error.mockRestore()
+    expect(t.callsFor('turn/steer')).toHaveLength(1)
+    t.complete()
+    await t.agent.send({ ...t.send, model: 'gpt', effort: 'high' })
+    expect(t.callsFor('turn/start').at(-1)).toMatchObject({
+      model: 'gpt',
+      effort: 'high',
+      serviceTier: 'default'
+    })
+  })
+
+  it('reads plan limits per window, and none for Ollama', async () => {
+    const plan = {
+      limitId: 'codex',
+      limitName: null,
+      primary: { usedPercent: 43, windowDurationMins: 300, resetsAt: 1_798_164_102 },
+      secondary: { usedPercent: 57, windowDurationMins: 10_080, resetsAt: null },
+      planType: 'plus'
+    }
+    const extra = { ...plan, limitName: 'Spark', secondary: null }
+    const weekly = { name: 'Weekly limit', used: 57, resetsAt: null }
+    const short = { name: '5-hour limit', used: 43, resetsAt: 1_798_164_102_000 }
+    const read = (reply: object): Promise<unknown> =>
+      setup('codex', null, { 'account/rateLimits/read': reply }).agent.limits()
+    await expect(read({ rateLimits: plan, rateLimitsByLimitId: null })).resolves.toEqual({
+      plan: 'Plus',
+      limits: [short, weekly]
+    })
+    await expect(
+      read({ rateLimits: plan, rateLimitsByLimitId: { codex: plan, spark: extra } })
+    ).resolves.toEqual({
+      plan: 'Plus',
+      limits: [short, weekly, { ...short, name: '5-hour limit, Spark' }]
+    })
+    const ollama = setup('ollama')
+    await expect(ollama.agent.limits()).resolves.toEqual({ plan: null, limits: [] })
+    expect(ollama.callsFor('account/rateLimits/read')).toEqual([])
   })
 
   it('lists skills and MCP servers, archives sessions, keeps .mcp.json secrets off argv, and reports broken .mcp.json', async () => {
@@ -587,7 +684,13 @@ describe('Codex app-server provider', () => {
     expect(t.queue.list()).toEqual([])
     expect(t.agent.pending()).toEqual([])
     t.notify('turn/completed', { turn: { id: 'turn-1', status: 'interrupted' } })
-    expect(t.agent.state.status).toBe('idle')
+    expect(t.agent.state).toMatchObject({ status: 'idle', error: null })
+    expect(t.messages()).toContainEqual({
+      type: 'turn-end',
+      id: 'turn-1',
+      text: 'Stopped',
+      error: false
+    })
     t.failed(new Error('fixture crashed'))
     expect(t.agent.state).toMatchObject({ status: 'off', error: 'fixture crashed' })
   })

@@ -31,6 +31,7 @@ import {
   type ChatCommand,
   type ChatCommandResult
 } from '../model/commands'
+import { usageTone } from '../model/limits'
 import { AttachmentChip, type Attachment } from './Messages'
 
 export type Option = { value: string; label: string; description?: string; icon?: ReactNode }
@@ -95,46 +96,54 @@ function Picker({
   )
 }
 
+const RING_TONE = {
+  accent: 'stroke-primary-solid',
+  warning: 'stroke-warning-solid',
+  danger: 'stroke-danger-solid'
+}
+
 /** How full the model's context is; opens the details. */
 export function ContextRing({
   context,
   onClick
 }: {
-  context: { tokens: number; max: number }
+  context: { tokens: number; max: number } | null // null until the provider reports it
   onClick: () => void
-}): ReactElement | null {
-  if (!context.max) return null
-  const ratio = Math.min(1, Math.max(0, context.tokens / context.max))
+}): ReactElement {
+  const known = !!context?.max
+  const ratio = known ? Math.min(1, Math.max(0, context.tokens / context.max)) : 0
   const pct = Math.round(ratio * 100)
   const circumference = 2 * Math.PI * 6
   const ring = { cx: 8, cy: 8, r: 6, fill: 'none', strokeWidth: 2 }
   return (
     <Tip
-      label={`Context: ${pct}% used, ${context.tokens.toLocaleString()} of ${context.max.toLocaleString()} tokens`}
+      label={
+        known
+          ? `Context: ${pct}% used, ${context.tokens.toLocaleString()} of ${context.max.toLocaleString()} tokens`
+          : 'Context: nothing reported yet'
+      }
     >
       <Button
         type="button"
         variant="ghost"
-        size="icon-sm"
-        aria-label={`Context usage ${pct} percent`}
+        size="sm"
+        aria-label={known ? `Context usage ${pct} percent` : 'Context usage, nothing reported yet'}
+        className="px-1.5! text-xs tabular-nums"
         onClick={onClick}
       >
         <svg className="-rotate-90" viewBox="0 0 16 16" aria-hidden>
           <circle {...ring} className="stroke-surface-active" />
-          <circle
-            {...ring}
-            className={
-              pct >= 90
-                ? 'stroke-danger-solid'
-                : pct >= 75
-                  ? 'stroke-warning-solid'
-                  : 'stroke-primary-solid'
-            }
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={circumference * (1 - ratio)}
-          />
+          {ratio > 0 && (
+            <circle
+              {...ring}
+              className={RING_TONE[usageTone(pct)]}
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={circumference * (1 - ratio)}
+            />
+          )}
         </svg>
+        <span className="@max-[21rem]:hidden">{known ? `${pct}%` : '–'}</span>
       </Button>
     </Tip>
   )
@@ -146,6 +155,7 @@ export function Composer({
   onSend,
   onStop,
   running = false,
+  steerable = false,
   disabledReason,
   waiting = false,
   disabledAction,
@@ -177,6 +187,8 @@ export function Composer({
   onSend: (text: string) => void
   onStop: () => void
   running?: boolean
+  /** The running turn takes messages: Send joins Stop once there is text. */
+  steerable?: boolean
   disabledReason?: string
   /** The disabled reason is a short wait, so it shows a spinner. */
   waiting?: boolean
@@ -214,7 +226,7 @@ export function Composer({
   initialText?: string
   variant?: 'default' | 'compact'
   placeholder?: string
-  /** Beside Send: the context usage ring. */
+  /** Beside Send: the context usage ring and its percentage. */
   meter?: ReactNode
   className?: string
 }): ReactElement {
@@ -286,8 +298,10 @@ export function Composer({
   const describedBy = [disabledReason ? `${id}-why` : '', showGhost ? `${id}-suggestion` : '']
     .filter(Boolean)
     .join(' ')
+  const steering = running && steerable && !selected
   const canSend =
-    (!!text.trim() && (selected || (!running && !uploading && !disabledReason))) || showGhost
+    (!!text.trim() && (selected || ((!running || steerable) && !uploading && !disabledReason))) ||
+    showGhost
   const sigil = sigils[0]
   const hasCommands = Boolean(onCommand || commands.length > 0)
 
@@ -567,7 +581,9 @@ export function Composer({
                 : running
                   ? compact
                     ? 'Working…'
-                    : 'The assistant is working…'
+                    : steerable
+                      ? 'Steer the assistant while it works'
+                      : 'The assistant is working…'
                   : (placeholder ??
                     `Ask the assistant (Enter sends, Shift Enter for a new line, ${sigil} for skills)`)
             }
@@ -667,7 +683,20 @@ export function Composer({
             {modelPicker}
             <span className="flex-1" />
             {meter}
-            {running ? (
+            {(!running || (steerable && !!text.trim())) && (
+              <Tip label={steering ? 'Steer (Enter)' : 'Send (Enter)'}>
+                <Button
+                  size="icon-sm"
+                  aria-label={steering ? 'Steer' : 'Send'}
+                  className="ml-1 disabled:bg-surface-active disabled:text-fg-muted disabled:opacity-100"
+                  disabled={!canSend}
+                  onClick={send}
+                >
+                  <ArrowUp aria-hidden className="size-4.5" />
+                </Button>
+              </Tip>
+            )}
+            {running && (
               <Tip label="Stop">
                 <Button
                   size="icon-sm"
@@ -677,18 +706,6 @@ export function Composer({
                   onClick={onStop}
                 >
                   <Square aria-hidden className="size-3.5 fill-current" />
-                </Button>
-              </Tip>
-            ) : (
-              <Tip label="Send (Enter)">
-                <Button
-                  size="icon-sm"
-                  aria-label="Send"
-                  className="ml-1 disabled:bg-surface-active disabled:text-fg-muted disabled:opacity-100"
-                  disabled={!canSend}
-                  onClick={send}
-                >
-                  <ArrowUp aria-hidden className="size-4.5" />
                 </Button>
               </Tip>
             )}

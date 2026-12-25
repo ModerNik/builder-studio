@@ -21,7 +21,6 @@ import type {
   ViewerPick
 } from '@/entities/viewer/ui/BuildViewer'
 import { useBlockRegistry } from '@/entities/block/model/blocks'
-import { useBlockIcons } from '@/entities/block/model/icons'
 import { useBlockPicks } from '@/entities/block/model/recent'
 import { fullState, parseState, type BlockInfo } from '@/entities/block/model/registry'
 import { blockColor, useBlockColor, useBlockColors } from '@/entities/build/model/blocks'
@@ -95,7 +94,6 @@ export interface BlockEditor {
   jumpTo: (cursor: number) => void
   discard: () => void
   save: SaveState
-  icon: (state: string) => string | undefined
   color: (id: string) => string | null
   recent: string[]
   favorites: string[]
@@ -135,7 +133,6 @@ export function useBlockEditor({
   hasVersion,
   newest,
   minecraftVersion,
-  pack,
   onSelect,
   selectParts = false
 }: {
@@ -149,13 +146,11 @@ export function useBlockEditor({
   hasVersion: boolean
   newest: boolean
   minecraftVersion: string
-  pack: string | null | undefined
   onSelect?: (p: ViewerPick) => void
   /** Colored by parts: Select clicks only pick parts and leave no block or box selected. */
   selectParts?: boolean
 }): BlockEditor {
   const registry = useBlockRegistry(minecraftVersion)
-  const icon = useBlockIcons(pack)
   const color = useBlockColor()
   const colors = useBlockColors().data
   const picks = useBlockPicks()
@@ -730,7 +725,6 @@ export function useBlockEditor({
         [...useEdits.getState().history.layer.keys()].map((k) => [k, undefined])
       ),
     save,
-    icon,
     color,
     recent: picks.recent,
     favorites: picks.favorites,

@@ -1,108 +1,36 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { THREE, type Resources } from '@/entities/viewer/lib/render'
-import { acquirePack, releasePack } from '@/entities/viewer/lib/pack'
-import { BUCKETS, Mesher, disposeChunkGeometry } from '@/entities/viewer/lib/render/mesher'
-import { CUTOUT, OPAQUE } from '@/entities/viewer/lib/render/resources'
+import type { IconBatch } from './icons.worker'
 
-const SIZE = 64
-const STRIDE = 11 // the mesher's vertex layout: position, normal, uv, color
-const BUDGET = 8 // milliseconds of drawing per frame
-const IDLE_MS = 10_000
-// the game shades faces by direction: top, bottom, north and south, east and west
-const shade = (ny: number, nz: number): number =>
-  ny > 0.5 ? 1 : ny < -0.5 ? 0.5 : Math.abs(nz) > 0.5 ? 0.8 : 0.6
+const IDLE_MS = 30_000
 
-let gl: THREE.WebGLRenderer | null = null
-let idle: ReturnType<typeof setTimeout> | undefined
-function releaseSoon(): void {
-  clearTimeout(idle)
-  idle = setTimeout(() => {
-    gl?.dispose()
-    gl?.forceContextLoss()
-    gl = null
-  }, IDLE_MS)
-}
-const scene = new THREE.Scene()
-// the game's inventory angle: 30° down, from the south-east, so south shows left and east right
-const camera = new THREE.OrthographicCamera(-0.85, 0.85, 0.85, -0.85, 0.1, 10)
-camera.position.set(Math.SQRT1_2 * Math.cos(Math.PI / 6), 0.5, Math.SQRT1_2 * Math.cos(Math.PI / 6))
-camera.position.multiplyScalar(4)
-camera.lookAt(0, 0, 0)
-
-function draw(res: Resources, materials: THREE.Material[], state: string): string {
-  clearTimeout(idle)
-  gl ??= new THREE.WebGLRenderer({ alpha: true, antialias: true })
-  gl.setSize(SIZE, SIZE, false)
-  gl.outputColorSpace = THREE.LinearSRGBColorSpace // the viewer's look: raw texels times the shade
-  gl.setClearColor(0x000000, 0)
-  const group = new THREE.Group()
-  new Mesher(
-    { min: [0, 0, 0], size: [1, 1, 1], palette: ['minecraft:air', state], data: Uint16Array.of(1) },
-    res,
-    null
-  ).rebuild(group, materials, [[0, 0, 0]])
-  if (!group.children.length) return '' // nothing to draw (air, light, barrier)
-  for (const m of group.children as THREE.Mesh[]) {
-    const d = (m.geometry.getAttribute('color') as THREE.InterleavedBufferAttribute).data
-      .array as Float32Array
-    for (let i = 0; i < d.length; i += STRIDE) {
-      const k = shade(d[i + 4], d[i + 5])
-      d[i + 8] *= k
-      d[i + 9] *= k
-      d[i + 10] *= k
-    }
-  }
-  scene.add(group)
-  gl.render(scene, camera)
-  scene.remove(group)
-  for (const m of group.children as THREE.Mesh[]) disposeChunkGeometry(m.geometry)
-  // read in the same task as the render, so the drawing buffer needs no preserving
-  return gl.domElement.toDataURL('image/png')
-}
-
-class Painter {
+/** Draws one pack's icons in a worker with its own copy of the pack, so the app never waits for them. */
+export class Painter {
   private urls = new Map<string, string>()
-  private queue = new Set<string>()
+  private asked = new Set<string>() // not drawn yet
   private listeners = new Set<() => void>()
-  private res: Resources | null = null
-  private materials: THREE.Material[] = []
-  private frame: number | null = null
+  private worker: Worker | null = null
+  private idle: ReturnType<typeof setTimeout> | undefined
   private users = 0
-  /** The lookup hooks hand out: a new function after each drawn batch, so memoized callers ask again. */
-  lookup = (state: string): string | undefined => this.get(state)
 
-  attach(res: Resources): void {
-    if (this.res === res) return
-    this.res = res
-    this.materials = BUCKETS.map(
-      (k) =>
-        new THREE.MeshBasicMaterial({
-          map: res.texture,
-          vertexColors: true,
-          alphaTest: k === CUTOUT ? 0.5 : k === OPAQUE ? 0 : 0.01,
-          transparent: k !== OPAQUE && k !== CUTOUT
-        })
-    )
-    this.schedule()
-  }
+  constructor(private pack: string) {}
+
   retain(): void {
     this.users++
+    if (this.asked.size) this.start()
   }
-  /** With no picker left, let the pack go; the drawn icons stay. */
+  /** With no picker left, stop drawing; the drawn icons stay. */
   release(): void {
-    if (--this.users) return
-    if (this.frame !== null) cancelAnimationFrame(this.frame)
-    this.frame = null
-    this.res = null
-    this.materials.forEach((m) => m.dispose())
-    this.materials = []
-    releaseSoon()
+    if (!--this.users) this.stop()
   }
+  /** Asks for the icon when it isn't drawn yet. */
   get(state: string): string | undefined {
     const url = this.urls.get(state)
-    if (url === undefined && !this.queue.has(state)) {
-      this.queue.add(state)
-      this.schedule()
+    if (url === undefined && !this.asked.has(state)) {
+      this.asked.add(state)
+      if (this.worker) {
+        clearTimeout(this.idle)
+        this.worker.postMessage(state)
+      } else if (this.users) this.start()
     }
     return url
   }
@@ -110,57 +38,60 @@ class Painter {
     this.listeners.add(cb)
     return () => this.listeners.delete(cb)
   }
-  private schedule(): void {
-    if (this.frame !== null || !this.res || !this.queue.size) return
-    this.frame = requestAnimationFrame(() => {
-      this.frame = null
-      const start = performance.now()
-      for (const state of this.queue) {
-        if (performance.now() - start > BUDGET) break
-        this.queue.delete(state)
-        let url = ''
-        try {
-          url = draw(this.res!, this.materials, state)
-        } catch (e) {
-          console.warn(`block icon: ${state}`, e)
-        }
-        this.urls.set(state, url)
-      }
-      this.notify()
-      this.schedule()
-    })
+  private start(): void {
+    if (this.worker) return
+    const worker = new Worker(new URL('./icons.worker.ts', import.meta.url), { type: 'module' })
+    this.worker = worker
+    const fail = (e: unknown): void => {
+      console.warn('block icons', e)
+      if (this.worker === worker) this.stop()
+    }
+    worker.onmessage = ({ data }: MessageEvent<IconBatch>) => this.drawn(data)
+    worker.onerror = (e) => fail(e.message)
+    for (const state of this.asked) worker.postMessage(state)
+    fetch(this.pack)
+      .then((r) => {
+        if (!r.ok) throw new Error(`texture pack: ${r.status}`)
+        return r.arrayBuffer()
+      })
+      .then((zip) => worker.postMessage(zip, [zip]))
+      .catch(fail)
   }
-  private notify(): void {
-    this.lookup = (state) => this.get(state)
+  private stop(): void {
+    clearTimeout(this.idle)
+    this.worker?.terminate()
+    this.worker = null
+  }
+  private drawn(batch: IconBatch): void {
+    for (const [state, url] of batch) {
+      this.asked.delete(state)
+      this.urls.set(state, url)
+    }
     this.listeners.forEach((cb) => cb())
-    if (!this.queue.size) releaseSoon()
+    clearTimeout(this.idle)
+    if (!this.asked.size) this.idle = setTimeout(() => this.stop(), IDLE_MS)
   }
 }
 
 const painters = new Map<string, Painter>()
-const NONE = { subscribe: () => () => {}, lookup: (): undefined => undefined }
+const never = (): (() => void) => () => {}
 
-/** A lookup of block icons drawn with the texture pack at `pack` (an mcpack:// URL); undefined while one is
- *  being drawn or without a pack, '' for a block that draws nothing. */
-export function useBlockIcons(
-  pack: string | null | undefined
-): (state: string) => string | undefined {
+/** Keeps the icons of the texture pack at `pack` (an mcpack:// URL) being drawn while the caller is mounted. */
+export function useBlockIcons(pack: string | null | undefined): Painter | undefined {
   let painter = pack ? painters.get(pack) : undefined
-  if (pack && !painter) painters.set(pack, (painter = new Painter()))
+  if (pack && !painter) painters.set(pack, (painter = new Painter(pack)))
   useEffect(() => {
-    if (!pack || !painter) return
-    let live = true
+    if (!painter) return
     painter.retain()
-    acquirePack(pack).then(
-      (res) => live && painter.attach(res),
-      () => {}
-    )
-    return () => {
-      live = false
-      releasePack(pack)
-      painter.release()
-    }
-  }, [pack, painter])
-  const p = painter ?? NONE
-  return useSyncExternalStore(p.subscribe, () => p.lookup)
+    return () => painter.release()
+  }, [painter])
+  return painter
+}
+
+/** One icon's URL: undefined while it is being drawn or without `icons`, '' for a block that draws nothing.
+ *  Only the caller re-renders when the icon arrives, so use it in the component that shows the image. */
+export function useBlockIcon(icons: Painter | undefined, state = ''): string | undefined {
+  return useSyncExternalStore(icons?.subscribe ?? never, () =>
+    state ? icons?.get(state) : undefined
+  )
 }
