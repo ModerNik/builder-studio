@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
   Channel,
   ContractChannel,
@@ -167,7 +167,13 @@ const studio: StudioApi = {
     commands: (provider, thread) => invoke('agent:commands', { provider, thread }),
     mcp: (thread) => invoke('agent:mcp', thread),
     mcpToggle: (thread, name, enabled) => invoke('agent:mcpToggle', { thread, name, enabled }),
-    attach: (build, name, data) => invoke('agent:attach', { build, name, data }),
+    // main copies a file from disk itself, so its size never has to fit in memory
+    attach: async (build, name, file) =>
+      invoke('agent:attach', {
+        build,
+        name,
+        source: webUtils.getPathForFile(file) || new Uint8Array(await file.arrayBuffer())
+      }),
     onMsg: (cb) => on('agent:msg', cb),
     onState: (cb) => on('agent:state', cb),
     onAsk: (cb) => on('agent:ask', cb)

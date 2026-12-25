@@ -358,7 +358,7 @@ export class AgentService {
 
   private content(a: AgentSend): SDKUserMessage['message']['content'] {
     const root = this.d.settings().workspace
-    const { images, files } = splitAttachments(a.attachments ?? [])
+    const { images, files } = splitAttachments(root, a.attachments ?? [])
     for (const f of files) toolPath(root, f)
     const text = a.text + filesText(files)
     if (!images.length) return text
