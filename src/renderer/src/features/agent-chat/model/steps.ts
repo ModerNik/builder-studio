@@ -28,7 +28,7 @@ const KINDS: [RegExp, StepKind][] = [
   [/^(WebFetch|WebSearch|webSearch)$/, 'web'],
   [/^TodoWrite$/, 'todo'],
   [/^ExitPlanMode$/, 'plan'],
-  [/^(AskUserQuestion|request_user_input)$/, 'question'],
+  [/^(AskUserQuestion|request_user_input|(?:mcp__studio__)?ask_questions)$/, 'question'],
   [/^(Agent|Task|collabAgentToolCall)$/, 'agent'],
   [/^mcp__/, 'mcp']
 ]
@@ -74,6 +74,16 @@ export const viewedImages = (steps: readonly Step[]): string[] => [
     )
   )
 ]
+
+export const isShowRenders = (name: string): boolean => /^(?:mcp__.+__)?(?:show_)?sheet$/.test(name)
+
+/** The renders a finished show_sheet call put in the chat. Calls saved by older versions have one `path`. */
+export const shownRenders = (i: Item): string[] =>
+  i.kind === 'tool' && isShowRenders(i.name) && i.result !== undefined && !i.error
+    ? [i.input.paths ?? i.input.path]
+        .flat()
+        .filter((p): p is string => typeof p === 'string' && IMAGE.test(p))
+    : []
 
 const mcpParts = (name: string): [server: string, tool: string] => {
   const m = /^mcp__(.+?)__(.+)$/.exec(name)
@@ -206,11 +216,26 @@ export const lineCounts = ({ name, input }: ToolCall): { added: number; removed:
   removed: name === 'Edit' ? lines(input.old_string) : 0
 })
 
-/**
- * Each asked question with what the user answered, read back from the tool's `"question"="answer"` result.
- * shortcut: an answer that contains a quote mark is cut there, needs answers kept as data to do better.
- */
 export function questionAnswers(t: Tool): { question: string; answer: string | null }[] {
+  if (t.name !== 'AskUserQuestion') {
+    try {
+      const { answers } = JSON.parse(t.result ?? '')
+      if (!Array.isArray(answers)) return []
+      return answers.flatMap((a) =>
+        typeof a?.question === 'string' && Array.isArray(a.answer)
+          ? [
+              {
+                question: a.question,
+                answer: a.answer.filter((v: unknown) => typeof v === 'string').join(', ') || null
+              }
+            ]
+          : []
+      )
+    } catch {
+      return []
+    }
+  }
+  // Claude's native tool writes a list of "question"="answer" pairs in prose.
   const asked = Array.isArray(t.input.questions) ? t.input.questions : []
   return asked.flatMap((q) => {
     if (typeof q?.question !== 'string') return []

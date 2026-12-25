@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type {
   Channel,
   ContractChannel,
@@ -122,6 +122,7 @@ const studio: StudioApi = {
     saveBatch: (files) => invoke('render:saveBatch', { files }),
     saveBuildPreview: (build, versionPath, kind, data) =>
       invoke('render:saveBuildPreview', { build, versionPath, kind, data }),
+    views: (path) => invoke('render:views', path),
     reveal: (path) => invoke('render:reveal', path)
   },
   app: {
@@ -167,7 +168,13 @@ const studio: StudioApi = {
     commands: (provider, thread) => invoke('agent:commands', { provider, thread }),
     mcp: (thread) => invoke('agent:mcp', thread),
     mcpToggle: (thread, name, enabled) => invoke('agent:mcpToggle', { thread, name, enabled }),
-    attach: (build, name, data) => invoke('agent:attach', { build, name, data }),
+    // main copies a file from disk itself, so its size never has to fit in memory
+    attach: async (build, name, file) =>
+      invoke('agent:attach', {
+        build,
+        name,
+        source: webUtils.getPathForFile(file) || new Uint8Array(await file.arrayBuffer())
+      }),
     onMsg: (cb) => on('agent:msg', cb),
     onState: (cb) => on('agent:state', cb),
     onAsk: (cb) => on('agent:ask', cb)
@@ -182,7 +189,8 @@ const studio: StudioApi = {
     permit: (build, lane, permit) => invoke('variants:permit', { build, lane, permit }),
     onMsg: (cb) => on('variant:msg', cb),
     onState: (cb) => on('variant:state', cb),
-    onAsk: (cb) => on('variant:ask', cb)
+    onAsk: (cb) => on('variant:ask', cb),
+    onAct: (cb) => on('variant:act', cb)
   },
   refs: {
     list: (build) => invoke('refs:list', build),
@@ -203,7 +211,8 @@ const studio: StudioApi = {
     inspect: (world) => invoke('site:inspect', world),
     readMeta: (build) => invoke('site:readMeta', build),
     saveMeta: (build, placement, updateBuildOrigin) =>
-      invoke('site:saveMeta', { build, placement, updateBuildOrigin })
+      invoke('site:saveMeta', { build, placement, updateBuildOrigin }),
+    onSaved: (cb) => on('site:saved', cb)
   },
   bridge: {
     call: async (method, params, onProgress, minecraftVersion) => {

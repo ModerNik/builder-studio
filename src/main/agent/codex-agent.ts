@@ -21,7 +21,14 @@ import {
 } from '@shared/api'
 import type { AgentDeps } from './agent'
 import { offState } from '@shared/constants'
-import { AskQueue, parseQuestions, targetInstruction, trimAnswers } from './ask-queue'
+import {
+  AskQueue,
+  parseQuestions,
+  questionInstruction,
+  questionResult,
+  targetInstruction,
+  trimAnswers
+} from './ask-queue'
 import { agentResources } from './agent-resources'
 import { DEFAULT_HISTORY_PAGE_TURNS } from './history-page'
 import {
@@ -33,11 +40,12 @@ import {
 } from './provider-config'
 import { CodexRpc, type CodexConnection, type RpcMessage } from './codex-rpc'
 import { codexEvents, type CodexItem } from './codex-events'
-import { STUDIO_TOOLS } from './mcp'
+import { LANE_TOOLS, STUDIO_TOOLS } from './mcp'
 import { pythonEnv } from '../app/settings'
 import { filesText, splitAttachments } from '../workspace/refs'
 import { isMissing, toolPath, writeAtomic } from '../workspace/paths'
 import { laneGuard } from './lanes'
+import { guard } from './permissions'
 import { codexLimits, type CodexRateLimits } from './limits'
 
 const SavedSession = z.object({
@@ -315,7 +323,7 @@ export class CodexAgent {
       throw new Error('The agent is still working. Stop it before sending another turn.')
     const s = this.d.projectSettings?.(a.build) ?? this.d.settings()
     if (!s.workspace) throw new Error('Select a workspace in Settings first.')
-    const { images, files } = splitAttachments(a.attachments ?? [])
+    const { images, files } = splitAttachments(s.workspace, a.attachments ?? [])
     for (const f of files) toolPath(s.workspace, f)
     const imagePaths = images.map((p) => toolPath(s.workspace, p))
     // lanes keep their sessions under <build>#<lane>, apart from the Agent panel's list
@@ -358,7 +366,9 @@ export class CodexAgent {
             : {
                 ...options,
                 // a lane leaves the viewer, the log and Review to the Variants screen
-                dynamicTools: this.lane ? codexTools.filter((t) => t.name === 'status') : codexTools
+                dynamicTools: this.lane
+                  ? codexTools.filter((t) => LANE_TOOLS.has(t.name))
+                  : codexTools
               }
         )
         if (epoch !== this.epoch) throw new Error('Agent start canceled')
@@ -434,7 +444,7 @@ export class CodexAgent {
     const { rpc, turn } = this
     if (!rpc || !turn || this.abort.signal.aborted) throw new Error('No turn is running.')
     const { workspace } = this.d.settings()
-    const { images, files } = splitAttachments(a.attachments ?? [])
+    const { images, files } = splitAttachments(workspace, a.attachments ?? [])
     for (const f of files) toolPath(workspace, f)
     const imagePaths = images.map((p) => toolPath(workspace, p))
     const names = new Set([...a.text.matchAll(/\$([\w:-]+)/g)].map((m) => m[1]))
@@ -485,6 +495,7 @@ export class CodexAgent {
       developerInstructions:
         agentResources(s).instructions +
         targetInstruction(build, s.minecraftVersion) +
+        questionInstruction('ask_questions', 'request_user_input') +
         (l
           ? `\nYou are parallel variant ${l}. Write only builds/<build>/<name>_${l}.<ext> files, run builds only with --name <name>_${l}, and leave git alone; anything else is declined.\n`
           : '\nUse show_in_viewer, show_sheet and request_review to work with the user. Use log_round only after approval.\n') +
@@ -632,10 +643,27 @@ export class CodexAgent {
       },
       signal
     )
-    if (p.decision !== 'allow' || !p.answers) return { answers: {} }
+    const replies = p.decision === 'allow' ? Object.fromEntries(trimAnswers(p.answers)) : {}
+    if (!signal.aborted) {
+      // Unlike dynamic tools, native requests do not arrive as a tool/result pair.
+      const key = `input:${String(input.itemId ?? id)}`
+      this.emit({
+        type: 'tool',
+        id: key,
+        name: 'request_user_input',
+        parent: null,
+        input: { questions }
+      })
+      this.emit({
+        type: 'tool-result',
+        id: key,
+        error: false,
+        text: JSON.stringify(questionResult(questions, replies))
+      })
+    }
     return {
       answers: Object.fromEntries(
-        trimAnswers(p.answers).map(([qid, answers]) => [qid, { answers }])
+        Object.entries(replies).map(([qid, answers]) => [qid, { answers }])
       )
     }
   }
@@ -646,16 +674,34 @@ export class CodexAgent {
     id: string | number,
     signal: AbortSignal
   ): Promise<unknown> {
-    if (this.lane && name !== 'status') throw new Error(`Variant ${this.lane} cannot use ${name}.`)
+    if (this.lane && !LANE_TOOLS.has(name))
+      throw new Error(`Variant ${this.lane} cannot use ${name}.`)
     const t = STUDIO_TOOLS.find((tool) => tool.name === name)
     if (!t) throw new Error(`Unknown application tool: ${name}`)
-    const input = z.object(t.shape).strict().parse(args)
-    if (t.requiresApproval) {
+    // a resumed thread keeps the tools it started with: up to 1.3.0 show_sheet took one path
+    const old = name === 'show_sheet' && z.strictObject({ path: z.string() }).safeParse(args).data
+    const input = z
+      .object(t.shape)
+      .strict()
+      .parse(old ? { paths: [old.path] } : args)
+    // Auto does not ask, but a path outside the workspace always does
+    if (
+      guard(name, input, this.d.settings().workspace) ||
+      (t.requiresApproval && this.state.mode !== 'auto')
+    ) {
       if (!(await this.approval(id, name, input, signal)))
         throw new Error(`The user denied ${name}.`)
       signal.throwIfAborted()
     }
-    return t.run(this.d.tools, input, signal)
+    return t.run(
+      {
+        ...this.d.tools,
+        questions: (questions) => this.asks.quiz(this.state.build!, questions, signal)
+      },
+      input,
+      signal,
+      this.state
+    )
   }
 
   private async receive(m: RpcMessage): Promise<void> {

@@ -39,7 +39,8 @@ added alongside the workspace's own `CLAUDE.md`, skills and hooks.
 - Type `/` (Claude) or `$` (Codex, Ollama) to pick a skill.
 - Paste images and files, or attach them with **+**. The same menu lists the commands and the items on
   the build's References board.
-- Selected parts from the Editor's Parts tab arrive as a chip and are sent with the next message.
+- Selected parts from the 3D view or the Editor's Parts tab arrive as a chip and are sent with the
+  next message.
 - Pickers in the message box: **permission mode** and the model picker below.
 
 ### Steer a running turn
@@ -69,20 +70,30 @@ A thread stays with the provider it started on: picking another one opens a new 
 unsent message along. The earlier thread stays in the thread picker. Ollama has no reasoning or speed
 setting and uses the model chosen in Settings.
 
+### Questions in chat
+
+When the assistant needs your input, **Questions for you** appears above the message box.
+Choose an option or type an answer. Recommendations are never selected automatically.
+Use **Next**, **Back** or the progress bar to move between questions.
+**Send answers** on the last question sends the batch immediately.
+**Skip question** leaves one question unanswered. **Skip & send** on the last question sends only your earlier answers.
+The assistant waits for your response even in **Auto**.
+
 ### Permission modes
 
 | Mode             | Behavior                                                                                                                    |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | **Manual**       | Asks before each edit and command                                                                                           |
 | **Accept edits** | Runs edits and commands without asking                                                                                      |
-| **Auto**         | Claude: a classifier approves calls for you and risky calls still ask. Codex and Ollama: never asks, bounded by the sandbox |
+| **Auto**         | Claude may ask before risky calls. Codex and Ollama run commands and edits within the sandbox without approval prompts      |
 | **Plan**         | Plans first and asks before it edits. **Implement plan** switches the thread to **Auto** and starts the work                |
 
 **Shift Tab** in the input cycles modes.
 
 ### Permission cards
 
-The assistant asks before every tool call except reads and the studio tools below. Each ask is a card:
+In **Manual** mode the assistant asks before every tool call except reads and the
+[studio tools](#studio-tools) not marked "asks first". Each ask is a card:
 
 - **Allow**: this call only.
 - **Always**: stores a rule such as `Bash(python builds/x/build.py check)` under `agentAllow.<build>` in
@@ -103,6 +114,8 @@ show a diff. A subagent has its own row with its steps inside.
 - While the assistant works, the row shows the current step under a running clock.
 - A finished turn folds its steps under **Worked for 1m 12s** and keeps the answer. Click the line to
   see the work again.
+- Renders appear inside the answer, next to the text about them. Click one to page through all of the
+  answer's pictures full size.
 - Every `build.py` run gets a **job card**: version, seconds, lint, block changes, and the **3D view**,
   **Compare**, **Review** and **Sheet** buttons.
 
@@ -125,9 +138,9 @@ red from 90%, and “–” until the provider reports it. Click it for the deta
 
 ### Usage limits
 
-The gauge button next to **Chat** shows how much of your plans you have used, for every connected
+The gauge button next to **Chat** shows how much of your plans you have left, for every connected
 provider, and when each limit resets. It appears once a provider is connected and gets an amber dot
-from 75% and a red one from 90% of a limit. Claude and Codex report limits; Antigravity and Ollama do not.
+when a limit has 25% left and a red one at 10%. Claude and Codex report limits; Antigravity and Ollama do not.
 
 ### Chat commands
 
@@ -170,22 +183,40 @@ and keep going in the same thread. Start another thread only when you want a fre
 
 **Brief** (the page icon in the panel header, or **Write a brief** in an empty thread) writes your text
 as `## 1. Brief (date)` in DESIGN.md (Status untouched), starts a new thread, and sends it as the first
-message. Attach references here too. Commit a build's folder with **Export → Git commit**.
+message. Attach references here too. You can also ask the assistant to write the brief. It then replaces
+the section and goes on in the same thread. Commit a build's folder with **Export → Git commit**.
 
 ## Studio tools
 
-The embedded assistant gets an in-process MCP server named `studio`:
+The embedded assistant gets an MCP server named `studio`. Ask in plain words, and it picks the tool:
 
-| Tool                         | Does                                                                 |
-| ---------------------------- | -------------------------------------------------------------------- |
-| `show_in_viewer(path)`       | Opens a `.litematic` version in the workspace view                   |
-| `show_sheet(path)`           | Shows a render sheet                                                 |
-| `status()`                   | What's open: build, version, tab, picked block, review; running jobs |
-| `request_review(...)`        | Opens Review and waits; returns the saved round when you send it     |
-| `log_round(build, markdown)` | Appends a `### Round N` gist to DESIGN.md (asks first)               |
+| Tool                          | Does                                                                                                                    |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `show_in_viewer(path)`        | Shows a `.litematic` version in the 3D view, or a notice to open it                                                     |
+| `show_sheet(paths)`           | Shows renders in the chat; click one to open it full size                                                               |
+| `status()`                    | What's open: build, version, tab, picked block, review; running jobs                                                    |
+| `ask_questions(questions)`    | Opens a quiz in the current chat and waits for your answers                                                             |
+| `request_review(...)`         | Opens Review and waits; returns the saved round when you send it                                                        |
+| `log_round(build, markdown)`  | Appends a `### Round N` gist to DESIGN.md (asks first)                                                                  |
+| `write_brief(build, brief)`   | Replaces the brief in DESIGN.md and goes on in the same thread                                                          |
+| `list_refs(build)`            | Lists the References board                                                                                              |
+| `add_ref(build, ...)`         | Adds an image (a local file or a public web address, up to 25 MB), a link or a note                                     |
+| `update_ref(build, id, ...)`  | Changes an item's note, link address or image title                                                                     |
+| `remove_ref(build, id)`       | Removes an item; its image goes to the Recycle Bin (asks first)                                                         |
+| `list_worlds()`               | Lists your Minecraft worlds                                                                                             |
+| `inspect_world(world, ...)`   | Reads the spawn, the player position and the ground heights of an area                                                  |
+| `save_location(build, ...)`   | Saves the build's place in a world, like **Save location** (asks first). It replaces existing terrain only when told to |
+| `start_variants(build, ...)`  | Drafts several directions at once on the Variants screen (asks first)                                                   |
+| `variant_status(build, ...)`  | Reads how the variants are doing, and can wait for them                                                                 |
+| `message_variant(build, ...)` | Sends a follow-up to a variant that is not running (asks first)                                                         |
+| `stop_variants(build, ...)`   | Stops one variant or all of them                                                                                        |
 
-The localhost companion server for [external agents](external-agents.md) is a separate server and is
-not given to the embedded assistant.
+"Asks first" means a [permission card](#permission-cards) in **Manual** mode. **Auto** and **Accept edits** run
+the tool without a card.
+
+Antigravity gets its tools through the localhost companion server for
+[external agents](external-agents.md), and its own permissions decide when to ask. The other providers do not
+use that server. Only embedded chats can open a quiz.
 
 ## Using an assistant outside the app
 

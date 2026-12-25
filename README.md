@@ -103,16 +103,16 @@ Installed copies check for new releases automatically and update in the backgrou
 
 Full documentation lives in [`src/renderer/src/pages/docs/content/`](src/renderer/src/pages/docs/content/README.md) and is also built into the app under **Settings → Advanced → Documentation**.
 
-| Guide                                                                                     | Covers                                                                           |
+| Guide                                                                                     | Covers                                                                                  |
 | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| [Getting started](src/renderer/src/pages/docs/content/getting-started.md)                 | Installation, first-run setup, build tools, updates                              |
-| [Workspace and files](src/renderer/src/pages/docs/content/workspace.md)                   | Workspace layout, build files, `DESIGN.md`, Git history, importing builds        |
-| [Building and viewing](src/renderer/src/pages/docs/content/building.md)                   | Gallery, 3D viewer, hand editor, Compare/Diff, Parts, Checks, keyboard shortcuts |
-| [Review, design log and export](src/renderer/src/pages/docs/content/review-and-export.md) | Visual reviews, block pins, Design log, automatic 1-button Export                |
-| [Planning tools](src/renderer/src/pages/docs/content/planning-tools.md)                   | Build location (site picker), References board, parallel Variants, Labs          |
+| [Getting started](src/renderer/src/pages/docs/content/getting-started.md)                 | Installation, first-run setup, build tools, updates                                     |
+| [Workspace and files](src/renderer/src/pages/docs/content/workspace.md)                   | Workspace layout, build files, `DESIGN.md`, Git history, importing builds               |
+| [Building and viewing](src/renderer/src/pages/docs/content/building.md)                   | Gallery, 3D viewer, hand editor, Compare/Diff, Parts, Checks, keyboard shortcuts        |
+| [Review, design log and export](src/renderer/src/pages/docs/content/review-and-export.md) | Visual reviews, block pins, Design log, automatic 1-button Export                       |
+| [Planning tools](src/renderer/src/pages/docs/content/planning-tools.md)                   | Build location (site picker), References board, parallel Variants, Labs                 |
 | [Providers](src/renderer/src/pages/docs/content/ai-assistant.md)                          | Claude, Codex, Antigravity, Ollama, permissions, sessions, slash commands, studio tools |
-| [External agents (MCP)](src/renderer/src/pages/docs/content/external-agents.md)           | Loopback MCP server setup for Claude Code, Codex CLI, and Claude Desktop         |
-| [Settings reference](src/renderer/src/pages/docs/content/settings.md)                     | Every Settings section, override, and `settings.json` key with its default       |
+| [External agents (MCP)](src/renderer/src/pages/docs/content/external-agents.md)           | Loopback MCP server setup for Claude Code, Codex CLI, and Claude Desktop                |
+| [Settings reference](src/renderer/src/pages/docs/content/settings.md)                     | Every Settings section, override, and `settings.json` key with its default              |
 
 ---
 
@@ -146,13 +146,13 @@ npm run dev
 | `npm run build`              | Typecheck and compile main, preload, and renderer bundles                      |
 | `npm run build:renderer-lib` | Build the standalone Three.js renderer ES module (`out/bs-renderer/`)          |
 
-To test against a clean profile without touching your own app settings, run with a throwaway user-data folder under `out/` and delete it afterwards:
+To run against an isolated Electron profile without modifying your real profile, point `BS_USER_DATA` at a throwaway folder under `out/` and delete it afterwards. In development (including linked git worktrees), an empty `BS_USER_DATA` profile automatically inherits your local `%APPDATA%\builder-studio\settings.json` and `.env*` overrides so engine and Minecraft paths work immediately:
 
 ```powershell
 $env:BS_USER_DATA = 'out/test-profile'; npx electron-vite dev -- --remote-debugging-port=9223
 ```
 
-To avoid re-entering workspace, runtime, Minecraft, and assistant settings in development, copy [`.env.example`](.env.example) to `.env` (gitignored) and fill in your local paths. Development `.env*` files are loaded only when running unpackaged (`npm run dev` / `npm start`) and never in packaged releases or unit tests.
+Add `$env:BS_CLEAN_PROFILE = '1'` when you want a completely unconfigured first-run profile. To override specific paths or settings across all worktrees (such as pointing `BS_WORKSPACE` at a separate dev workspace), copy [`.env.example`](.env.example) to `.env` (gitignored) in the primary checkout. Development `.env*` files are loaded only when running unpackaged (`npm run dev` / `npm start`) and never in packaged releases or unit tests.
 
 ### Assembling a runtime and packaging (maintainers)
 

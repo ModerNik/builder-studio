@@ -46,6 +46,7 @@ import { Toggle } from '@/shared/ui/primitives/toggle'
 import { SegmentedControl, SegmentedControlItem } from '@/shared/ui/primitives/toggle-group'
 import { usePortalPanel } from '@/widgets/workbench-shell/model/screenPanels'
 import { useSiteLocation } from '../model/location'
+import { useSiteResets } from '../model/storage'
 
 const DIM_LABELS: Record<WorldDimension, string> = {
   overworld: 'Overworld',
@@ -61,7 +62,8 @@ const AXES = [
 
 export function Site(): ReactElement {
   const { name } = useParams({ from: '/build/$name/site' })
-  return <Location key={name} name={name} />
+  const resets = useSiteResets((s) => s[name] ?? 0)
+  return <Location key={`${name}:${resets}`} name={name} />
 }
 
 function Location({ name }: { name: string }): ReactElement {

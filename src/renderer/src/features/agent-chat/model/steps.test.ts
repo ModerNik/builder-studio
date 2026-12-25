@@ -5,6 +5,7 @@ import {
   stepsSummary,
   toolRowLabel,
   toolStatus,
+  shownRenders,
   viewedImages,
   type Step,
   type Tool
@@ -74,6 +75,23 @@ describe('steps', () => {
     expect(toolStatus(open, true)).toBe('running')
     expect(toolStatus(open, false)).toBe('stopped')
   })
+  it.each(['ask_questions', 'mcp__studio__ask_questions', 'request_user_input'])(
+    'keeps multiline answers and skips in %s history',
+    (name) => {
+      const result = JSON.stringify({
+        answers: [
+          { question: 'Design?', answer: ['A', 'B'] },
+          { question: 'Reference?', answer: ['"Lava"\nexample'] },
+          { question: 'Mode?', answer: [] }
+        ]
+      })
+      expect(questionAnswers(tool(name, {}, { result }))).toEqual([
+        { question: 'Design?', answer: 'A, B' },
+        { question: 'Reference?', answer: '"Lava"\nexample' },
+        { question: 'Mode?', answer: null }
+      ])
+    }
+  )
   it('reads answers and pictures back from results', () => {
     const asked = tool(
       'AskUserQuestion',
@@ -89,5 +107,14 @@ describe('steps', () => {
     const png = tool('Read', { file_path: 'sheet.png' })
     const failed = tool('Read', { file_path: 'b.png' }, { error: true })
     expect(viewedImages([png, png, thought, bash, failed])).toEqual(['sheet.png'])
+  })
+  it('finds the renders each provider showed, also in calls saved with one path', () => {
+    const paths = ['builds/a/out/v1_3d/iso_se.png', 'builds/a/out/v1_3d/eye_s.png']
+    expect(shownRenders(tool('mcp__studio__show_sheet', { paths }))).toEqual(paths)
+    expect(shownRenders(tool('mcp__studio__sheet', { paths }))).toEqual(paths)
+    expect(shownRenders(tool('show_sheet', { path: paths[0] }))).toEqual([paths[0]])
+    expect(shownRenders(tool('show_sheet', { paths }, { error: true }))).toEqual([])
+    expect(shownRenders(tool('show_sheet', { paths }, { result: undefined }))).toEqual([])
+    expect(shownRenders(tool('mcp__docs__datasheet', { paths }))).toEqual([])
   })
 })

@@ -6,12 +6,20 @@ import { type Settings, type AppState, type JobUpdate, UI_SCALES } from '@shared
 import { PythonBridge } from './engine/bridge'
 import { JobService } from './engine/jobs'
 import { createBuildDeltaEvent, draftMinecraftVersion, ProjectService } from './workspace/projects'
-import { disposeWorldPool, handleProtocols, registerSchemes } from './app/protocols'
+import { disposeWorldPool, getWorldPool, handleProtocols, registerSchemes } from './app/protocols'
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { ReviewQueue } from './workspace/review'
+import { listWorlds, savesDirs, type World } from './workspace/site'
 import { ReviewService } from './services/review-service'
 import { validateExportDir } from './workspace/ship'
-import { getSettings, projectSettings, pythonEnv, resolved, setSettings } from './app/settings'
+import {
+  getSettings,
+  projectSettings,
+  pythonEnv,
+  resolved,
+  setDevBaseUserData,
+  setSettings
+} from './app/settings'
 import { loadDevEnv } from './app/dev-env'
 import { startMcp, type McpDeps } from './agent/mcp'
 import { batchDeltas } from './agent/delta-batch'
@@ -19,7 +27,7 @@ import { agentResources } from './agent/agent-resources'
 import { VariantService } from './agent/variants'
 import { startUpdater } from './app/updater'
 import { ProviderAgent } from './agent/provider-agent'
-import { toolPath, under } from './workspace/paths'
+import { toolPath } from './workspace/paths'
 import {
   browserCheck,
   command,
@@ -49,10 +57,13 @@ perfMark('main-entry')
 
 registerSchemes()
 
-if (!app.isPackaged && !process.env['VITEST']) loadDevEnv(app.getAppPath())
+if (!app.isPackaged && !process.env['VITEST']) {
+  setDevBaseUserData(app.getPath('userData'))
+  loadDevEnv(app.getAppPath())
+}
 
-// BS_USER_DATA=out/test-profile runs on a throwaway profile (settings, runtime, cache) instead of the real one;
-// set before anything below reads userData
+// BS_USER_DATA=out/test-profile runs on an isolated profile (cookies, cache, local writes) while inheriting
+// the default profile's settings and `.env*` unless BS_CLEAN_PROFILE=1; set before anything below reads userData.
 if (process.env['BS_USER_DATA']) app.setPath('userData', resolve(process.env['BS_USER_DATA']))
 
 const state = {
@@ -134,17 +145,15 @@ const toolDeps: McpDeps = {
     workspaceReady()
     toolPath(resolved().workspace, path)
     broadcast('app:show', { path, build })
-    front()
   },
-  sheet: async (path, build) => {
+  sheet: async (paths, build) => {
     workspaceReady()
     await availability.require('browse')
     workspaceReady()
-    toolPath(resolved().workspace, path)
-    if (!under(resolved().workspace, path) || !existsSync(under(resolved().workspace, path)!))
-      throw new Error(`no such file: ${path}`)
-    broadcast('app:sheet', { path, build })
-    front()
+    for (const path of paths)
+      if (!existsSync(toolPath(resolved().workspace, path)))
+        throw new Error(`no such file: ${path}`)
+    broadcast('app:sheet', { paths, build })
   },
   status: () => ({
     open: state.appState,
@@ -178,6 +187,31 @@ const toolDeps: McpDeps = {
     await availability.require('browse')
     workspaceReady()
     await reviewService.logRound({ build, markdown })
+  },
+  build: {
+    settings: () => resolved(),
+    ready: async (feature, settings) => {
+      workspaceReady()
+      await availability.requireFor(settings, feature)
+      workspaceReady()
+    },
+    runtimeIdle: () => {
+      if (runtime.state.busy || state.preparing)
+        throw new Error('Wait for runtime installation to finish')
+    },
+    trash: (path) => trash(path),
+    design: reviewService,
+    versions: (build) => reviewService.listVersions(build),
+    worlds: () => worlds(),
+    get terrain() {
+      return getWorldPool()
+    },
+    bridge: (build, method, params) =>
+      bridgeFor(method, projectSettings(build).minecraftVersion).call(method, params) as never,
+    get variants() {
+      return variants
+    },
+    broadcast
   }
 }
 const agentDeps = {
@@ -473,6 +507,16 @@ const saveSettings = (s: Settings, checked = false): Settings => {
   return saved
 }
 
+/** The saves the Location screen offers. */
+const worlds = (): Promise<World[]> =>
+  listWorlds([
+    ...new Set(
+      [resolved().saves, ...savesDirs(resolved().schematics, app.getPath('appData'))].filter(
+        Boolean
+      )
+    )
+  ])
+
 const trash = (p: string): Promise<void> => shell.trashItem(p)
 const idle = (build: string): void => {
   if (jobs.list().some((j) => j.state === 'running' && j.spec.build === build))
@@ -516,7 +560,8 @@ const ctx = {
   availability,
   saveSettings,
   idle,
-  trash
+  trash,
+  worlds
 }
 export type IpcContext = typeof ctx
 

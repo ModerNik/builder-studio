@@ -21,6 +21,7 @@ import {
   Wrench
 } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
+import { renderLabel } from '@/entities/build/model/workspace'
 import { formatClock, formatElapsed, useElapsed } from '@/shared/ui/common/time'
 import {
   liveLabel,
@@ -229,6 +230,52 @@ export function ViewedImages({
           className="h-16 max-w-32 rounded-lg border border-border-default object-cover"
         />
       ))}
+    </div>
+  )
+}
+
+/** The renders the assistant shows: the first one large when it has no pair, each opening full size. */
+export function ShownRenders({
+  images,
+  onOpen
+}: {
+  /** `label` names a picture; its view does by default. */
+  images: readonly { path: string; url: string; label?: string }[]
+  onOpen: (path: string) => void
+}): ReactElement {
+  const [broken, setBroken] = useState<readonly string[]>([])
+  const shown = images.filter((i) => !broken.includes(i.url))
+  if (!shown.length)
+    return <p className="text-sm text-fg-muted">These renders are no longer in out/</p>
+  return (
+    <div className="grid grid-cols-2 gap-1.5">
+      {shown.map(({ path, url, label = renderLabel(path) }, i) => {
+        const wide = i === 0 && shown.length % 2 === 1
+        return (
+          <button
+            key={`${i}:${url}`}
+            type="button"
+            data-render={path}
+            data-label={label}
+            aria-label={`Open render: ${label}`}
+            onClick={() => onOpen(path)}
+            className={cn(
+              'focus-ring relative cursor-pointer overflow-hidden rounded-xl border border-border-default bg-surface-viewer transition-colors duration-(--dur-fast) can-hover:border-border-strong',
+              wide && 'col-span-2'
+            )}
+          >
+            <img
+              src={url}
+              alt=""
+              onError={() => setBroken((b) => [...b, url])}
+              className={cn('w-full', wide ? 'h-64 object-contain' : 'h-36 object-cover')}
+            />
+            <span className="absolute start-1.5 bottom-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-md bg-surface-overlay/90 px-1.5 py-0.5 text-xs text-fg-secondary">
+              {label}
+            </span>
+          </button>
+        )
+      })}
     </div>
   )
 }

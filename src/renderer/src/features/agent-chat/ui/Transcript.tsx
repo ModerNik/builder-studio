@@ -14,7 +14,7 @@ import {
 } from 'react'
 import type { Owner } from '../model/drafts'
 import type { PlanResult } from './PlanCard'
-import { ArrowDown, ArrowUp, Check, Circle, LoaderCircle, MessageCircle } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Circle, LoaderCircle } from 'lucide-react'
 import type { PermissionAsk, Permit, ToolOutputChunk, ToolOutputExportRequest } from '@shared/api'
 import { isJobTool, jobSummary, type Item } from '@/features/agent-chat/model/transcript'
 import { toolExportName } from '@/features/agent-chat/model/tool-output'
@@ -30,6 +30,7 @@ import {
   questionAnswers,
   toolKind,
   toolStatus,
+  shownRenders,
   viewedImages,
   type Step,
   type Tool
@@ -63,10 +64,11 @@ import {
   ThinkingRow,
   ThoughtRow,
   TurnFold,
+  ShownRenders,
   ViewedImages,
   WorkingLine
 } from './ActivityRow'
-import { CommandPreview, PermissionCard, PlanCard, QuestionCard } from './Cards'
+import { CommandPreview, PermissionCard, PlanCard, QuestionCard, QuestionSummary } from './Cards'
 import {
   AssistantMessage,
   MessageBubble,
@@ -74,6 +76,7 @@ import {
   type Attachment,
   type MessageBubbleEditState
 } from './Messages'
+import type { ReplyPicturesProps } from './ReplyProse'
 import { JobCard, SubagentRow, ToolCallRow, ToolResult } from './ToolCallRow'
 
 const sum = (counts: Record<string, number>): number =>
@@ -118,6 +121,8 @@ export interface TranscriptProps {
   onCopyToolOutput?: (id: string) => Promise<void>
   onExportToolOutput?: (req: ToolOutputExportRequest) => Promise<string | null>
   onShowFile?: (path: string, sheet: boolean) => void
+  /** Opens the renders the assistant showed together, at `path`. */
+  onOpenRenders?: ReplyPicturesProps['onOpenRenders']
   onCompareFile?: (base: string, target: string) => void
   onReviewFile?: (path: string) => void
   /** Live versions of the owning build, enabling per-turn artifact links, status and voxel diffs. */
@@ -132,7 +137,7 @@ export interface TranscriptProps {
   otherLanes?: readonly string[]
   /** Lint problems in an @mcb lint event; every count by default, undefined hides the badge. */
   lintProblems?: (counts: Record<string, number>) => number | undefined
-  fileUrl?: (path: string) => string
+  fileUrl?: (path: string, version?: number) => string
   onEditMessage?: (item: Extract<Item, { kind: 'user' }>) => void
   onForkMessage?: (item: Extract<Item, { kind: 'user' }>) => void
   onRewindMessage?: (item: Extract<Item, { kind: 'user' }>) => void
@@ -584,11 +589,13 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
   }
 
   const hasPendingAsks = asking
-  const jumpLabel = hasPendingAsks
-    ? asks.length === 1
-      ? 'Approval needed'
-      : `${asks.length} approvals needed`
-    : 'Latest messages'
+  const jumpLabel = asks.some((a) => a.kind === 'question')
+    ? 'Questions for you'
+    : hasPendingAsks
+      ? asks.length === 1
+        ? 'Approval needed'
+        : `${asks.length} approvals needed`
+      : 'Latest messages'
 
   return (
     <div className={cn('relative flex min-h-0 flex-1 flex-col overflow-hidden', className)}>
@@ -668,7 +675,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
         <button
           type="button"
           onClick={scrollToBottom}
-          aria-label={hasPendingAsks ? 'Scroll to pending approval' : 'Scroll to latest messages'}
+          aria-label={`Scroll to ${jumpLabel.toLowerCase()}`}
           className={cn(
             'focus-ring absolute bottom-3 left-1/2 z-sticky inline-flex -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border bg-surface-overlay px-3 py-1 text-xs font-medium shadow-md transition-colors duration-fast ease-standard can-hover:bg-surface-hover',
             hasPendingAsks
@@ -820,12 +827,26 @@ function RowItem({
   }
   if (i.kind === 'text' && !i.thought)
     return (
-      <AssistantMessage streaming={i.live} timestamp={i.timestamp} footer={footer}>
+      <AssistantMessage
+        streaming={i.live}
+        timestamp={i.timestamp}
+        footer={footer}
+        fileUrl={fileUrl && ((path) => fileUrl(path, i.timestamp))}
+        onOpenRenders={ctx.onOpenRenders}
+      >
         {i.text}
       </AssistantMessage>
     )
   if (i.kind === 'tool' && (i.name === 'ExitPlanMode' || i.name === 'AskUserQuestion'))
     if (openAskIds.has(i.id)) return null
+  const renders = shownRenders(i)
+  if (renders.length && fileUrl)
+    return (
+      <ShownRenders
+        images={renders.map((path) => ({ path, url: fileUrl(path, i.timestamp) }))}
+        onOpen={(path) => ctx.onOpenRenders?.(renders, path)}
+      />
+    )
   return (
     <>
       <StepItem step={i} active={active} ctx={ctx} />
@@ -989,21 +1010,9 @@ function ToolItem({ t, active, ctx }: RowProps & { t: Tool }): ReactElement {
       </div>
     )
   }
-  if (t.name === 'AskUserQuestion' && Array.isArray(t.input.questions)) {
+  if (toolKind(t.name) === 'question' && (!t.error || t.name === 'AskUserQuestion')) {
     const answers = questionAnswers(t)
-    return (
-      <SystemNote icon={MessageCircle}>
-        <ul className="flex flex-col gap-1">
-          {answers.map(({ question, answer }) => (
-            <li key={question}>
-              {question}
-              {answer && <span className="block text-fg">{answer}</span>}
-            </li>
-          ))}
-        </ul>
-        {t.result !== undefined && !answers.some((a) => a.answer) && 'Not answered'}
-      </SystemNote>
-    )
+    if (answers.length) return <QuestionSummary answers={answers} />
   }
   if (t.name === 'TodoWrite' && Array.isArray(t.input.todos))
     return (

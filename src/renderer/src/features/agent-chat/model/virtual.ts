@@ -1,4 +1,5 @@
 import { isBuildRun, type Item } from './transcript'
+import { shownRenders, toolKind } from './steps'
 
 export const VIRTUALIZE_THRESHOLD = 24
 export const DEFAULT_VIEWPORT_HEIGHT = 640
@@ -77,11 +78,12 @@ export function estimateRowHeight(item: Item): number {
     if (item.thought) return 24
     if (item.plan && !item.live) return 240
     const lines = Math.ceil(Math.max(1, item.text.length) / 58) + countNewlines(item.text)
-    return 8 + Math.min(480, lines * 22)
+    return 8 + Math.min(480, lines * 22) + (item.text.split('![').length - 1) * 130
   }
   if (isBuildRun(item.input) || (item.events && item.events.length > 0)) {
     return item.events?.some((e) => e.event === 'wrote') ? 86 : 76
   }
+  if (shownRenders(item).length) return 280
   return 24
 }
 
@@ -119,8 +121,8 @@ function sameStringSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean 
 function isFilteredOpenAsk(item: Item, openAskIds: ReadonlySet<string>): boolean {
   return (
     item.kind === 'tool' &&
-    (item.name === 'ExitPlanMode' || item.name === 'AskUserQuestion') &&
-    openAskIds.has(item.id)
+    ((item.name === 'ExitPlanMode' && openAskIds.has(item.id)) ||
+      (toolKind(item.name) === 'question' && item.result === undefined))
   )
 }
 

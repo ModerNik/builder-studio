@@ -1,60 +1,34 @@
 import { createServer, type Server } from 'http'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { MCP_PORT, type ReviewRequest, type SavedRound } from '@shared/api'
+import { MCP_PORT } from '@shared/api'
 import { assertRoundHeading, resolveReviewVariants } from '../services/review-service'
 import { VERSION_PATH } from '../workspace/paths'
+import { defineTool, text, type McpDeps, type StudioTool } from './studio-tool'
+import { briefTools } from './tools/brief'
+import { locationTools } from './tools/location'
+import { questionTools } from './tools/questions'
+import { refTools } from './tools/refs'
+import { variantTools } from './tools/variants'
+
+export type { McpDeps } from './studio-tool'
+
+export const LANE_TOOLS = new Set(['status', 'ask_questions'])
 
 function allowedHosts(port: number): Set<string> {
   return new Set([`127.0.0.1:${port}`, `localhost:${port}`])
 }
 const SHEET = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/(?:[\w.-]+\/)*[\w.-]+\.png$/
 
-export interface McpDeps {
-  show(path: string, build: string): void | Promise<void>
-  sheet(path: string, build: string): void | Promise<void> // throws if the file is missing
-  status(): unknown
-  versions(build: string): Promise<string[]> // repo-relative .litematic paths; throws for an unknown build
-  ask(req: Omit<ReviewRequest, 'id'>, signal?: AbortSignal): Promise<SavedRound | null>
-  requestReview?(
-    req: { build: string; question: string; variants: string[]; parts: string[] },
-    signal?: AbortSignal
-  ): Promise<SavedRound | null>
-  logRound(build: string, markdown: string): Promise<void>
-}
-
-type Result = { content: { type: 'text'; text: string }[] }
-const text = (v: unknown): Result => ({
-  content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v, null, 2) }]
-})
-
-export interface StudioTool {
-  name: string
-  mcpName?: string
-  description: string
-  shape: z.ZodRawShape
-  requiresApproval?: boolean
-  run(d: McpDeps, args: Record<string, unknown>, signal?: AbortSignal): Promise<Result>
-}
-
-function defineTool<S extends z.ZodRawShape>(def: {
-  name: string
-  mcpName?: string
-  description: string
-  shape: S
-  requiresApproval?: boolean
-  run(d: McpDeps, args: z.infer<z.ZodObject<S>>, signal?: AbortSignal): Promise<Result>
-}): StudioTool {
-  return def as unknown as StudioTool
-}
-
 /** Single descriptor table shared by the companion MCP server, Claude embedded server and Codex dynamic tools. */
 export const STUDIO_TOOLS: readonly StudioTool[] = [
+  ...questionTools,
   defineTool({
     name: 'show_in_viewer',
     mcpName: 'show',
     description:
-      'Open a .litematic in Builder Studio (the 3D view of its build). path: repo-relative, builds/<name>/out/<file>.litematic.',
+      'Show a .litematic in Builder Studio: the 3D view switches to it if the user has that build open there, otherwise ' +
+      'they get a notice to open it. path: repo-relative, builds/<name>/out/<file>.litematic.',
     shape: { path: z.string() },
     async run(d, { path }) {
       const m = VERSION_PATH.exec(path)
@@ -68,14 +42,20 @@ export const STUDIO_TOOLS: readonly StudioTool[] = [
     name: 'show_sheet',
     mcpName: 'sheet',
     description:
-      'Show a render sheet PNG to the user in Builder Studio, without loading it into your context. path: repo-relative, builds/<name>/out/…/<file>.png.',
-    shape: { path: z.string() },
-    async run(d, { path }) {
-      const m = SHEET.exec(path)
-      if (!m || path.split('/').includes('..'))
-        throw new Error(`not a sheet under builds/<name>/out/: ${path}`)
-      await d.sheet(path, m[1])
-      return text(`showing ${path}`)
+      'Show finished renders to the user as pictures in the chat, without loading them into your context. paths: one PNG per ' +
+      'view, best view first, all of one build, repo-relative (builds/<name>/out/…/<view>.png). The user pages through them ' +
+      'full size, so pass the single views (iso_se.png, a close-up), never sheet.png or views tiled into one image.',
+    shape: { paths: z.array(z.string()).min(1).max(8) },
+    async run(d, { paths }) {
+      const builds = paths.map((path) => {
+        const m = SHEET.exec(path)
+        if (!m || path.split('/').includes('..'))
+          throw new Error(`not a render under builds/<name>/out/: ${path}`)
+        return m[1]
+      })
+      if (new Set(builds).size > 1) throw new Error('show the renders of one build at a time')
+      await d.sheet(paths, builds[0])
+      return text(`showing ${paths.join(', ')}`)
     }
   }),
   defineTool({
@@ -129,14 +109,20 @@ export const STUDIO_TOOLS: readonly StudioTool[] = [
       await d.logRound(build, trimmed)
       return text(`appended to builds/${build}/DESIGN.md`)
     }
-  })
+  }),
+  ...refTools,
+  ...briefTools,
+  ...locationTools,
+  ...variantTools
 ]
 
 const INSTRUCTIONS =
   'Builder Studio is the desktop app where the user designs Minecraft builds (Python drawings exported as ' +
   'schematics, checked by render sheets). Call guide first: it gives the workspace (use it as your cwd), the ' +
   'Python command and the build workflow. Then use show and sheet to put results in front of the user, status to ' +
-  'see what they have open, and request_review to get their pick and notes on variants.'
+  'see what they have open, and request_review to get their pick and notes on variants. When the user asks for ' +
+  'it, use the refs, brief, location and variants tools to manage the reference board, write the brief, place the ' +
+  'build in a world and draft several directions at once.'
 
 // The MCP SDK (and express, hono, ajv under it) loads on the first client request, not at app start
 let sdk:
@@ -173,14 +159,9 @@ function tools(
     async () => text(guide())
   )
   for (const t of STUDIO_TOOLS) {
-    if (!t.mcpName) continue
-    const config = Object.keys(t.shape).length
-      ? { description: t.description, inputSchema: t.shape }
-      : { description: t.description }
-    if (t.name !== 'request_review') {
-      s.registerTool(t.mcpName, config, (args) => t.run(d, (args ?? {}) as Record<string, unknown>))
-      continue
-    }
+    if (!t.mcpName || (t.name === 'ask_questions' && !d.questions)) continue
+    // always a schema, even an empty one: without it the SDK leaves out the args parameter
+    const config = { description: t.description, inputSchema: t.shape }
     s.registerTool(t.mcpName, config, async (args, extra) => {
       // progress pings keep clients that reset their timeout on progress waiting for the user
       const token = extra._meta?.progressToken
@@ -210,6 +191,21 @@ function tools(
   return s
 }
 
+// Only an embedded ACP client has a chat to receive its questions. Other MCP clients
+// (including other sessions on the same build) must not be routed to that chat.
+const questionSessions = new Map<string, NonNullable<McpDeps['questions']>>()
+const sessionHeader = 'x-studio-chat'
+export function bindChat(
+  key: string,
+  ask: NonNullable<McpDeps['questions']>
+): { name: string; value: string } {
+  questionSessions.set(key, ask)
+  return { name: sessionHeader, value: key }
+}
+export function unbindChat(key: string): void {
+  questionSessions.delete(key)
+}
+
 export function startMcp(d: McpDeps, guide: () => string, port = MCP_PORT): Server {
   const http = createServer((req, res) => {
     const addr = http.address()
@@ -226,7 +222,9 @@ export function startMcp(d: McpDeps, guide: () => string, port = MCP_PORT): Serv
     loadSdk()
       .then(([{ McpServer }, { StreamableHTTPServerTransport }]) => {
         const ac = new AbortController()
-        const server = tools(McpServer, d, guide, ac.signal)
+        const key = req.headers[sessionHeader]
+        const questions = typeof key === 'string' ? questionSessions.get(key) : undefined
+        const server = tools(McpServer, questions ? { ...d, questions } : d, guide, ac.signal)
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
         res.on('close', () => {
           if (!res.writableEnded) ac.abort()

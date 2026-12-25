@@ -123,7 +123,8 @@ it.each(['interrupt', 'close', 'failure'] as const)(
       status: vi.fn(),
       logRound: vi.fn(),
       versions: async () => ['builds/tower/out/a.litematic'],
-      ask: (req, signal) => queue.ask(req, signal)
+      ask: (req, signal) => queue.ask(req, signal),
+      build: {} as never
     })
     try {
       await agent.send({ ...turn, text: 'review' })
@@ -866,6 +867,41 @@ it.each([
       agent.permit({ id: 'push', decision: 'deny' })
       expect(await result).toMatchObject({ behavior: 'deny' })
     }
+  } finally {
+    agent.close()
+  }
+})
+
+it('waits for the chat quiz even in Auto and ends an outstanding quiz on Stop', async () => {
+  const agent = planner()
+  try {
+    await agent.send({ ...turn, mode: 'auto' })
+    expect(sdk.options).toMatchObject({
+      systemPrompt: { append: expect.stringContaining('mcp__studio__ask_questions') },
+      allowedTools: expect.arrayContaining(['mcp__studio__ask_questions'])
+    })
+    const ask = sdk.tools.get('ask_questions')!
+    const input = {
+      questions: [
+        { question: 'Which mode?', options: ['Survival', 'Creative'] },
+        { question: 'Reference link?' }
+      ]
+    }
+    const result = ask(input)
+    const [quiz] = agent.pending()
+    expect(quiz).toMatchObject({
+      kind: 'question',
+      build: 'tower',
+      questions: [{ allowOther: true }, { options: [] }]
+    })
+    agent.permit({ id: quiz.id, decision: 'allow', answers: { 0: ['Survival'] } })
+    await expect(result).resolves.toMatchObject({
+      content: [{ text: expect.stringContaining('Survival') }]
+    })
+    const stopped = expect(ask(input)).rejects.toMatchObject({ name: 'AbortError' })
+    await agent.interrupt()
+    await stopped
+    expect(agent.pending()).toEqual([])
   } finally {
     agent.close()
   }

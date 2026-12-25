@@ -1,12 +1,14 @@
 // Stored as plain files in builds/<name>/refs/ so the agent can read them directly.
 import { randomBytes } from 'crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { constants, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs'
+import { copyFile, writeFile } from 'fs/promises'
 import { join } from 'path'
 import { RefsIndexSchema, type Ref, type RefAdd, type RefUpdate } from '@shared/api'
 import { writeAtomic } from './paths'
 
 const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'webp', 'gif']
-const MAX_IMAGE = 25 * 1024 * 1024
+// A provider refuses a bigger request, so the agent Reads a larger image from disk.
+const MAX_INLINE_IMAGE = 25 * 1024 * 1024
 
 function readStoredRefs(dir: string): Ref[] {
   const f = join(dir, 'index.json')
@@ -48,7 +50,6 @@ export function addRef(dir: string, a: RefAdd, now = new Date()): Ref {
     const ext = /\.(\w+)$/.exec(a.name)?.[1].toLowerCase() ?? ''
     if (!IMAGE_EXT.includes(ext))
       throw new Error(`not an image: ${a.name} (${IMAGE_EXT.join(', ')})`)
-    if (a.data.byteLength > MAX_IMAGE) throw new Error(`${a.name} is over 25 MB`)
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, `${id}.${ext}`), a.data)
     ref = { ...base, kind: 'image', file: `${id}.${ext}`, title: a.name }
@@ -97,19 +98,20 @@ export async function removeRef(
   const r = refs.find((r) => r.id === id)
   if (!r) throw new Error(`no ref ${id}`)
   if (r.file && existsSync(join(dir, r.file))) await trash(join(dir, r.file))
+  // read again: another change can land while the file goes to the Recycle Bin
   save(
     dir,
-    refs.filter((x) => x.id !== id)
+    readStoredRefs(dir).filter((x) => x.id !== id)
   )
 }
 
-export function addAttachment(
+/** `source` is a path on disk, or the bytes of a pasted file that has none. */
+export async function addAttachment(
   dir: string,
   name: string,
-  data: Uint8Array,
+  source: string | Uint8Array,
   now = new Date()
-): string {
-  if (data.byteLength > MAX_IMAGE) throw new Error(`${name} is over 25 MB`)
+): Promise<string> {
   const safe =
     name
       .replace(/[^\w.-]+/g, '_')
@@ -118,14 +120,24 @@ export function addAttachment(
   const file = `${now.toISOString().replace(/\D/g, '').slice(0, 14)}-${safe}`
   mkdirSync(dir, { recursive: true })
   // Two threads can attach different files with the same name within one second.
-  const available = existsSync(join(dir, file)) ? randomBytes(6).toString('hex') + '-' + file : file
-  writeFileSync(join(dir, available), data, { flag: 'wx' })
-  return available
+  const store = async (as: string): Promise<string> => {
+    if (typeof source === 'string') await copyFile(source, join(dir, as), constants.COPYFILE_EXCL)
+    else await writeFile(join(dir, as), source, { flag: 'wx' })
+    return as
+  }
+  return store(file).catch((e) => {
+    if (e.code !== 'EEXIST') throw e
+    return store(`${randomBytes(6).toString('hex')}-${file}`)
+  })
 }
 
-export function splitAttachments(paths: string[]): { images: string[]; files: string[] } {
+export function splitAttachments(
+  root: string,
+  paths: string[]
+): { images: string[]; files: string[] } {
   const image = (p: string): boolean =>
-    IMAGE_EXT.includes(/\.(\w+)$/.exec(p)?.[1].toLowerCase() ?? '')
+    IMAGE_EXT.includes(/\.(\w+)$/.exec(p)?.[1].toLowerCase() ?? '') &&
+    (statSync(join(root, p), { throwIfNoEntry: false })?.size ?? 0) <= MAX_INLINE_IMAGE
   return { images: paths.filter(image), files: paths.filter((p) => !image(p)) }
 }
 

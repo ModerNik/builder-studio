@@ -321,7 +321,7 @@ export const JobSpecSchema = z
 export type JobSpec = z.infer<typeof JobSpecSchema>
 
 const Xyz = Int3Schema
-const RepoPath = z
+export const RepoPath = z
   .string()
   .regex(/^builds\/[\w./-]+$/)
   .refine((p) => !p.split('/').includes('..'))
@@ -844,6 +844,8 @@ export interface AgentQuestion {
   id: string // Claude: question text; Codex: question.id
   header: string
   question: string
+  context?: string
+  recommended?: string
   options: QuestionOption[] // empty => free-text question
   multiSelect: boolean
   allowOther: boolean
@@ -899,6 +901,20 @@ export interface LaneEvent<T> {
   lane: string
   data: T
 }
+/** What a round was started with, for its header and each lane's "Tries:" line. */
+export interface VariantRound {
+  part: string
+  brief: string
+  forked: boolean
+  tries: Record<string, string>
+}
+/** What an agent did to the variants, so the Variants screen shows it like the user's own actions. */
+export type VariantAct = { build: string } & (
+  | { act: 'start'; prompts: Record<string, string>; round: VariantRound }
+  | { act: 'send'; lane: string; text: string }
+  | { act: 'stop'; lane: string }
+  | { act: 'error'; lane: string; error: string } // the start or the message failed
+)
 
 export interface AgentSession {
   provider: Provider
@@ -1178,12 +1194,13 @@ export interface StudioApi {
       kind: 'thumbnail' | 'sheet',
       data: Uint8Array
     ): Promise<string>
+    views(path: string): Promise<string[]> // the single views of a sheet.png, then the sheet itself
     reveal(path: string): Promise<void>
   }
   app: {
     report(s: AppState): void
     onShow(cb: (v: { path: string; build: string }) => void): () => void // MCP show(path)
-    onSheet(cb: (v: { path: string; build: string }) => void): () => void // the agent's show_sheet(path)
+    onSheet(cb: (v: { paths: string[]; build: string }) => void): () => void // the agent's show_sheet(paths)
   }
   updater: {
     get(): Promise<{ version: string; state: UpdateState }> // version: the running app's
@@ -1236,7 +1253,7 @@ export interface StudioApi {
     commands(provider: Provider, thread: string | null): Promise<AgentCommand[]>
     mcp(thread: string): Promise<McpStatus[]> // [] until the thread has a live session
     mcpToggle(thread: string, name: string, enabled: boolean): Promise<void>
-    attach(build: string, name: string, data: Uint8Array): Promise<string> // builds/<b>/attachments/…
+    attach(build: string, name: string, file: File): Promise<string> // builds/<b>/attachments/…
     onMsg(cb: (e: ThreadEvent<AgentMsg>) => void): () => void
     onState(cb: (e: ThreadEvent<AgentState>) => void): () => void
     onAsk(cb: (e: ThreadEvent<PermissionAsk | { done: string }>) => void): () => void
@@ -1252,6 +1269,7 @@ export interface StudioApi {
     onMsg(cb: (e: LaneEvent<AgentMsg>) => void): () => void
     onState(cb: (e: LaneEvent<AgentState>) => void): () => void
     onAsk(cb: (e: LaneEvent<PermissionAsk | { done: string }>) => void): () => void
+    onAct(cb: (e: VariantAct) => void): () => void
   }
   refs: {
     list(build: string): Promise<Ref[]>
@@ -1277,6 +1295,7 @@ export interface StudioApi {
       placement: SitePlacement,
       updateBuildOrigin?: boolean
     ): Promise<{ originUpdated: boolean }>
+    onSaved(cb: (v: { build: string; placement: SitePlacement }) => void): () => void // the agent's save_location
   }
   bridge: {
     call<M extends BridgeMethod>(
@@ -1391,6 +1410,7 @@ export type Channel =
   | 'render:saveImage'
   | 'render:saveBatch'
   | 'render:saveBuildPreview'
+  | 'render:views'
   | 'render:reveal'
   | 'app:report'
   | 'updater:get'

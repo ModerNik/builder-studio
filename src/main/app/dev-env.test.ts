@@ -1,19 +1,31 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SettingsSchema } from '@shared/api'
-import { applyDevEnvSettings, loadDevEnv } from './dev-env'
+import {
+  applyDevEnvSettings,
+  devResourcesDir,
+  isCleanProfile,
+  loadDevEnv,
+  readDevBaseSettings,
+  resolveGitMainWorktree
+} from './dev-env'
 
-let dir = ''
+const dirs: string[] = []
+function makeTemp(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  dirs.push(dir)
+  return dir
+}
+
 afterEach(() => {
-  if (dir) rmSync(dir, { recursive: true, force: true })
-  dir = ''
+  while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true })
 })
 
 describe('loadDevEnv', () => {
   it('loads .env files in precedence order without overwriting shell variables', () => {
-    dir = mkdtempSync(join(tmpdir(), 'studio-dev-env-'))
+    const dir = makeTemp('studio-dev-env-')
     writeFileSync(
       join(dir, '.env'),
       '\uFEFFBS_WORKSPACE=D:\\Files\\Games\\Minecraft\\new\\tab\nBS_PROVIDER=claude\nBS_SAVES=D:\\Saves\n'
@@ -33,7 +45,7 @@ describe('loadDevEnv', () => {
   })
 
   it('preserves Windows backslashes and ignores missing files', () => {
-    dir = mkdtempSync(join(tmpdir(), 'studio-dev-env-win-'))
+    const dir = makeTemp('studio-dev-env-win-')
     writeFileSync(
       join(dir, '.env'),
       "BS_WORKSPACE=D:\\Files\\new\\test\\repo\nBS_PACK='C:\\Users\\name\\packs\\vanilla.zip'\n"
@@ -44,6 +56,106 @@ describe('loadDevEnv', () => {
       BS_WORKSPACE: 'D:\\Files\\new\\test\\repo',
       BS_PACK: 'C:\\Users\\name\\packs\\vanilla.zip'
     })
+  })
+
+  it('falls back to the primary git checkout .env from a linked worktree while preferring worktree overrides', () => {
+    const mainRepo = makeTemp('studio-main-repo-')
+    const worktree = makeTemp('studio-worktree-')
+    const wtGitDir = join(mainRepo, '.git', 'worktrees', 'feat-test')
+    mkdirSync(wtGitDir, { recursive: true })
+    writeFileSync(join(wtGitDir, 'commondir'), '../..\n')
+    writeFileSync(join(worktree, '.git'), `gitdir: ${wtGitDir.replace(/\\/g, '/')}\n`)
+
+    writeFileSync(
+      join(mainRepo, '.env'),
+      'BS_WORKSPACE=D:\\Main\\Workspace\nBS_PROVIDER=claude\nBS_CACHE=C:\\Main\\Cache\n'
+    )
+    writeFileSync(join(worktree, '.env.local'), 'BS_PROVIDER=codex\n')
+
+    expect(resolveGitMainWorktree(worktree)).toBe(mainRepo)
+    expect(resolveGitMainWorktree(mainRepo)).toBeNull()
+
+    const env: NodeJS.ProcessEnv = { BS_CACHE: 'C:\\Shell\\Cache' }
+    expect(loadDevEnv(worktree, env)).toEqual([
+      join(worktree, '.env.local'),
+      join(mainRepo, '.env')
+    ])
+    expect(env).toMatchObject({
+      BS_WORKSPACE: 'D:\\Main\\Workspace',
+      BS_PROVIDER: 'codex',
+      BS_CACHE: 'C:\\Shell\\Cache'
+    })
+  })
+
+  it('skips loading .env files when BS_CLEAN_PROFILE is enabled', () => {
+    const dir = makeTemp('studio-dev-env-clean-')
+    writeFileSync(join(dir, '.env'), 'BS_WORKSPACE=D:\\Ignored\\Workspace\n')
+    const env: NodeJS.ProcessEnv = { BS_CLEAN_PROFILE: '1' }
+    expect(isCleanProfile(env)).toBe(true)
+    expect(loadDevEnv(dir, env)).toEqual([])
+    expect(env.BS_WORKSPACE).toBeUndefined()
+  })
+})
+
+describe('readDevBaseSettings', () => {
+  it('inherits the default profile settings and materializes implicit default folders', () => {
+    const defaultUserData = makeTemp('studio-default-userdata-')
+    const isolatedUserData = makeTemp('studio-isolated-userdata-')
+    mkdirSync(join(defaultUserData, 'runtime'))
+    mkdirSync(join(defaultUserData, 'cache'))
+    mkdirSync(join(defaultUserData, 'schematics'))
+    writeFileSync(
+      join(defaultUserData, 'settings.json'),
+      JSON.stringify({
+        version: 2,
+        workspace: 'D:\\Real\\Workspace',
+        setup: { step: 'verify', completed: true },
+        runtimeHome: '',
+        cache: '',
+        schematics: ''
+      })
+    )
+
+    const base = readDevBaseSettings(defaultUserData, isolatedUserData, { env: {} })
+    expect(base).toMatchObject({
+      workspace: 'D:\\Real\\Workspace',
+      setup: { step: 'verify', completed: true },
+      runtimeHome: join(defaultUserData, 'runtime'),
+      cache: join(defaultUserData, 'cache'),
+      schematics: join(defaultUserData, 'schematics')
+    })
+  })
+
+  it('returns null when userData is unchanged, missing, or BS_CLEAN_PROFILE is set', () => {
+    const defaultUserData = makeTemp('studio-default-userdata-')
+    const isolatedUserData = makeTemp('studio-isolated-userdata-')
+    writeFileSync(join(defaultUserData, 'settings.json'), JSON.stringify({ workspace: 'D:\\W' }))
+
+    expect(readDevBaseSettings(defaultUserData, defaultUserData, { env: {} })).toBeNull()
+    expect(
+      readDevBaseSettings(defaultUserData, isolatedUserData, { env: { BS_CLEAN_PROFILE: 'true' } })
+    ).toBeNull()
+    expect(
+      readDevBaseSettings(join(defaultUserData, 'missing'), isolatedUserData, { env: {} })
+    ).toBeNull()
+  })
+})
+
+describe('devResourcesDir', () => {
+  it('prefers local repo resources, falls back to installed resources, and respects BS_CLEAN_PROFILE', () => {
+    const appPath = makeTemp('studio-app-')
+    const localAppData = makeTemp('studio-localappdata-')
+    const installed = join(localAppData, 'Programs', 'builder-studio', 'resources', 'engine')
+    mkdirSync(installed, { recursive: true })
+
+    expect(devResourcesDir(appPath, { LOCALAPPDATA: localAppData })).toBe(installed)
+    expect(devResourcesDir(appPath, { LOCALAPPDATA: localAppData, BS_CLEAN_PROFILE: '1' })).toBe(
+      join(appPath, 'out/runtime/engine/resources')
+    )
+
+    const local = join(appPath, 'out/runtime/engine/resources')
+    mkdirSync(local, { recursive: true })
+    expect(devResourcesDir(appPath, { LOCALAPPDATA: localAppData })).toBe(local)
   })
 })
 
@@ -77,6 +189,29 @@ describe('applyDevEnvSettings', () => {
       setup: { step: 'verify', completed: true },
       appearance: { theme: 'light', scale: 1.25 }
     })
+  })
+
+  it('clears workspace-scoped assets and agentAllow when BS_WORKSPACE switches workspaces', () => {
+    const inherited = {
+      ...base(),
+      workspace: 'D:\\Real\\Workspace',
+      assets: 'D:\\Real\\Workspace\\assets',
+      agentAllow: { tower: ['Read'] }
+    }
+    const parsed = SettingsSchema.parse(
+      applyDevEnvSettings(inherited, { BS_WORKSPACE: 'D:\\Dev\\Workspace' })
+    )
+    expect(parsed.workspace).toBe('D:\\Dev\\Workspace')
+    expect(parsed.assets).toBe('')
+    expect(parsed.agentAllow).toEqual({})
+
+    const keptCustomAssets = SettingsSchema.parse(
+      applyDevEnvSettings(
+        { ...inherited, assets: 'D:\\Shared\\Assets' },
+        { BS_WORKSPACE: 'D:\\Dev\\Workspace' }
+      )
+    )
+    expect(keptCustomAssets.assets).toBe('D:\\Shared\\Assets')
   })
 
   it('ignores invalid enum, boolean and numeric values instead of failing', () => {
