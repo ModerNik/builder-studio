@@ -1,41 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { PartInfo } from '@shared/api'
 
 vi.mock('@/shared/api/studio', () => ({
   studio: {}
 }))
 
-import { latestRenderOf, selectedPartsCenter } from './workspace'
-
-const part = (
-  name: string,
-  min: [number, number, number],
-  max: [number, number, number]
-): PartInfo => ({
-  name,
-  blocks: 10,
-  box: [min, max],
-  sources: []
-})
-
-describe('selectedPartsCenter', () => {
-  it('returns null when no parts are selected', () => {
-    expect(selectedPartsCenter([])).toBeNull()
-  })
-
-  it('returns the center of a single selected part', () => {
-    expect(selectedPartsCenter([part('roof', [0, 10, 0], [10, 20, 10])])).toEqual([5, 15, 5])
-  })
-
-  it('returns the combined bounding-box center for multiple selected parts', () => {
-    expect(
-      selectedPartsCenter([
-        part('west_tower', [0, 0, 0], [4, 12, 4]),
-        part('east_tower', [16, 4, 8], [20, 16, 12])
-      ])
-    ).toEqual([10, 8, 6])
-  })
-})
+import { latestRenderOf } from './workspace'
 
 describe('latestRenderOf', () => {
   it('prefers the selected version sheet, then build sheet, then build preview', () => {

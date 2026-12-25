@@ -10,7 +10,6 @@ import {
   Download,
   Focus,
   Image,
-  LocateFixed,
   PencilRuler,
   Play,
   Pyramid,
@@ -34,7 +33,7 @@ import { activeThread, follow, useAgent, useAgentPrefs } from '@/features/agent-
 import { changeDraft } from '@/features/agent-chat/model/drafts'
 import { comparisonBaseline } from '@/widgets/version-compare/model/comparison'
 import { COMMAND_IDS, executeCommand, useCommands } from '@/shared/lib/commands'
-import { latestRenderOf, selectedPartsCenter } from '@/entities/build/model/workspace'
+import { latestRenderOf } from '@/entities/build/model/workspace'
 import {
   usePortalHost,
   useRegisterScreenPanels
@@ -270,11 +269,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     if (!latestRender) return
     openSheetViewer({ build: name, path: latestRender.path, mtime: latestRender.mtime })
   }
-  const selectedCenter = selectedPartsCenter(a.chosen)
-  const focusSelectedParts = (): void => {
-    if (!selectedCenter) return
-    ping(setFocus, selectedCenter)
-  }
   const perspective = useProjection((s) => s.projection === 'perspective')
   const toggleProjection = (): void => {
     useProjection.setState({ projection: perspective ? 'isometric' : 'perspective' })
@@ -313,18 +307,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
       icon: ChangesIcon,
       order: 3,
       run: () => showView('compare', 'changes')
-    },
-    {
-      id: COMMAND_IDS.workspaceFocusPart,
-      keys: 'F',
-      label: 'Focus selected part',
-      category: 'Workspace',
-      scope: 'workspace',
-      keywords: ['focus', 'part', 'locate', 'camera', 'center', 'zoom'],
-      icon: LocateFixed,
-      order: 4,
-      enabled: () => !!selectedCenter,
-      run: focusSelectedParts
     },
     {
       id: COMMAND_IDS.workspaceIsolatePart,
@@ -476,7 +458,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
       canCheck={canCheck}
       onCheck={() => void executeCommand(COMMAND_IDS.buildCheck, 'button')}
       onLocate={(cell) => ping(setFocus, cell)}
-      onFocusSelected={() => void executeCommand(COMMAND_IDS.workspaceFocusPart, 'button')}
       onAsk={askAgent}
     />
   )
@@ -550,9 +531,6 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
                   onClip={setClipY}
                   height={height}
                   focus={focus}
-                  onFocusSelected={() =>
-                    void executeCommand(COMMAND_IDS.workspaceFocusPart, 'button')
-                  }
                   onStats={setStats}
                   edit={edit}
                 />
