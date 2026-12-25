@@ -475,6 +475,7 @@ function LaneColumn({
         items={data.items}
         asks={data.asks}
         working={running}
+        startedAt={data.startedAt}
         onPermit={(p) => permitLane(build, lane, p)}
         onLoadToolOutput={readToolOutput}
         onCopyToolOutput={copyToolOutput}
@@ -523,7 +524,7 @@ function LaneColumn({
         }
       >
         {s?.error && (
-          <SystemNote tone="error">
+          <SystemNote kind="error">
             The session stopped.
             <CodeBlock
               code={s.error}

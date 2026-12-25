@@ -375,6 +375,7 @@ function ActiveTranscript({
   const loading = useAgent((s) => s.loading)
   const working = busy(state)
   const compacting = useThread((t) => !!t.compacting)
+  const startedAt = useThread((t) => t.runStartedAt)
   const ref = session ? { provider: state.provider, id: session } : null
   const [editTarget, setEditTarget] = useState<{
     threadId: string
@@ -430,6 +431,7 @@ function ActiveTranscript({
       asks={asks}
       working={working}
       compacting={compacting}
+      startedAt={startedAt}
       hasOlderHistory={hasOlderHistory}
       loadingOlderHistory={loadingOlderHistory}
       onLoadOlderHistory={hasOlderHistory ? () => void loadOlderHistory(id) : undefined}
@@ -552,6 +554,7 @@ export function Transcript({
   asks,
   working = false,
   compacting,
+  startedAt,
   hasOlderHistory = false,
   loadingOlderHistory = false,
   onLoadOlderHistory,
@@ -576,6 +579,7 @@ export function Transcript({
   asks: PermissionAsk[]
   working?: boolean
   compacting?: boolean
+  startedAt?: number
   hasOlderHistory?: boolean
   loadingOlderHistory?: boolean
   onLoadOlderHistory?: () => void
@@ -608,6 +612,7 @@ export function Transcript({
       asks={asks}
       working={working}
       compacting={compacting}
+      startedAt={startedAt}
       hasOlderHistory={hasOlderHistory}
       loadingOlderHistory={loadingOlderHistory}
       onLoadOlderHistory={onLoadOlderHistory}

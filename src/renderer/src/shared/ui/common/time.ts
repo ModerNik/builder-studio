@@ -138,6 +138,10 @@ export function formatFullDateTime(timestamp: number): string {
   }).format(new Date(timestamp))
 }
 
+export function formatClock(timestamp: number): string {
+  return new Intl.DateTimeFormat(undefined, { timeStyle: 'short' }).format(new Date(timestamp))
+}
+
 export function useRelativeTime(timestamp: number | undefined): string | null {
   const getSnapshot = (): string | null =>
     timestamp === undefined ? null : formatRelativeTime(timestamp, relativeClock.getNow())

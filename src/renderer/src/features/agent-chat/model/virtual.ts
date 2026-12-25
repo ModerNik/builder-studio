@@ -1,5 +1,4 @@
 import { isBuildRun, type Item } from './transcript'
-import { turnFooterLabel } from './turns'
 
 export const VIRTUALIZE_THRESHOLD = 24
 export const DEFAULT_VIEWPORT_HEIGHT = 640
@@ -9,13 +8,17 @@ export const ROW_GAP = 12
 export const NEAR_BOTTOM_PX = 80
 export const LOAD_OLDER_THRESHOLD_PX = 120
 
-const SUBAGENT = new Set(['Agent', 'Task'])
+export const SUBAGENT = new Set(['Agent', 'Task'])
 const MAX_PINNED_SELECTION_ROWS = 80
 
-export interface ProjectedRow {
+/** What the virtual list needs to know about a row, whatever it shows. */
+export interface VirtualRow {
   key: string
-  item: Item
   estimate: number
+}
+
+export interface ProjectedRow extends VirtualRow {
+  item: Item
 }
 
 export interface ProjectedTranscript {
@@ -30,18 +33,18 @@ export interface VirtualMetrics {
   totalHeight: number
 }
 
-export interface VirtualSegment {
+export interface VirtualSegment<R extends VirtualRow = ProjectedRow> {
   index: number
-  row: ProjectedRow
+  row: R
   /** Exact vertical space (margin-top in flex column) between the previous mounted segment and this row. */
   spacerBefore: number
 }
 
-export interface VirtualWindow {
+export interface VirtualWindow<R extends VirtualRow = ProjectedRow> {
   virtualized: boolean
   startIndex: number
   endIndex: number
-  segments: VirtualSegment[]
+  segments: VirtualSegment<R>[]
   spacerAfter: number
   totalHeight: number
 }
@@ -62,11 +65,8 @@ function countNewlines(text: string): number {
   return count
 }
 
-export function estimateRowHeight(
-  item: Item,
-  childrenByParent?: ReadonlyMap<string, readonly Item[]>
-): number {
-  if (item.kind === 'note') return turnFooterLabel(item) === undefined ? 32 : 16
+export function estimateRowHeight(item: Item): number {
+  if (item.kind === 'note') return 24
   if (item.kind === 'user') {
     const lines = Math.ceil(Math.max(1, item.text.length) / 52) + countNewlines(item.text)
     return (
@@ -74,18 +74,15 @@ export function estimateRowHeight(
     )
   }
   if (item.kind === 'text') {
+    if (item.thought) return 24
     if (item.plan && !item.live) return 240
     const lines = Math.ceil(Math.max(1, item.text.length) / 58) + countNewlines(item.text)
     return 8 + Math.min(480, lines * 22)
   }
-  if (SUBAGENT.has(item.name)) {
-    const nested = childrenByParent?.get(item.id)?.length ?? 0
-    return 84 + Math.min(420, nested * 40)
-  }
   if (isBuildRun(item.input) || (item.events && item.events.length > 0)) {
     return item.events?.some((e) => e.event === 'wrote') ? 86 : 76
   }
-  return 16
+  return 24
 }
 
 interface ProjectionMeta {
@@ -98,7 +95,7 @@ interface ProjectionMeta {
 }
 
 interface MetricsMeta {
-  rows: readonly ProjectedRow[]
+  rows: readonly VirtualRow[]
   heights: ReadonlyMap<string, number>
   gap: number
 }
@@ -211,7 +208,6 @@ function tryIncrementalProject(
   }
 
   const touchedParents = new Set<string>()
-  const grownParents = new Set<string>()
 
   // Apply in-place updates
   for (const i of changed) {
@@ -242,7 +238,7 @@ function tryIncrementalProject(
     ensureRows()[r] = {
       key,
       item: newItem,
-      estimate: estimateRowHeight(newItem, childrenByParent)
+      estimate: estimateRowHeight(newItem)
     }
   }
 
@@ -255,7 +251,6 @@ function tryIncrementalProject(
       const map = ensureChildren()
       const prevList = map.get(parent)
       map.set(parent, prevList ? [...prevList, item] : [item])
-      grownParents.add(parent)
       continue
     }
     if (isFilteredOpenAsk(item, openAskIds)) {
@@ -270,23 +265,9 @@ function tryIncrementalProject(
     rows.push({
       key,
       item,
-      estimate: estimateRowHeight(item, childrenByParent)
+      estimate: estimateRowHeight(item)
     })
     indexByKey.set(key, r)
-  }
-
-  // Refresh subagent parent estimates if new nested children were appended
-  for (const parentId of grownParents) {
-    if ((seenCounts.get(parentId) ?? 0) > 1) return null
-    const parentRowIdx = indexByKey.get(parentId)
-    if (parentRowIdx === undefined) continue
-    const parentRow = rows[parentRowIdx]
-    if (parentRow.item.kind === 'tool' && SUBAGENT.has(parentRow.item.name)) {
-      const nextEst = estimateRowHeight(parentRow.item, childrenByParent)
-      if (nextEst !== parentRow.estimate) {
-        ensureRows()[parentRowIdx] = { ...parentRow, estimate: nextEst }
-      }
-    }
   }
 
   // If only a nested child changed and nothing else changed, still return a fresh wrapper with updated childrenByParent
@@ -390,7 +371,7 @@ export function projectTranscript(
       rows[i] = {
         key,
         item,
-        estimate: estimateRowHeight(item, childrenByParent)
+        estimate: estimateRowHeight(item)
       }
     }
     indexByKey.set(key, i)
@@ -419,7 +400,7 @@ export function createTranscriptProjector(): (
 }
 
 export function computeVirtualMetrics(
-  rows: readonly ProjectedRow[],
+  rows: readonly VirtualRow[],
   heights: ReadonlyMap<string, number>,
   gap = ROW_GAP,
   prev?: VirtualMetrics
@@ -469,7 +450,7 @@ export function computeVirtualMetrics(
 
 /** Creates a stateful per-component metrics calculator that threads `prev` into `computeVirtualMetrics`. */
 export function createVirtualMetricsCalculator(): (
-  rows: readonly ProjectedRow[],
+  rows: readonly VirtualRow[],
   heights: ReadonlyMap<string, number>,
   gap?: number
 ) => VirtualMetrics {
@@ -506,8 +487,8 @@ export function findRowIndexAtOffset(metrics: VirtualMetrics, y: number): number
   return lo
 }
 
-export function computeVirtualWindow(params: {
-  rows: readonly ProjectedRow[]
+export function computeVirtualWindow<R extends VirtualRow>(params: {
+  rows: readonly R[]
   metrics: VirtualMetrics
   scrollTop: number
   viewportHeight: number
@@ -517,7 +498,7 @@ export function computeVirtualWindow(params: {
   indexByKey?: ReadonlyMap<string, number>
   gap?: number
   threshold?: number
-}): VirtualWindow {
+}): VirtualWindow<R> {
   const {
     rows,
     metrics,
@@ -543,7 +524,7 @@ export function computeVirtualWindow(params: {
   }
 
   if (n <= threshold) {
-    const segments: VirtualSegment[] = new Array(n)
+    const segments: VirtualSegment<R>[] = new Array(n)
     for (let i = 0; i < n; i++) {
       segments[i] = { index: i, row: rows[i], spacerBefore: i === 0 ? 0 : gap }
     }
@@ -590,7 +571,7 @@ export function computeVirtualWindow(params: {
   }
 
   const mountedCount = beforePinned.length + (endIndex - startIndex + 1) + afterPinned.length
-  const segments: VirtualSegment[] = new Array(mountedCount)
+  const segments: VirtualSegment<R>[] = new Array(mountedCount)
   let out = 0
   let prevIndex = -1
 
@@ -622,7 +603,7 @@ export function computeVirtualWindow(params: {
 
 /** Captures the top-most visible row anchor relative to the scroll viewport. */
 export function captureAnchor(
-  rows: readonly ProjectedRow[],
+  rows: readonly VirtualRow[],
   metrics: VirtualMetrics,
   scrollTop: number,
   listOffsetTop = 0
