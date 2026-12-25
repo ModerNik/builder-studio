@@ -116,6 +116,8 @@ show a diff. A subagent has its own row with its steps inside.
   see the work again.
 - Renders appear inside the answer, next to the text about them. Click one to page through all of the
   answer's pictures full size.
+- Images the assistant looks at while it works show as thumbnails under its steps. Click one to open it
+  full size.
 - Every `build.py` run gets a **job card**: version, seconds, lint, block changes, and the **3D view**,
   **Compare**, **Review** and **Sheet** buttons.
 
