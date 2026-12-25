@@ -124,6 +124,32 @@ it('discovers models, connects Studio MCP and resumes only in the owning build',
   )
   agent.close()
 })
+it('steers with a second prompt and ends the turn when both are answered', async () => {
+  const agent = setup()
+  await agent.send(turn)
+  const endFirst = stub.complete
+  await agent.steer({ ...turn, text: 'Use spruce', steer: 'steer-1' })
+  expect(stub.request).toHaveBeenLastCalledWith('session/prompt', {
+    sessionId: id,
+    prompt: [{ type: 'text', text: 'Use spruce' }]
+  })
+  expect(stub.emit).toHaveBeenCalledWith('agent:msg', {
+    type: 'steer',
+    id: 'steer-1',
+    state: 'read'
+  })
+  endFirst()
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(agent.state.status).toBe('running')
+  stub.complete()
+  await vi.waitFor(() => expect(agent.state.status).toBe('idle'))
+  expect(await agent.history(id)).toMatchObject([
+    { type: 'user', text: 'Hi' },
+    { type: 'user', text: 'Use spruce', steer: true },
+    { type: 'turn-end' }
+  ])
+  agent.close()
+})
 it('allows only one action and cancels outstanding permissions on stop', async () => {
   const agent = setup()
   await agent.send(turn)

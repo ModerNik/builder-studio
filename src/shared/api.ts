@@ -760,7 +760,8 @@ export const AgentSendSchema = z.object({
   speed: SpeedSchema,
   title: z.string().optional(),
   mode: z.enum(MODES).optional(),
-  attachments: z.array(z.string().min(1)).max(10).optional() // workspace-relative, from agent.attach
+  attachments: z.array(z.string().min(1)).max(10).optional(), // workspace-relative, from agent.attach
+  steer: z.uuid().optional() // the message's id: joins the running turn, or starts one if that turn just ended
 })
 export type AgentSend = z.infer<typeof AgentSendSchema>
 /** The Agent panel runs several threads at once; each send names its thread (a renderer-made uuid). */
@@ -909,7 +910,9 @@ export interface AgentSession {
 
 /** Provider-independent events. Native SDK/protocol payloads stay in main. */
 export type AgentMsg =
-  | { type: 'user'; id: string; text: string; point?: string; timestamp?: number }
+  | { type: 'user'; id: string; text: string; point?: string; timestamp?: number; steer?: boolean }
+  /** What became of a steer: read mid-turn, never read, or answered as a turn of its own (`point`). */
+  | { type: 'steer'; id: string; state: 'read' | 'dropped' | 'turn'; point?: string }
   | {
       type: 'text'
       id: string

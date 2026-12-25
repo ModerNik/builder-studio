@@ -88,6 +88,7 @@ export class CodexAgent {
   private epoch = 0
   private turn: string | null = null
   private lastCompletedTurn: string | null = null
+  private steers = new Set<string>() // sent into the running turn and not read yet
   private abort = new AbortController()
   private asks: AskQueue
   private loginId: string | null = null
@@ -432,6 +433,40 @@ export class CodexAgent {
     }
   }
 
+  /** Adds a message to the running turn; Codex reads it between steps. */
+  async steer(a: AgentSend & { steer: string }): Promise<void> {
+    const { rpc, turn } = this
+    if (!rpc || !turn || this.abort.signal.aborted) throw new Error('No turn is running.')
+    const { workspace } = this.d.settings()
+    const { images, files } = splitAttachments(a.attachments ?? [])
+    for (const f of files) toolPath(workspace, f)
+    const imagePaths = images.map((p) => toolPath(workspace, p))
+    const names = new Set([...a.text.matchAll(/\$([\w:-]+)/g)].map((m) => m[1]))
+    if (names.size && (await this.skills(rpc)).some((k) => names.has(k.name)))
+      throw new Error(
+        'Skills start with a new turn. Wait for this one to finish or stop it, then send again.'
+      )
+    this.steers.add(a.steer)
+    try {
+      await rpc.request('turn/steer', {
+        threadId: this.state.sessionId,
+        expectedTurnId: turn,
+        clientUserMessageId: a.steer,
+        input: [
+          { type: 'text', text: a.text + filesText(files), text_elements: [] },
+          ...imagePaths.map((path) => ({ type: 'localImage', path }))
+        ]
+      })
+    } catch (e) {
+      this.steers.delete(a.steer)
+      throw e
+    }
+  }
+  private dropSteers(): void {
+    for (const id of this.steers) this.emit({ type: 'steer', id, state: 'dropped' })
+    this.steers.clear()
+  }
+
   private threadOptions(
     build: string,
     mode: AgentMode | undefined,
@@ -478,6 +513,7 @@ export class CodexAgent {
     this.loginId = null
     this.loginStarting = false
     this.edits.clear()
+    this.dropSteers()
     this.threadPlanMode = false
     this.set(offState(this.provider))
   }
@@ -703,8 +739,10 @@ export class CodexAgent {
           item.id,
           ((item.changes as { path: string }[] | undefined) ?? []).map((c) => c.path)
         )
-      if (item.type !== 'userMessage')
-        for (const event of codexEvents(item, m.method === 'item/completed')) this.emit(event)
+      if (item.type === 'userMessage') {
+        const id = String(item.clientId)
+        if (this.steers.delete(id)) this.emit({ type: 'steer', id, state: 'read' })
+      } else for (const event of codexEvents(item, m.method === 'item/completed')) this.emit(event)
     }
     if (m.method === 'thread/tokenUsage/updated') {
       const usage = p.tokenUsage as {
@@ -755,6 +793,7 @@ export class CodexAgent {
       const turn = p.turn as { id: string; status: string; error?: { message: string } }
       if (this.state.sessionId) void this.d.checkpoint?.(this.state.sessionId, turn.id)
       this.turn = null
+      this.dropSteers()
       const stopped = turn.status === 'interrupted'
       const error = stopped
         ? null
@@ -814,11 +853,10 @@ export class CodexAgent {
       return [
         ...t.items.flatMap((i) =>
           codexEvents(i, true).map((e) => {
-            if (e.type === 'user' && !tagged) {
-              tagged = true
-              return { ...e, point: t.id }
-            }
-            return e
+            if (e.type !== 'user') return e
+            if (tagged) return { ...e, steer: true }
+            tagged = true
+            return { ...e, point: t.id }
           })
         ),
         {
