@@ -4,7 +4,6 @@ import { codexEvents, type CodexItem } from '../../../../../main/agent/codex-eve
 import type { AgentMsg, PermissionAsk } from '@shared/api'
 import { planRevisions } from './plans'
 import {
-  activity,
   appendTranscriptItem,
   buildTranscript,
   findToolById,
@@ -109,10 +108,48 @@ describe('transcript', () => {
     expect(done.filter((i) => i.kind === 'text')).toEqual([
       { kind: 'text', id: 'u3:0', text: 'Status says round 15.', parent: null }
     ])
-    expect(done[0]).toMatchObject({
-      kind: 'note',
-      text: expect.stringContaining('key from ANTHROPIC_API_KEY')
+    // the session's own start says nothing to the reader
+    expect(done).toHaveLength(1)
+  })
+
+  it('keeps a streamed thought apart from the reply that follows it', () => {
+    const thinking = (thinking: string): SdkMsg => ({
+      type: 'stream_event',
+      parent_tool_use_id: null,
+      uuid: 't',
+      event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking } }
     })
+    const live = run([thinking(''), thinking('Check '), thinking('the roof.'), delta('d', 'Done')])
+    expect(live).toMatchObject([
+      { kind: 'text', thought: true, live: true, text: 'Check the roof.' },
+      { kind: 'text', live: true, text: 'Done' }
+    ])
+    expect(live[1]).not.toHaveProperty('thought')
+    const final = run([
+      thinking('Check'),
+      asst('a1', 'm', [{ type: 'thinking', thinking: 'Check the roof.' }]),
+      asst('a2', 'm', [{ type: 'thinking', thinking: '' }]),
+      delta('d', 'Do'),
+      asst('a3', 'm', [{ type: 'text', text: 'Done' }])
+    ])
+    expect(final.map((i) => i.id)).toEqual(['a1:0', 'a3:0'])
+    expect(final[0]).toMatchObject({ thought: true, text: 'Check the roof.' })
+    // Codex names its thoughts itself, and leaves out the ones it keeps to itself
+    const reasoning = { type: 'reasoning', id: 'r1', summary: ['Plan', 'Build'] }
+    expect(codexEvents(reasoning, true)).toMatchObject([{ thought: true, text: 'Plan\n\nBuild' }])
+    expect(codexEvents({ ...reasoning, summary: [] }, true)).toEqual([])
+  })
+
+  it('does not continue a cut-off text in the next turn', () => {
+    const msgs: AgentMsg[] = [
+      { type: 'text', id: 'live:', parent: null, text: 'Half a', delta: true },
+      { type: 'turn-end', id: 'e1', text: 'Stopped' },
+      { type: 'user', id: 'u2', text: 'Go on' },
+      { type: 'text', id: 'live:', parent: null, text: 'Fresh', delta: true }
+    ]
+    const items = msgs.reduce(reduce, [] as Item[])
+    expect(items).toMatchObject(['Half a', 'Stopped', 'Go on', 'Fresh'].map((text) => ({ text })))
+    expect(buildTranscript(msgs)).toEqual(items)
   })
 
   it('turns a Bash run of build.py into a job card with its @mcb events', () => {
@@ -361,8 +398,6 @@ describe('buildTranscript & TranscriptBuilder', () => {
         paste: [0, 0, 0]
       })
     }
-    expect(activity(built, 0)).toBe('Thinking')
-    expect(activity(built, 0, true)).toBe('Compacting')
   })
   it('finds tools after a live reply in the middle of the list is replaced, also from an older snapshot', () => {
     const before = buildTranscript([

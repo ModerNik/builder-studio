@@ -760,11 +760,6 @@
   }
 }
 
-/* consecutive tool rows sit tight under the transcript's space-y */
-.tool-row:has(+ .tool-row) {
-  margin-block-end: 2px;
-}
-
 .working-dot {
   @apply size-2 shrink-0 rounded-full bg-primary-solid;
   animation: working-glow 1.4s ease-in-out infinite;

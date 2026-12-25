@@ -163,7 +163,7 @@ describe('projectTranscript', () => {
     for (let i = 0; i < p5a.rows.length - 1; i++) expect(p5b.rows[i]).toBe(p5a.rows[i])
     expect(p5b.childrenByParent).toBe(p5a.childrenByParent)
 
-    // 6. Nested subagent append updates only that parent's child array & parent estimate
+    // 6. Nested subagent append updates only that parent's child array
     const withNestedAppend: Item[] = [
       ...afterTurnEnd,
       { kind: 'text', id: 'sub-extra-0', parent: 'ag-0', text: 'Extra critic note' }
@@ -172,11 +172,7 @@ describe('projectTranscript', () => {
     expect(p6).toEqual(projectTranscript(withNestedAppend, emptyAsks))
     expect(p6.childrenByParent.get('ag-0')).not.toBe(p5b.childrenByParent.get('ag-0'))
     expect(p6.childrenByParent.get('ag-5')).toBe(p5b.childrenByParent.get('ag-5'))
-    const ag0Row = p6.indexByKey.get('ag-0')!
-    expect(p6.rows[ag0Row].estimate).toBeGreaterThan(p5b.rows[ag0Row].estimate)
-    for (let i = 0; i < p6.rows.length; i++) {
-      if (i !== ag0Row) expect(p6.rows[i]).toBe(p5b.rows[i])
-    }
+    for (let i = 0; i < p6.rows.length; i++) expect(p6.rows[i]).toBe(p5b.rows[i])
 
     // 7. Prepending older history still reuses every existing ProjectedRow and childrenByParent array
     const prepended = [...makeConversation(3, 100), ...withNestedAppend]
