@@ -1,8 +1,8 @@
 // Select has no section: the tool HUD shows what it selected.
 import type { ReactElement } from 'react'
 import { BlockPicker } from '@/entities/block/ui/BlockPicker'
+import { useBlockIcons } from '@/entities/block/model/icons'
 import { BlockStateEditor } from '@/entities/block/ui/BlockStateEditor'
-import { fullState } from '@/entities/block/model/registry'
 import { RulerReadout } from '@/features/block-tools/ruler/ui/RulerReadout'
 import type { BlockEditor } from '../model/editor'
 import { toolOf } from '../model/tools'
@@ -13,12 +13,15 @@ const section = 'flex flex-col gap-2 border-t border-border-subtle pt-4 first:bo
 
 export function EditPane({
   editor: e,
-  build
+  build,
+  pack
 }: {
   editor: BlockEditor
   build: string
+  pack: string | null | undefined
 }): ReactElement {
   const tool = toolOf(e.tool)
+  const icons = useBlockIcons(pack)
   const block = e.place
   return (
     <div className="flex flex-col gap-4">
@@ -42,7 +45,7 @@ export function EditPane({
                 block={block.info}
                 props={block.props}
                 onChange={(props) => e.setPlace({ info: block.info, props })}
-                icon={e.icon(fullState(block.info, block.props))}
+                icons={icons}
                 color={e.color(block.info.id)}
                 favorite={e.favorites.includes(block.info.id)}
                 onFavorite={() => e.toggleFavorite(block.info.id)}
@@ -68,7 +71,7 @@ export function EditPane({
           }}
           onForget={e.forget}
           onClearRecent={e.clearRecent}
-          icon={e.icon}
+          icons={icons}
           color={e.color}
           className="w-full"
         />

@@ -12,7 +12,8 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/shared/ui/primitives/select'
-import type { BlockInfo, BlockProp } from '@/entities/block/model/registry'
+import type { Painter } from '@/entities/block/model/icons'
+import { fullState, type BlockInfo, type BlockProp } from '@/entities/block/model/registry'
 import { BlockIcon } from './BlockTile'
 
 function PropControl({
@@ -84,7 +85,7 @@ export function BlockStateEditor({
   block,
   props,
   onChange,
-  icon,
+  icons,
   color,
   favorite,
   onFavorite,
@@ -93,7 +94,7 @@ export function BlockStateEditor({
   block: BlockInfo
   props: Record<string, string>
   onChange: (props: Record<string, string>) => void
-  icon?: string
+  icons?: Painter
   color?: string | null
   favorite: boolean
   onFavorite: () => void
@@ -104,7 +105,7 @@ export function BlockStateEditor({
     <div className={cn('@container/state flex min-w-0 flex-col gap-3', className)}>
       <div className="flex min-w-0 items-center gap-2">
         <span className="flex size-8 shrink-0 items-center justify-center">
-          <BlockIcon icon={icon} color={color} />
+          <BlockIcon icons={icons} state={fullState(block, props)} color={color} />
         </span>
         <div className="min-w-0 flex-1">
           <div className="truncate text-base font-medium text-fg">{block.label}</div>
