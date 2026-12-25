@@ -109,7 +109,9 @@ const INSTRUCTIONS =
   'Builder Studio is the desktop app where the user designs Minecraft builds (Python drawings exported as ' +
   'schematics, checked by render sheets). Call guide first: it gives the workspace (use it as your cwd), the ' +
   'Python command and the build workflow. Then use show and sheet to put results in front of the user, status to ' +
-  'see what they have open, and request_review to get their pick and notes on variants.'
+  'see what they have open, and request_review to get their pick and notes on variants. When the user asks for ' +
+  'it, use the refs, brief, location and variants tools to manage the reference board, write the brief, place the ' +
+  'build in a world and draft several directions at once.'
 
 // The MCP SDK (and express, hono, ajv under it) loads on the first client request, not at app start
 let sdk:
@@ -147,9 +149,8 @@ function tools(
   )
   for (const t of STUDIO_TOOLS) {
     if (!t.mcpName) continue
-    const config = Object.keys(t.shape).length
-      ? { description: t.description, inputSchema: t.shape }
-      : { description: t.description }
+    // always a schema, even an empty one: without it the SDK leaves out the args parameter
+    const config = { description: t.description, inputSchema: t.shape }
     s.registerTool(t.mcpName, config, async (args, extra) => {
       // progress pings keep clients that reset their timeout on progress waiting for the user
       const token = extra._meta?.progressToken

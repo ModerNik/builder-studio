@@ -3,6 +3,7 @@ import { useNavigate, useParams } from '@tanstack/react-router'
 import { Columns3, Paperclip, Send, Square } from 'lucide-react'
 import { type Ref } from '@shared/api'
 import { CAPABILITIES, DEFAULT_LINTER_SETTINGS } from '@shared/constants'
+import { LETTERS, laneFiles } from '@shared/variants'
 import { Button } from '@/shared/ui/primitives/button'
 import { Checkbox } from '@/shared/ui/primitives/checkbox'
 import { Field } from '@/shared/ui/primitives/field'
@@ -47,7 +48,7 @@ import {
   useAgentPrefs,
   useThread
 } from '@/features/agent-chat/model/agent'
-import { LETTERS, laneFiles, laneState, laneSummary } from '../model/lanes'
+import { laneState, laneSummary } from '../model/lanes'
 import { permitLane, sendToLane, stopLane, useStartVariants } from '../model/actions'
 import { useAgentModels } from '@/features/agent-chat/model/composer'
 import { PROVIDER_TEXT } from '@/features/agent-chat/model/providers'
