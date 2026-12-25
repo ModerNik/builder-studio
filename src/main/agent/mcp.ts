@@ -1,52 +1,21 @@
 import { createServer, type Server } from 'http'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { MCP_PORT, type ReviewRequest, type SavedRound } from '@shared/api'
+import { MCP_PORT } from '@shared/api'
 import { assertRoundHeading, resolveReviewVariants } from '../services/review-service'
 import { VERSION_PATH } from '../workspace/paths'
+import { defineTool, text, type McpDeps, type StudioTool } from './studio-tool'
+import { briefTools } from './tools/brief'
+import { locationTools } from './tools/location'
+import { refTools } from './tools/refs'
+import { variantTools } from './tools/variants'
+
+export type { McpDeps } from './studio-tool'
 
 function allowedHosts(port: number): Set<string> {
   return new Set([`127.0.0.1:${port}`, `localhost:${port}`])
 }
 const SHEET = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/(?:[\w.-]+\/)*[\w.-]+\.png$/
-
-export interface McpDeps {
-  show(path: string, build: string): void | Promise<void>
-  sheet(paths: string[], build: string): void | Promise<void> // throws if a file is missing
-  status(): unknown
-  versions(build: string): Promise<string[]> // repo-relative .litematic paths; throws for an unknown build
-  ask(req: Omit<ReviewRequest, 'id'>, signal?: AbortSignal): Promise<SavedRound | null>
-  requestReview?(
-    req: { build: string; question: string; variants: string[]; parts: string[] },
-    signal?: AbortSignal
-  ): Promise<SavedRound | null>
-  logRound(build: string, markdown: string): Promise<void>
-}
-
-type Result = { content: { type: 'text'; text: string }[] }
-const text = (v: unknown): Result => ({
-  content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v, null, 2) }]
-})
-
-export interface StudioTool {
-  name: string
-  mcpName?: string
-  description: string
-  shape: z.ZodRawShape
-  requiresApproval?: boolean
-  run(d: McpDeps, args: Record<string, unknown>, signal?: AbortSignal): Promise<Result>
-}
-
-function defineTool<S extends z.ZodRawShape>(def: {
-  name: string
-  mcpName?: string
-  description: string
-  shape: S
-  requiresApproval?: boolean
-  run(d: McpDeps, args: z.infer<z.ZodObject<S>>, signal?: AbortSignal): Promise<Result>
-}): StudioTool {
-  return def as unknown as StudioTool
-}
 
 /** Single descriptor table shared by the companion MCP server, Claude embedded server and Codex dynamic tools. */
 export const STUDIO_TOOLS: readonly StudioTool[] = [
@@ -136,14 +105,20 @@ export const STUDIO_TOOLS: readonly StudioTool[] = [
       await d.logRound(build, trimmed)
       return text(`appended to builds/${build}/DESIGN.md`)
     }
-  })
+  }),
+  ...refTools,
+  ...briefTools,
+  ...locationTools,
+  ...variantTools
 ]
 
 const INSTRUCTIONS =
   'Builder Studio is the desktop app where the user designs Minecraft builds (Python drawings exported as ' +
   'schematics, checked by render sheets). Call guide first: it gives the workspace (use it as your cwd), the ' +
   'Python command and the build workflow. Then use show and sheet to put results in front of the user, status to ' +
-  'see what they have open, and request_review to get their pick and notes on variants.'
+  'see what they have open, and request_review to get their pick and notes on variants. When the user asks for ' +
+  'it, use the refs, brief, location and variants tools to manage the reference board, write the brief, place the ' +
+  'build in a world and draft several directions at once.'
 
 // The MCP SDK (and express, hono, ajv under it) loads on the first client request, not at app start
 let sdk:
@@ -181,13 +156,8 @@ function tools(
   )
   for (const t of STUDIO_TOOLS) {
     if (!t.mcpName) continue
-    const config = Object.keys(t.shape).length
-      ? { description: t.description, inputSchema: t.shape }
-      : { description: t.description }
-    if (t.name !== 'request_review') {
-      s.registerTool(t.mcpName, config, (args) => t.run(d, (args ?? {}) as Record<string, unknown>))
-      continue
-    }
+    // always a schema, even an empty one: without it the SDK leaves out the args parameter
+    const config = { description: t.description, inputSchema: t.shape }
     s.registerTool(t.mcpName, config, async (args, extra) => {
       // progress pings keep clients that reset their timeout on progress waiting for the user
       const token = extra._meta?.progressToken

@@ -16,6 +16,8 @@ Open **Location**, **Refs** and **Variants** from a build's screen tabs (`Ctrl 5
    - **Place build** _(once a `.litematic` draft exists)_: previews your 3D build directly on the terrain; move it with the X/Y/Z arrows (X and Z in 2D), click terrain to snap to ground, rotate in 90° steps (`R`), and slice the build layer-by-layer with the right-side layer slider (`[` / `]`).
 4. Click **Save location** to write `builds/<name>/data/terrain.npz` + `data/site.json` and update `ORIGIN` in `build.py`.
 
+Or ask the assistant to place the build: it can list your worlds, read the ground heights and save the location for you.
+
 Builder Studio reads only cached copies of region files and never writes to a world save.
 
 ## References
@@ -33,6 +35,8 @@ Builder Studio reads only cached copies of region files and never writes to a wo
   into the assistant composer's references chip — synced live with the composer's attach menu.
 - A deleted image goes to the Recycle Bin and is removed from `refs/index.json`; if an image file is
   removed on disk, the board flags it as missing without breaking the rest of the board.
+- Or ask the assistant to add, edit or remove items on the board. It can also download an image from a
+  public web address, but not from this PC or your local network.
 
 ## Variants
 
@@ -44,6 +48,7 @@ Works with Claude, Codex or Ollama, on the provider picked in Settings.
 - Lane A copies `<script>.py` to `<script>_A.py`, runs it with `--name <script>_A`, and may write
   nothing else. Builder Studio denies any other write, any Git change and any other build name,
   whatever the prompt says.
+- Or ask the assistant to start variants. They always start fresh, and you follow them on this screen.
 - Lanes sit side by side, each with its job cards, permission asks and a follow-up box.
 - **Send N to Review** opens one Review with each lane's newest `*_L` file.
 - **Settings → Providers → Variants drafted at once** sets how many run at once for each build

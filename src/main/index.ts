@@ -6,9 +6,10 @@ import { type Settings, type AppState, type JobUpdate, UI_SCALES } from '@shared
 import { PythonBridge } from './engine/bridge'
 import { JobService } from './engine/jobs'
 import { createBuildDeltaEvent, draftMinecraftVersion, ProjectService } from './workspace/projects'
-import { disposeWorldPool, handleProtocols, registerSchemes } from './app/protocols'
+import { disposeWorldPool, getWorldPool, handleProtocols, registerSchemes } from './app/protocols'
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { ReviewQueue } from './workspace/review'
+import { listWorlds, savesDirs, type World } from './workspace/site'
 import { ReviewService } from './services/review-service'
 import { validateExportDir } from './workspace/ship'
 import { getSettings, projectSettings, pythonEnv, resolved, setSettings } from './app/settings'
@@ -176,6 +177,31 @@ const toolDeps: McpDeps = {
     await availability.require('browse')
     workspaceReady()
     await reviewService.logRound({ build, markdown })
+  },
+  build: {
+    settings: () => resolved(),
+    ready: async (feature, settings) => {
+      workspaceReady()
+      await availability.requireFor(settings, feature)
+      workspaceReady()
+    },
+    runtimeIdle: () => {
+      if (runtime.state.busy || state.preparing)
+        throw new Error('Wait for runtime installation to finish')
+    },
+    trash: (path) => trash(path),
+    design: reviewService,
+    versions: (build) => reviewService.listVersions(build),
+    worlds: () => worlds(),
+    get terrain() {
+      return getWorldPool()
+    },
+    bridge: (build, method, params) =>
+      bridgeFor(method, projectSettings(build).minecraftVersion).call(method, params) as never,
+    get variants() {
+      return variants
+    },
+    broadcast
   }
 }
 const agentDeps = {
@@ -471,6 +497,16 @@ const saveSettings = (s: Settings, checked = false): Settings => {
   return saved
 }
 
+/** The saves the Location screen offers. */
+const worlds = (): Promise<World[]> =>
+  listWorlds([
+    ...new Set(
+      [resolved().saves, ...savesDirs(resolved().schematics, app.getPath('appData'))].filter(
+        Boolean
+      )
+    )
+  ])
+
 const trash = (p: string): Promise<void> => shell.trashItem(p)
 const idle = (build: string): void => {
   if (jobs.list().some((j) => j.state === 'running' && j.spec.build === build))
@@ -514,7 +550,8 @@ const ctx = {
   availability,
   saveSettings,
   idle,
-  trash
+  trash,
+  worlds
 }
 export type IpcContext = typeof ctx
 

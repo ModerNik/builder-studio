@@ -46,12 +46,9 @@ import { toolPath } from '../workspace/paths'
 // the companion server is for the terminal agent only
 const DISALLOWED = ['mcp__builder-studio']
 const STOP_TIMEOUT_MS = 10_000
-// the studio tools that only show things or wait for the user; log_round writes DESIGN.md, so it asks
-const AUTO = ['show_in_viewer', 'show_sheet', 'status', 'request_review'].map(
-  (t) => `mcp__studio__${t}`
-)
-const LANE_DISALLOWED = ['show_in_viewer', 'show_sheet', 'request_review', 'log_round'].map(
-  (t) => `mcp__studio__${t}`
+const AUTO = STUDIO_TOOLS.filter((t) => !t.requiresApproval).map((t) => `mcp__studio__${t.name}`)
+const LANE_DISALLOWED = STUDIO_TOOLS.filter((t) => t.name !== 'status').map(
+  (t) => `mcp__studio__${t.name}`
 )
 // the CLI's aliases, as supportedModels() lists them; full ids work too
 // Auto and Accept edits allow every call here (canUseTool), so the CLI runs them without its own classifier
@@ -389,7 +386,13 @@ export class AgentService {
           t.name,
           t.description,
           t.shape,
-          (args) => t.run(this.d.tools, args as Record<string, unknown>, this.reviewAbort.signal),
+          (args) =>
+            t.run(
+              this.d.tools,
+              args as Record<string, unknown>,
+              this.reviewAbort.signal,
+              this.state
+            ),
           { alwaysLoad: true }
         )
       )

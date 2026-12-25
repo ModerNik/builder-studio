@@ -38,6 +38,7 @@ import { pythonEnv } from '../app/settings'
 import { filesText, splitAttachments } from '../workspace/refs'
 import { isMissing, toolPath, writeAtomic } from '../workspace/paths'
 import { laneGuard } from './lanes'
+import { guard } from './permissions'
 import { codexLimits, type CodexRateLimits } from './limits'
 
 const SavedSession = z.object({
@@ -650,12 +651,16 @@ export class CodexAgent {
     const t = STUDIO_TOOLS.find((tool) => tool.name === name)
     if (!t) throw new Error(`Unknown application tool: ${name}`)
     const input = z.object(t.shape).strict().parse(args)
-    if (t.requiresApproval) {
+    // Auto does not ask, but a path outside the workspace always does
+    if (
+      guard(name, input, this.d.settings().workspace) ||
+      (t.requiresApproval && this.state.mode !== 'auto')
+    ) {
       if (!(await this.approval(id, name, input, signal)))
         throw new Error(`The user denied ${name}.`)
       signal.throwIfAborted()
     }
-    return t.run(this.d.tools, input, signal)
+    return t.run(this.d.tools, input, signal, this.state)
   }
 
   private async receive(m: RpcMessage): Promise<void> {

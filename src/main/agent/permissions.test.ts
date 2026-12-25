@@ -26,14 +26,33 @@ describe('guard', () => {
     expect(guard('Bash', bash('ls /c/Users'), repo)).toMatch(/outside/)
     expect(guard('Bash', bash('cat ../other/README.md'), repo)).toMatch(/outside/)
     expect(guard('Bash', bash('cat ~/.ssh/id_rsa'), repo)).toMatch(/outside/)
-    expect(guard('Write', { file_path: 'D:\\Studio\\other\\x.py' }, repo)).toMatch(
-      /outside/
-    )
+    expect(guard('Write', { file_path: 'D:\\Studio\\other\\x.py' }, repo)).toMatch(/outside/)
     expect(guard('Read', { file_path: '../x' }, repo)).toMatch(/outside/)
   })
   it('accepts absolute paths inside the repo, in either spelling', () => {
     expect(guard('Bash', bash('ls /d/Studio/workspace/builds'), repo)).toBeNull()
     expect(guard('Bash', bash('ls D:/Studio/workspace/builds'), repo)).toBeNull()
+  })
+  it.each(['mcp__studio__add_ref', 'add_ref'])('asks for an image outside the repo: %s', (tool) => {
+    const check = (image?: string): string | null => guard(tool, { build: 'a', image }, repo)
+    for (const image of [
+      'C:\\Users\\someone\\a.png',
+      '../a.png',
+      '/c/Users/a.png',
+      '\\\\nas\\share\\a.png'
+    ]) {
+      expect(check(image)).toMatch(/outside/)
+      expect(ruleAllows(tool, tool, { image }, repo)).toBe(false)
+      expect(suggestRule(tool, { image }, repo)).toBeNull()
+    }
+    for (const image of [
+      undefined,
+      'builds/a/out/a.png',
+      `${repo}\\a.png`,
+      '/d/Studio/workspace/a.png',
+      'https://example.com/../a.png'
+    ])
+      expect(check(image)).toBeNull()
   })
 })
 

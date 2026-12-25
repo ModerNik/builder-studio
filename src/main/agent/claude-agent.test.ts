@@ -123,7 +123,8 @@ it.each(['interrupt', 'close', 'failure'] as const)(
       status: vi.fn(),
       logRound: vi.fn(),
       versions: async () => ['builds/tower/out/a.litematic'],
-      ask: (req, signal) => queue.ask(req, signal)
+      ask: (req, signal) => queue.ask(req, signal),
+      build: {} as never
     })
     try {
       await agent.send({ ...turn, text: 'review' })

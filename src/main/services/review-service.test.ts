@@ -241,7 +241,8 @@ describe('ReviewService shared application service', () => {
         await requireFeature('browse')
         workspaceReady()
         await service.logRound({ build, markdown })
-      }
+      },
+      build: {} as never
     }
   })
 
@@ -456,6 +457,15 @@ describe('ReviewService shared application service', () => {
       { Origin: 'https://evil.example' }
     )
     expect(forbidden.status).toBe(403)
+    // a tool without arguments answers a client that is not a browser
+    const allowed = await postMcp(port, {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'status', arguments: {} }
+    })
+    expect(allowed.status).toBe(200)
+    expect(JSON.stringify(allowed)).not.toContain('isError')
 
     // 3. Agent/MCP transport availability check: viewer blocked before enqueueing review
     viewerBlocked = true
