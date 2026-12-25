@@ -58,6 +58,10 @@ import { hasEnabledLintRule, lintProblems } from '@/shared/lib/format'
 
 export function Variants(): ReactElement {
   const { name } = useParams({ from: '/build/$name/variants' })
+  return <BuildVariants key={name} name={name} />
+}
+
+function BuildVariants({ name }: { name: string }): ReactElement {
   const { tier } = useWorkbench()
   const phone = tier === 'phone'
   const variants = useVariants((s) => s.builds[name])
