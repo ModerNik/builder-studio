@@ -161,6 +161,7 @@ const sdk = (): Promise<Sdk> => (sdkLoad ??= import('@anthropic-ai/claude-agent-
 export class AgentService {
   readonly capabilities: AgentCapabilities = CAPABILITIES.claude
   state: AgentState = offState('claude')
+  backgroundWork = false // a background task still runs; its end can wake an idle session
   private q: Query | null = null
   private box: ReturnType<typeof inbox> | null = null
   private asks: AskQueue
@@ -476,6 +477,8 @@ export class AgentService {
           this.d.emit('agent:msg', event)
         if (m.type === 'system' && m.subtype === 'session_state_changed')
           await this.trackSession(m.state, q)
+        if (m.type === 'system' && m.subtype === 'background_tasks_changed')
+          this.backgroundWork = m.tasks.some((t) => !t.ambient)
         // a turn the CLI started by itself: steers sent from here on join it
         if (m.type === 'system' && m.subtype === 'init' && this.reported && !this.opening.length)
           this.held = false
@@ -552,6 +555,7 @@ export class AgentService {
     this.asks.denyAll()
     this.openTurn()
     this.held = false
+    this.backgroundWork = false
     this.dropSteers()
     this.set({ status: 'off', error })
   }
@@ -589,6 +593,7 @@ export class AgentService {
     this.asks.denyAll()
     this.openTurn()
     this.held = false
+    this.backgroundWork = false
     this.reported = null
     this.dropSteers()
     q?.close()
