@@ -69,7 +69,7 @@ Keep a per-build reference board (paste screenshots, drop images, save links and
 
 ### 🚀 One-click automatic export
 
-**Export** (`Ctrl+7`, at the end of the build tabs) runs the full release flow from one button: verifies your setup and destination folder, runs enabled lint rules as non-blocking suggestions, builds and verifies the schematic in your chosen version-aware format (`.litematic`, `.schem`, `.nbt`, or `.schematic`), saves it to your schematics folder (or a per-session override), updates `DESIGN.md`, and commits `builds/<name>` locally.
+**Export** (`Ctrl+7`, at the end of the build tabs) builds the schematic and saves it to your schematics folder from one button, then updates `DESIGN.md` and commits `builds/<name>` locally. Open **Options** to change the format (`.litematic`, `.schem`, `.nbt`, or `.schematic`) or the folder.
 
 ### 📜 Plain files, Git history, and external agents (MCP)
 
