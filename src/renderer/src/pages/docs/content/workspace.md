@@ -61,7 +61,7 @@ their Minecraft version, and projects created before this setting use 26.3.
 
 | File                                                         | Written by                                                                                                                      |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `DESIGN.md` `## 1. Brief (date)`                             | The **Brief** form in the Agent panel, and the assistant's `write_brief` tool                                                   |
+| `DESIGN.md` `## 1. Brief (date)`                             | The **Brief** form in the Agent panel, and the assistant's `write_brief` tool (asks before it replaces one)                     |
 | `DESIGN.md` `### Round N` gists                              | **Review → Save and send**, and the assistant's `log_round` tool (asks first)                                                   |
 | `DESIGN.md` results table                                    | The **Export** checklist                                                                                                        |
 | `review/round_N.json`                                        | **Review**                                                                                                                      |
