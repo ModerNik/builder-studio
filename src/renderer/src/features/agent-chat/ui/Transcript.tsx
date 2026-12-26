@@ -242,7 +242,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
     canRewind: !!props.onRewindMessage
   })
   // kept here, not in the rows: a row scrolled out of the virtual window unmounts
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const [open, setOpen] = useState<ReadonlySet<string>>(initialPos?.open ?? new Set())
   const toggle = (key: string): void =>
     setOpen((prev) => {
       const next = new Set(prev)
@@ -307,12 +307,14 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
   const viewRef = useRef(view)
   const metricsRef = useRef(metrics)
   const positionKeyRef = useRef(positionKey)
+  const openRef = useRef(open)
   useLayoutEffect(() => {
     viewRef.current = view
     metricsRef.current = metrics
     heightsRef.current = heights
     positionKeyRef.current = positionKey
-  }, [view, metrics, heights, positionKey])
+    openRef.current = open
+  }, [view, metrics, heights, positionKey, open])
 
   // Restore saved reading position on mount, anchor scroll on history prepend, or follow bottom.
   useLayoutEffect(() => {
@@ -367,7 +369,15 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
     const box = boxRef.current
     if (!box || typeof ResizeObserver === 'undefined') return
 
+    // nothing is left to scroll to, and a list that only got shorter sends no scroll event
+    // (a panel hidden behind another one measures 0)
+    const stickIfAllFits = (el: HTMLElement): void => {
+      if (!el.clientHeight || stickRef.current || el.scrollHeight > el.clientHeight) return
+      stickRef.current = true
+      setScrolledUp(false)
+    }
     const syncViewport = (): void => {
+      stickIfAllFits(box)
       const next = Math.round(box.clientHeight)
       if (next > 0) setViewportHeight((prev) => (prev === next ? prev : next))
       if (stickRef.current) {
@@ -429,6 +439,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
         lastScrollTopRef.current = adjusted
       }
 
+      stickIfAllFits(curBox)
       if (nextHeights) {
         heightsRef.current = nextHeights
         setHeights(nextHeights)
@@ -465,7 +476,8 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
         scrollTop: lastScrollTopRef.current,
         anchorKey: stickRef.current ? null : (anchorRef.current?.key ?? null),
         anchorOffset: stickRef.current ? 0 : (anchorRef.current?.offset ?? 0),
-        heights: heightsRef.current
+        heights: heightsRef.current,
+        open: openRef.current
       })
     }
   }, [])
@@ -501,6 +513,8 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
   }
 
   const handleScroll = (el: HTMLDivElement): void => {
+    // a panel hidden right after a scroll measures 0, which would read as the bottom
+    if (!el.clientHeight) return
     const curTop = el.scrollTop
     const scrollingUp = curTop < lastScrollTopRef.current - 2
     lastScrollTopRef.current = curTop
@@ -536,7 +550,8 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
         scrollTop: curTop,
         anchorKey: anchor?.key ?? null,
         anchorOffset: anchor?.offset ?? 0,
-        heights: heightsRef.current
+        heights: heightsRef.current,
+        open
       })
     }
 
@@ -1078,6 +1093,7 @@ function Ask({
   if (ask.kind === 'question' || (ask.questions && ask.questions.length > 0))
     return (
       <QuestionCard
+        draftKey={ask.id}
         questions={ask.questions ?? []}
         onSubmit={(answers, annotations) => permit('allow', { answers, annotations })}
         onSkip={() => permit('deny')}

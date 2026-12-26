@@ -51,6 +51,7 @@ export class ProviderAgent {
   private threads = new Map<string, Service>()
   private checkpoints: AgentCheckpoints
   private rewinding = new Set<string>()
+  private stopped = new Set<string>() // threads where the user pressed Stop since their last steer began
   private toolOutputs: ToolOutputStore
   private links: ChatLinks
   // per thread, the session its new one takes over from, and the new one once it has an id
@@ -260,12 +261,13 @@ export class ProviderAgent {
     }
     if (s && a.steer && working(s.state)) {
       if (isCompact) throw new Error('Wait for the current turn to finish before compacting.')
+      this.stopped.delete(thread)
       try {
         await s.steer({ ...a, steer: a.steer })
         return undefined
       } catch (e) {
-        // the turn ended first: the message starts the next one
-        if (s.state.status !== 'idle') throw e
+        // the turn ended first: the message starts the next one, unless the user pressed Stop
+        if (s.state.status !== 'idle' || this.stopped.has(thread)) throw e
       }
     }
     if (s && working(s.state)) {
@@ -332,6 +334,7 @@ export class ProviderAgent {
     for (const [id] of idle.slice(0, Math.max(0, idle.length - MAX_IDLE))) this.close(id)
   }
   async interrupt(thread: string): Promise<void> {
+    this.stopped.add(thread)
     await this.threads.get(thread)?.interrupt()
   }
   /** Ends the thread's live session; it stays resumable. */
@@ -340,6 +343,7 @@ export class ProviderAgent {
     this.threads.get(thread)?.close()
     this.threads.delete(thread)
     this.handoffs.delete(thread)
+    this.stopped.delete(thread)
   }
   closeBuild(build: string): void {
     for (const [id, t] of [...this.threads]) if (t.state.build === build) this.close(id)

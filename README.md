@@ -146,13 +146,13 @@ npm run dev
 | `npm run build`              | Typecheck and compile main, preload, and renderer bundles                      |
 | `npm run build:renderer-lib` | Build the standalone Three.js renderer ES module (`out/bs-renderer/`)          |
 
-To run against an isolated Electron profile without modifying your real profile, point `BS_USER_DATA` at a throwaway folder under `out/` and delete it afterwards. In development (including linked git worktrees), an empty `BS_USER_DATA` profile automatically inherits your local `%APPDATA%\builder-studio\settings.json` and `.env*` overrides so engine and Minecraft paths work immediately:
+To run against an isolated Electron profile without modifying your real profile, point `BS_USER_DATA` at a throwaway folder under `out/` and delete it afterwards. In development (including linked git worktrees), an empty `BS_USER_DATA` profile automatically inherits your local `%APPDATA%\builder-studio\settings.json` and `.env*` overrides so engine and Minecraft paths work immediately. **It opens your real workspace too:** set `BS_WORKSPACE` to a separate copy, and `BS_SCHEMATICS` to a separate export folder, before you change or export builds:
 
 ```powershell
 $env:BS_USER_DATA = 'out/test-profile'; npx electron-vite dev -- --remote-debugging-port=9223
 ```
 
-Add `$env:BS_CLEAN_PROFILE = '1'` when you want a completely unconfigured first-run profile. To override specific paths or settings across all worktrees (such as pointing `BS_WORKSPACE` at a separate dev workspace), copy [`.env.example`](.env.example) to `.env` (gitignored) in the primary checkout. Development `.env*` files are loaded only when running unpackaged (`npm run dev` / `npm start`) and never in packaged releases or unit tests.
+Add `$env:BS_CLEAN_PROFILE = '1'` when you want a completely unconfigured first-run profile; only `BS_USER_DATA` is then read from `.env*`. To override specific paths or settings across all worktrees (such as pointing `BS_WORKSPACE` at a separate dev workspace), copy [`.env.example`](.env.example) to `.env` (gitignored) in the primary checkout. Development `.env*` files are loaded only when running unpackaged (`npm run dev` / `npm start`) and never in packaged releases or unit tests.
 
 ### Assembling a runtime and packaging (maintainers)
 
