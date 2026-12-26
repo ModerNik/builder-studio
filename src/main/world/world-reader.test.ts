@@ -1,9 +1,10 @@
-import { mkdir, readdir, readFile, rm, writeFile } from 'fs/promises'
+import { existsSync } from 'fs'
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { dirname, join } from 'path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { decodeHiresChunk, decodeLowresTile, FLAG_WATER, LOWRES_GRID } from '@shared/world-tiles'
-import { inspectWorld, readHiresChunk, readLowresTile } from './world-reader'
+import { inspectWorld, readHiresChunk, readLowresTile, removeRegionCopies } from './world-reader'
 import { readSiteMeta, saveSiteMeta, updateBuildOrigin } from './site-meta'
 import { makeRegionFile, NbtWriter, packLongsBigInt } from '../testing/nbt-writer'
 
@@ -94,7 +95,7 @@ describe('world-reader & site-meta', () => {
     expect(low.oceanFloorY[0]).toBe(64)
     expect(low.flags[0] & FLAG_WATER).toBe(FLAG_WATER)
 
-    const hiBuf = await readHiresChunk(world, 'overworld', 0, 0, cache)
+    const hiBuf = await readHiresChunk(world, 'overworld', 0, 0)
     expect(hiBuf).not.toBeNull()
     const hi = decodeHiresChunk(new Uint8Array(hiBuf!).buffer)
     expect(hi.cx).toBe(0)
@@ -104,6 +105,32 @@ describe('world-reader & site-meta', () => {
 
     expect(await readFile(join(world, 'region', 'r.0.0.mca'))).toEqual(Buffer.from(regionBytes))
     expect(await readFile(join(world, 'level.dat'))).toEqual(Buffer.from(levelBytes))
+  })
+
+  it('caches tiles without region copies and clears the copies of older versions', async () => {
+    const root = tempRoot('bs-world-test')
+    const world = join(root, 'save')
+    const cache = join(root, 'cache')
+    await mkdir(join(world, 'region'), { recursive: true })
+    const region = join(world, 'region', 'r.0.0.mca')
+    await writeFile(region, makeRegionFile(makeTestNbtChunk('minecraft:stone', 66)))
+    const cached = async (): Promise<string[]> =>
+      (await readdir(cache, { recursive: true })).filter((n) => /\.(mca|stamp|wlo)$/.test(n))
+
+    await removeRegionCopies(cache) // no cache yet
+    const { buffer } = (await readLowresTile(world, 'overworld', 0, 0, cache))!
+    structuredClone(buffer, { transfer: [buffer as ArrayBuffer] }) // as the worker does
+    const [tile, ...others] = await cached()
+    expect(tile).toMatch(/\.wlo$/)
+    expect(others).toEqual([])
+    expect((await stat(join(cache, tile))).size).toBeGreaterThan(0)
+    const copy = join(cache, dirname(tile), 'r.0.0.mca')
+    await writeFile(copy, 'old copy')
+    await writeFile(`${copy}.stamp`, '1_8')
+    await writeFile(join(cache, 'r.9.9.mca'), 'not in world-cache')
+    await removeRegionCopies(cache)
+    expect((await cached()).sort()).toEqual(['r.9.9.mca', tile].sort())
+    expect(existsSync(region)).toBe(true)
   })
 
   it('keeps only the lowres tile of the current region stamp in the cache', async () => {
@@ -120,7 +147,7 @@ describe('world-reader & site-meta', () => {
     const tiles = async (): Promise<string[]> => {
       const out: string[] = []
       const walk = async (d: string): Promise<void> => {
-        for (const e of await readdir(d, { withFileTypes: true })) {
+        for (const e of await readdir(d, { withFileTypes: true }).catch(() => [])) {
           if (e.isDirectory()) await walk(join(d, e.name))
           else if (e.name.endsWith('.wlo')) out.push(e.name)
         }
@@ -156,7 +183,6 @@ describe('world-reader & site-meta', () => {
   it('slices off the solid Nether ceiling in hires chunks while keeping the cavern floor', async () => {
     const root = tempRoot('bs-nether-test')
     const world = join(root, 'save')
-    const cache = join(root, 'cache')
     await mkdir(join(world, 'DIM-1', 'region'), { recursive: true })
     await writeFile(join(world, 'level.dat'), makeLevelDat())
 
@@ -176,7 +202,7 @@ describe('world-reader & site-meta', () => {
     })
 
     await writeFile(join(world, 'DIM-1', 'region', 'r.0.0.mca'), makeRegionFile(w.finish()))
-    const hiBuf = await readHiresChunk(world, 'nether', 0, 0, cache)
+    const hiBuf = await readHiresChunk(world, 'nether', 0, 0)
     expect(hiBuf).not.toBeNull()
     const hi = decodeHiresChunk(new Uint8Array(hiBuf!).buffer)
     expect(hi.surfaceY[0]).toBe(47)

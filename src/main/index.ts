@@ -31,6 +31,7 @@ import { toolPath } from './workspace/paths'
 import {
   browserCheck,
   command,
+  compressTools,
   engineCheck,
   installedGit,
   packCheck,
@@ -41,6 +42,7 @@ import { validateWorkspace } from './workspace/workspace'
 import { ImportService } from './workspace/imports'
 import { SchematicImports } from './workspace/schematic-import'
 import { AvailabilityService } from './runtime/availability'
+import { removeRegionCopies } from './world/world-reader'
 import { protectedStorage } from './runtime/setup'
 import { createHandle, pickPath } from './ipc/guard'
 import { registerSetup } from './ipc/setup'
@@ -332,6 +334,7 @@ const source = packagedSource(
   app.getVersion(),
   (url, options) => net.fetch(url, options)
 )
+const managedHome = (): string => join(app.getPath('userData'), 'runtime')
 const runtime = new RuntimeService({
   settings: () => resolved(),
   save: (s) => {
@@ -347,7 +350,7 @@ const runtime = new RuntimeService({
     availability.invalidate(true, true)
   },
   idle: servicesIdle,
-  home: () => join(app.getPath('userData'), 'runtime'),
+  home: managedHome,
   extractScript: app.isPackaged
     ? join(process.resourcesPath, 'runtime/extract.ps1')
     : join(app.getAppPath(), 'runtime/extract.ps1'),
@@ -671,6 +674,12 @@ function createWindow(): void {
   else void state.win.loadFile(join(__dirname, '../renderer/index.html'))
 }
 
+async function reclaimDisk(): Promise<void> {
+  const s = resolved()
+  await removeRegionCopies(s.cache)
+  await compressTools(s.runtimeHome || managedHome())
+}
+
 app.whenReady().then(() => {
   perfMark('app-ready')
   electronApp.setAppUserModelId('dev.builder-studio')
@@ -687,6 +696,8 @@ app.whenReady().then(() => {
   state.win?.on('ready-to-show', () => void projects.watch(resolved().workspace))
   const mcp = startMcp(toolDeps, () => agentResources(resolved()).instructions)
   startUpdater((s) => broadcast('updater:state', s))
+  // a minute in, so it never competes with startup; development shares the installed app's folders
+  if (app.isPackaged) setTimeout(() => void reclaimDisk(), 60_000)
   app.on('will-quit', () => {
     state.preparation?.abort()
     imports.cancel()

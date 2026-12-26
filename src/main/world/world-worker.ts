@@ -24,7 +24,7 @@ if (parentPort) {
         const bytes =
           req.kind === 'lowres'
             ? await readLowresTile(req.worldPath, req.dim, req.x, req.z, req.cacheRoot)
-            : await readHiresChunk(req.worldPath, req.dim, req.x, req.z, req.cacheRoot)
+            : await readHiresChunk(req.worldPath, req.dim, req.x, req.z)
         if (!bytes) {
           port.postMessage({ id: req.id, ok: true, buffer: null } satisfies WorldWorkerResponse)
           return

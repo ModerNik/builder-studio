@@ -229,6 +229,24 @@ async function prune(home: string, action: string, keep: (string | undefined)[])
   }
 }
 
+const MANAGED_TOOL = /^(?:(?:engine|git)-[\da-f-]{36}|browser-\w{6})$/
+
+/**
+ * Halves the managed tools on disk with Windows' transparent file compression: programs read the files as before.
+ * Compressed files are skipped and files in use are left for the next launch, so repeating it is cheap.
+ */
+export async function compressTools(home: string): Promise<void> {
+  if (process.platform !== 'win32') return
+  const names = await readdir(home).catch(() => [])
+  for (const name of names)
+    if (MANAGED_TOOL.test(name))
+      await command(
+        join(process.env['SystemRoot'] || 'C:\\Windows', 'System32\\compact.exe'),
+        ['/C', '/S', '/A', '/I', '/Q', '/EXE:XPRESS16K'],
+        { cwd: join(home, name), timeout: 15 * 60_000 }
+      ).catch(() => undefined) // drives without NTFS compression keep the plain files
+}
+
 interface RuntimeDeps {
   delivery?(): Promise<RuntimeDelivery>
   settings(): Settings
