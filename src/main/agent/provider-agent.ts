@@ -621,8 +621,10 @@ export class ProviderAgent {
       }
       const from = this.links.from(ref.id)
       if (id) this.links.set(id, from)
+      else if (from) this.links.reopen(from.id)
       // before the first turn of a chat that changed provider comes the session it took over from
-      return id ? { provider: ref.provider, id } : (from ?? null)
+      if (id) return { provider: ref.provider, id }
+      return from ? { provider: from.provider, id: from.id } : null
     } finally {
       this.rewinding.delete(build)
     }
@@ -637,8 +639,8 @@ export class ProviderAgent {
     await this.checkpoints.removeSession(ref.id).catch(() => undefined)
     const from = this.links.from(ref.id)
     this.links.set(ref.id, undefined)
-    // the rest of the chat goes too, unless a fork still continues it
-    if (from && !this.links.continued(from.id)) await this.remove(from)
+    // the rest of the chat goes too, unless a fork still continues it or it was opened again
+    if (from && !from.reopened && !this.links.continued(from.id)) await this.remove(from)
   }
   models(provider: Provider): Promise<AgentModel[]> {
     return this.primaryOf(provider).models()
