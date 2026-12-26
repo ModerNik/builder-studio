@@ -1,4 +1,4 @@
-import { clipboard, ClipboardItem, dialog, nativeImage } from 'electron'
+import { app, clipboard, ClipboardItem, dialog, nativeImage } from 'electron'
 import { mkdir, readdir, stat, writeFile } from 'fs/promises'
 import { dirname, join, posix } from 'path'
 import { z } from 'zod'
@@ -8,14 +8,16 @@ import {
   RenderSaveBuildPreviewSchema,
   RenderSaveImageSchema,
   RepoPath,
-  type RenderImageFormat
+  type RenderImageFormat,
+  type ShaderPackInfo
 } from '@shared/api'
 import { resolved } from '../app/settings'
 import { buildDir, createBuildDeltaEvent } from '../workspace/projects'
 import { toolPath, under, VERSION_PATH, writeAtomic } from '../workspace/paths'
 import { noLinks } from '../workspace/workspace'
+import { addShaderPack, listShaderPacks, readShaderPack } from '../workspace/shader-packs'
 import type { IpcContext } from '../index'
-import { pickPath, RecentPaths, revealPath, type Handle } from './guard'
+import { none, pickPath, RecentPaths, revealPath, type Handle } from './guard'
 
 const FORMAT_FILTER: Record<RenderImageFormat, { name: string; extensions: string[] }> = {
   png: { name: 'PNG Image', extensions: ['png'] },
@@ -107,6 +109,27 @@ export function registerRender(ctx: IpcContext, handle: Handle): void {
       'Only exported render files can be revealed'
     )
   )
+
+  const addedPacks = (): string => join(app.getPath('userData'), 'shaderpacks')
+  const shaderPacks = (): Promise<ShaderPackInfo[]> =>
+    listShaderPacks(resolved().schematics, app.getPath('appData'), addedPacks())
+
+  handle('render:shaderPacks', none, shaderPacks)
+
+  handle('render:readShaderPack', z.string().min(1), async (path) => {
+    if (!(await shaderPacks()).some((p) => p.path === path))
+      throw new Error('This shader pack is no longer there. Choose another one.')
+    return readShaderPack(path)
+  })
+
+  handle('render:addShaderPack', none, async () => {
+    const from = await pickPath(state.win, {
+      title: 'Add a shader pack',
+      properties: ['openFile'],
+      filters: [{ name: 'Shader pack', extensions: ['zip'] }]
+    })
+    return from && addShaderPack(from, addedPacks())
+  })
 
   handle(
     'render:saveBuildPreview',

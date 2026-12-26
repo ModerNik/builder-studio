@@ -1048,6 +1048,19 @@ export type RenderImageFormat = z.infer<typeof RenderImageFormatSchema>
 
 const NonEmptyBytes = z.instanceof(Uint8Array).refine((b) => b.byteLength > 0, 'Empty image data')
 
+export interface ShaderPackInfo {
+  name: string
+  path: string
+}
+
+/** A shader pack's files as main reads them: the zip itself, or the files of a folder by path in it. */
+export interface ShaderPackFiles {
+  zip?: Uint8Array
+  files?: Record<string, Uint8Array>
+  /** The player's saved choices for the pack: the text of `<pack>.txt`, or ''. */
+  options: string
+}
+
 export const RenderCopyImageSchema = z.object({
   data: NonEmptyBytes
 })
@@ -1198,6 +1211,9 @@ export interface StudioApi {
     ): Promise<string>
     views(path: string): Promise<string[]> // the single views of a sheet.png, then the sheet itself
     reveal(path: string): Promise<void>
+    shaderPacks(): Promise<ShaderPackInfo[]> // the packs in the player's launchers, and those added here
+    readShaderPack(path: string): Promise<ShaderPackFiles>
+    addShaderPack(): Promise<ShaderPackInfo | null> // asks for a .zip; null when canceled
   }
   app: {
     report(s: AppState): void
@@ -1414,6 +1430,9 @@ export type Channel =
   | 'render:saveBuildPreview'
   | 'render:views'
   | 'render:reveal'
+  | 'render:shaderPacks'
+  | 'render:readShaderPack'
+  | 'render:addShaderPack'
   | 'app:report'
   | 'updater:get'
   | 'updater:check'

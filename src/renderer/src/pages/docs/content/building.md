@@ -37,6 +37,18 @@ and hides the **Activity** panel.
 | **Export** (rocket icon)       | Opens the **Export** screen to build and save the schematic                                                                |
 | **⋯** menu                     | **Generate draft** (Ctrl Enter), **Draft settings**, **Import schematic**, **Change version**, **Delete selected version** |
 
+### Render looks and shader packs
+
+In the Render Studio, the **Look** tab has preset cards in three groups: **Daylight**, **Styled** and
+**Dimensions** (Overworld, Nether and End). **Dimension** changes only the sky and light of the look
+you have.
+
+**Shader pack** draws the build with a pack made for Iris or OptiFine. The list shows the packs in
+the `shaderpacks` folders of your launchers, and the folder button adds one from a `.zip`. A pack
+keeps the options you saved for it in the game. It draws its own sky, light and shadows, always in
+perspective and without a transparent background. Effects that need compute shaders are left out,
+and larger builds are shown to the pack at a smaller scale.
+
 ### Importing a schematic as a part
 
 In a build’s **⋯** menu, choose **Import schematic** and select a Litematica (`.litematic`),
