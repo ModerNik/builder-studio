@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { AgentState, PermissionAsk, VariantRound } from '@shared/api'
-import { studio } from '@/shared/api/studio'
+import { queryClient, studio } from '@/shared/api/studio'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import {
   appendTranscriptItem,
@@ -100,7 +100,13 @@ studio.variants.onMsg(({ build, lane, data }) => {
     })
   }
 })
-studio.variants.onState(({ build, lane, data }) => applyLaneState(build, lane, data))
+studio.variants.onState(({ build, lane, data }) => {
+  const before = useVariants.getState().builds[build]?.lanes[lane]
+  applyLaneState(build, lane, data)
+  // a finished turn used some of the plan
+  if (before && laneBusy(before.state) && !laneBusy(data))
+    void queryClient.invalidateQueries({ queryKey: ['agent-limits', data.provider] })
+})
 studio.variants.onAsk(({ build, lane, data: a }) =>
   patch(build, lane, (l) => ({
     asks:
