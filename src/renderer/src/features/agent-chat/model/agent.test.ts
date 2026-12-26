@@ -8,6 +8,7 @@ const OFF: AgentState = {
   build: null,
   sessionId: null,
   status: 'off',
+  background: false,
   mode: 'default',
   model: null,
   effort: null,
@@ -863,4 +864,81 @@ it('captures build tool artifacts via indexed lookup on live tool-result and ded
   expect(active().items.map((x) => x.id)).toEqual(['u-1', 'u-2', 'build-1'])
 
   delete (studio.agent as { historyPage?: unknown }).historyPage
+})
+
+it('remembers how an unseen turn ended until the next run, and forgets a stopped one', async () => {
+  const { useAgent, newThread, interruptThread } = await import('./agent')
+  const { useThreadMarks } = await import('./thread-marks')
+  const id = newThread('tower')
+  const run = (over: Partial<AgentState>): void =>
+    state.onState({ thread: id, data: { ...OFF, build: 'tower', sessionId: 's1', ...over } })
+  const unread = (): unknown => useThreadMarks.getState().unread
+
+  run({ status: 'running' })
+  run({ status: 'idle' })
+  expect(unread()).toEqual({ 'claude:s1': { build: 'tower', outcome: 'done' } })
+  run({ status: 'running' })
+  expect(unread()).toEqual({})
+  run({ status: 'off', error: 'No connection' })
+  expect(unread()).toEqual({ 'claude:s1': { build: 'tower', outcome: 'failed' } })
+  run({ status: 'running' })
+  await interruptThread(id)
+  run({ status: 'idle' })
+  expect(useAgent.getState().threads[id].lastOutcome).toBe('canceled')
+  expect(unread()).toEqual({})
+})
+
+it('settles an idle thread with its draft, refuses a busy one, and reopens it on the next message', async () => {
+  const { useAgent, newThread, openSession, send } = await import('./agent')
+  const { useThreadMarks } = await import('./thread-marks')
+  const { threadRows } = await import('./thread-list')
+  const { settleThread } = await import('./threads')
+  const { changeDraft, getDraft, useDrafts } = await import('./drafts')
+  const id = newThread('tower')
+  const run = (over: Partial<AgentState>): void =>
+    state.onState({ thread: id, data: { ...OFF, build: 'tower', sessionId: 's1', ...over } })
+  const row = (): ReturnType<typeof threadRows>[number] =>
+    threadRows('tower', [], {
+      threads: useAgent.getState().threads,
+      drafts: useDrafts.getState().byId,
+      ...useThreadMarks.getState()
+    }).find((r) => r.key === 'claude:s1')!
+
+  run({ status: 'running' })
+  await expect(settleThread(row())).rejects.toThrow(/busy/)
+  run({ status: 'idle', background: true })
+  expect(row().status).toBe('waiting')
+  await expect(settleThread(row())).rejects.toThrow(/busy/)
+  expect(state.api.close).not.toHaveBeenCalled()
+
+  run({ status: 'idle' })
+  changeDraft(useAgent.getState().threads[id], { text: 'later' })
+  await settleThread(row())
+  expect(state.api.close).toHaveBeenCalledWith(id)
+  expect(useAgent.getState().threads[id]).toBeUndefined()
+  expect(getDraft(id)?.text).toBe('later')
+  expect(useThreadMarks.getState()).toMatchObject({ settled: { 'claude:s1': true }, unread: {} })
+
+  await openSession({ provider: 'claude', id: 's1' })
+  expect(row().settled).toBe(true) // reading it does not reopen it
+  await send('one more thing')
+  expect(row().settled).toBe(false)
+})
+
+it('discards an unsent thread, also in a project that was not opened yet', async () => {
+  const { newThread, useAgent } = await import('./agent')
+  const { changeDraft, getDraft, useDrafts } = await import('./drafts')
+  const { threadRows } = await import('./thread-list')
+  const { removeRow } = await import('./threads')
+  const id = newThread('tower')
+  changeDraft(useAgent.getState().threads[id], { text: 'a stable' })
+  useAgent.setState({ threads: {}, active: '' })
+  const [row] = threadRows('tower', [], {
+    threads: {},
+    drafts: useDrafts.getState().byId,
+    settled: {},
+    unread: {}
+  })
+  await removeRow(row, 'tower')
+  expect(getDraft(id)).toBeUndefined()
 })

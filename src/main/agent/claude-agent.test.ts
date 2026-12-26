@@ -550,20 +550,20 @@ it.each(['close', 'failure'] as const)(
       tasks: list
     })
     try {
-      expect(t.agent.backgroundWork).toBe(false)
+      expect(t.agent.state.background).toBe(false)
       await t.feed(tasks({ task_id: 'build' }, { task_id: 'watch', ambient: true }))
       await t.result(t.first)
       expect(t.agent.state.status).toBe('idle')
-      expect(t.agent.backgroundWork).toBe(true)
+      expect(t.agent.state.background).toBe(true)
       await t.feed(tasks({ task_id: 'watch', ambient: true }))
-      expect(t.agent.backgroundWork).toBe(false)
+      expect(t.agent.state.background).toBe(false)
 
       await t.feed(tasks({ task_id: 'build' }))
-      expect(t.agent.backgroundWork).toBe(true)
+      expect(t.agent.state.background).toBe(true)
       if (end === 'close') t.agent.close()
       else sdk.fail(new Error('provider disconnected'))
       await vi.waitFor(() => expect(t.agent.state.status).toBe('off'))
-      expect(t.agent.backgroundWork).toBe(false)
+      expect(t.agent.state.background).toBe(false)
     } finally {
       t.agent.close()
     }
