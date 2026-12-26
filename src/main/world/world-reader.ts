@@ -1,7 +1,7 @@
-// Never opens live saves for writing: copies region files to <cache>/world-cache/ on mtime/size change.
+// Never opens live saves for writing. Only the small lowres tiles are cached, in <cache>/world-cache/.
 import { createHash } from 'crypto'
 import { existsSync } from 'fs'
-import { copyFile, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'fs/promises'
+import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'fs/promises'
 import { basename, dirname, join } from 'path'
 import type { WorldDimension, WorldInfo } from '@shared/api'
 import {
@@ -229,7 +229,6 @@ function worldCacheKey(worldPath: string): string {
 const REGION_MEM_BYTES = 48 * 1024 * 1024
 const regionMem = new Map<string, { stamp: string; bytes: Uint8Array }>()
 let regionMemBytes = 0
-const copyInflight = new Map<string, Promise<{ stamp: string; path: string } | null>>()
 const lowresInflight = new Map<string, Promise<Uint8Array | null>>()
 
 function singleFlight<T>(
@@ -293,14 +292,10 @@ function scanBelowNetherRoof(
   return y
 }
 
-async function writeFileAtomic(
-  dst: string,
-  source: Uint8Array | string | ((tmp: string) => Promise<void>)
-): Promise<void> {
+async function writeFileAtomic(dst: string, source: Uint8Array): Promise<void> {
   const tmp = `${dst}.${process.pid}.${Math.random().toString(16).slice(2)}.tmp`
   try {
-    if (typeof source === 'function') await source(tmp)
-    else await writeFile(tmp, source)
+    await writeFile(tmp, source)
     await rename(tmp, dst)
   } catch (err) {
     await unlink(tmp).catch(() => {})
@@ -308,68 +303,49 @@ async function writeFileAtomic(
   }
 }
 
-async function ensureRegionSnapshot(
+async function regionSource(
   worldPath: string,
   dim: WorldDimension,
   rx: number,
-  rz: number,
-  cacheRoot: string
+  rz: number
 ): Promise<{ stamp: string; path: string } | null> {
   const rdir = resolveRegionDir(worldPath, dim)
   if (!rdir) return null
-  const fileName = `r.${rx}.${rz}.mca`
-  const src = join(rdir, fileName)
-  const srcStat = await stat(src).catch(() => null)
+  const path = join(rdir, `r.${rx}.${rz}.mca`)
+  const srcStat = await stat(path).catch(() => null)
   if (!srcStat || srcStat.size === 0) return null
-
-  const stamp = `${Math.trunc(srcStat.mtimeMs)}_${srcStat.size}`
-  const dir = join(cacheRoot, 'world-cache', worldCacheKey(worldPath), dim)
-  const dst = join(dir, fileName)
-  const metaPath = `${dst}.stamp`
-
-  return singleFlight(copyInflight, dst, async () => {
-    const cachedStamp = await readFile(metaPath, 'utf8').catch(() => '')
-    if (cachedStamp === stamp && existsSync(dst)) {
-      return { stamp, path: dst }
-    }
-    await mkdir(dir, { recursive: true })
-    await writeFileAtomic(dst, (tmp) => copyFile(src, tmp))
-    await writeFileAtomic(metaPath, stamp)
-    return { stamp, path: dst }
-  })
+  return { stamp: `${Math.trunc(srcStat.mtimeMs)}_${srcStat.size}`, path }
 }
 
-/** `remember` = false for one-shot reads (lowres tile builds are disk-cached), so they don't evict hires regions. */
-async function loadRegionBytes(
-  worldPath: string,
-  dim: WorldDimension,
-  rx: number,
-  rz: number,
-  cacheRoot: string,
-  remember = true
-): Promise<{ stamp: string; bytes: Uint8Array } | null> {
-  const snap = await ensureRegionSnapshot(worldPath, dim, rx, rz, cacheRoot)
-  if (!snap) return null
-  const cached = regionMem.get(snap.path)
-  if (cached && cached.stamp === snap.stamp) {
-    regionMem.delete(snap.path)
-    regionMem.set(snap.path, cached)
-    return cached
+/** Region bytes for hires reads, kept in memory. Lowres builds read the file once: their tiles are disk-cached. */
+async function loadRegionBytes(source: { stamp: string; path: string }): Promise<Uint8Array> {
+  const { stamp, path } = source
+  const cached = regionMem.get(path)
+  if (cached && cached.stamp === stamp) {
+    regionMem.delete(path)
+    regionMem.set(path, cached)
+    return cached.bytes
   }
-  const bytes: Uint8Array = await readFile(snap.path) // a Buffer is a Uint8Array: no second copy
-  const entry = { stamp: snap.stamp, bytes }
-  if (!remember) return entry
-  const replaced = regionMem.get(snap.path)
+  const bytes: Uint8Array = await readFile(path) // a Buffer is a Uint8Array: no second copy
+  const replaced = regionMem.get(path)
   if (replaced) regionMemBytes -= replaced.bytes.byteLength
-  regionMem.delete(snap.path)
-  regionMem.set(snap.path, entry)
+  regionMem.delete(path)
+  regionMem.set(path, { stamp, bytes })
   regionMemBytes += bytes.byteLength
   for (const [key, old] of regionMem) {
     if (regionMemBytes <= REGION_MEM_BYTES || regionMem.size <= 1) break
     regionMem.delete(key)
     regionMemBytes -= old.bytes.byteLength
   }
-  return entry
+  return bytes
+}
+
+/** Versions up to 1.3.1 copied every region they read into the cache, often gigabytes; only the tiles are used now. */
+export async function removeRegionCopies(cacheRoot: string): Promise<void> {
+  const root = join(cacheRoot, 'world-cache')
+  const names = await readdir(root, { recursive: true }).catch(() => [])
+  for (const name of names)
+    if (/\.mca(\.stamp)?$/.test(name)) await unlink(join(root, name)).catch(() => {})
 }
 
 function scanColumnDownLazy(
@@ -409,18 +385,19 @@ export async function readLowresTile(
   rz: number,
   cacheRoot: string
 ): Promise<Uint8Array | null> {
-  const snap = await ensureRegionSnapshot(worldPath, dim, rx, rz, cacheRoot)
-  if (!snap) return null
+  const source = await regionSource(worldPath, dim, rx, rz)
+  if (!source) return null
 
-  const tilePath = `${snap.path}.${snap.stamp}.wlo`
+  const tileDir = join(cacheRoot, 'world-cache', worldCacheKey(worldPath), dim)
+  const tilePath = join(tileDir, `${basename(source.path)}.${source.stamp}.wlo`)
   if (existsSync(tilePath)) {
     return await readFile(tilePath)
   }
 
   return singleFlight(lowresInflight, tilePath, async (): Promise<Uint8Array | null> => {
-    const loaded = await loadRegionBytes(worldPath, dim, rx, rz, cacheRoot, false)
-    if (!loaded) return null
-    const region = loaded.bytes
+    const cached = regionMem.get(source.path)
+    const region: Uint8Array =
+      cached?.stamp === source.stamp ? cached.bytes : await readFile(source.path)
 
     const surfaceY = new Int16Array(LOWRES_CELLS).fill(NO_HEIGHT)
     const oceanFloorY = new Int16Array(LOWRES_CELLS).fill(NO_HEIGHT)
@@ -533,8 +510,10 @@ export async function readLowresTile(
       topBlock,
       flags
     })
-    // Cache atomically without failing the response if disk write errors, then drop tiles of older region stamps
-    void writeFileAtomic(tilePath, encoded)
+    // Cache atomically without failing the response if disk write errors, then drop tiles of older region stamps.
+    // Awaited: the worker transfers the returned buffer away, which would empty a write still in progress.
+    await mkdir(tileDir, { recursive: true })
+      .then(() => writeFileAtomic(tilePath, encoded))
       .then(() => removeStaleTiles(tilePath))
       .catch(() => {})
     return encoded
@@ -545,15 +524,14 @@ export async function readHiresChunk(
   worldPath: string,
   dim: WorldDimension,
   cx: number,
-  cz: number,
-  cacheRoot: string
+  cz: number
 ): Promise<Uint8Array | null> {
   const rx = cx >> 5
   const rz = cz >> 5
-  const loaded = await loadRegionBytes(worldPath, dim, rx, rz, cacheRoot)
-  if (!loaded) return null
+  const source = await regionSource(worldPath, dim, rx, rz)
+  if (!source) return null
 
-  const chunk = readRegionChunk(loaded.bytes, cx & 31, cz & 31, true)
+  const chunk = readRegionChunk(await loadRegionBytes(source), cx & 31, cz & 31, true)
   if (!chunk) return null
   const lazySections = extractLazySections(chunk)
   if (!lazySections.length) return null
