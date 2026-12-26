@@ -624,7 +624,8 @@ export async function send(
   const itemId = `me:${uuid}`
   const steer = !opts.command && t.state.status === 'running'
   const { provider } = t.state
-  const { from } = t
+  // a steer joins the turn that already took the conversation over
+  const from = steer ? undefined : t.from
   const note = from && { ...switchNote(uuid, provider), kind: 'note' as const }
   const item: UserItem = {
     kind: 'user',

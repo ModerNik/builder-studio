@@ -192,6 +192,11 @@ it('switches provider in the same thread, before and after its first message', a
     id,
     expect.objectContaining({ provider: 'claude', resume: null, handoff: codex })
   )
+  // a steer sent before the new session has an id joins its turn
+  state.onState({ thread: id, data: { ...OFF, build: 'castle', status: 'running' } })
+  await a.send('with a lock')
+  expect(state.api.send.mock.lastCall).toHaveProperty('1.steer')
+  expect(state.api.send.mock.lastCall).not.toHaveProperty('1.handoff')
   report(claude, 'idle')
   expect(active()).toMatchObject({ id, session: claude.id, from: undefined })
   expect(active().items).toMatchObject([
@@ -964,7 +969,12 @@ it('settles an idle thread with its draft, refuses a busy one, and reopens it on
 
   run({ status: 'idle' })
   changeDraft(useAgent.getState().threads[id], { text: 'later' })
+  const { queryClient } = await import('@/shared/api/studio')
+  vi.mocked(queryClient.invalidateQueries).mockClear()
   await settleThread(row())
+  expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+    queryKey: ['agent-sessions', 'tower']
+  })
   expect(state.api.close).toHaveBeenCalledWith(id)
   expect(useAgent.getState().threads[id]).toBeUndefined()
   expect(getDraft(id)?.text).toBe('later')
@@ -992,4 +1002,30 @@ it('discards an unsent thread, also in a project that was not opened yet', async
   })
   await removeRow(row, 'tower')
   expect(getDraft(id)).toBeUndefined()
+})
+
+it('keeps a draft written outside the chat with the conversation when a moved chat is settled', async () => {
+  const { a, d, active } = await boot()
+  const { threadRows } = await import('./thread-list')
+  const { openRow, settleThread } = await import('./threads')
+  const { useThreadMarks } = await import('./thread-marks')
+  state.onState({
+    thread: active().id,
+    data: { ...OFF, build: 'castle', sessionId: 's1', status: 'idle' }
+  })
+  expect(a.switchProvider('codex')).toBeNull()
+  d.toggleRef(active(), 'ref-1') // the reference board and "Ask the assistant" pass the thread itself
+  const sessions = [
+    { provider: 'claude' as const, id: 's1', title: 'Keep', tag: 'castle', modified: 1 }
+  ]
+  const rows = (): ReturnType<typeof threadRows> =>
+    threadRows('castle', sessions, {
+      threads: a.useAgent.getState().threads,
+      drafts: d.useDrafts.getState().byId,
+      ...useThreadMarks.getState()
+    }).filter((r) => r.ref || r.hasDraft)
+  await settleThread(rows()[0])
+  expect(rows()).toMatchObject([{ key: 'claude:s1', settled: true, hasDraft: true }])
+  expect(await openRow(rows()[0], 'castle')).toBe(true)
+  expect(d.getDraft(active().id)?.refIds).toEqual(['ref-1'])
 })
