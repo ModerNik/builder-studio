@@ -96,7 +96,7 @@ export class CodexAgent {
   private epoch = 0
   private turn: string | null = null
   private lastCompletedTurn: string | null = null
-  private steers = new Set<string>() // sent into the running turn and not read yet
+  private steers = new Map<string, boolean>() // sent into the running turn and not read yet; true once Codex took it
   private abort = new AbortController()
   private asks: AskQueue
   private loginId: string | null = null
@@ -452,7 +452,7 @@ export class CodexAgent {
         'Skills start with a new turn. Wait for this one to finish or stop it, then send again.'
       )
     await this.applySpeed(a.speed ?? null)
-    this.steers.add(a.steer)
+    this.steers.set(a.steer, false)
     try {
       await rpc.request('turn/steer', {
         threadId: this.state.sessionId,
@@ -467,10 +467,14 @@ export class CodexAgent {
       this.steers.delete(a.steer)
       throw e
     }
+    if (!this.steers.has(a.steer)) return
+    this.steers.set(a.steer, true)
+    if (this.turn !== turn) this.dropSteers()
   }
+  /** A steer Codex has not answered for yet is left out: if refused, it starts the next turn or goes back. */
   private dropSteers(): void {
-    for (const id of this.steers) this.emit({ type: 'steer', id, state: 'dropped' })
-    this.steers.clear()
+    for (const [id, taken] of this.steers)
+      if (taken && this.steers.delete(id)) this.emit({ type: 'steer', id, state: 'dropped' })
   }
 
   private threadOptions(
