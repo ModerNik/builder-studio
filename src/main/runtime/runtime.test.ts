@@ -1,13 +1,14 @@
-import { createHash } from 'crypto'
+import { createHash, randomUUID } from 'crypto'
 import { existsSync } from 'fs'
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'fs/promises'
+import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
-import { basename, join, resolve } from 'path'
+import { basename, dirname, join, resolve } from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SettingsSchema, type Settings } from '@shared/api'
 import runtimeSources from '../../../runtime/sources.json'
 import {
   command,
+  compressTools,
   downloadArtifact,
   extract,
   installedGit,
@@ -139,6 +140,30 @@ async function setup() {
     service: new RuntimeService(deps)
   }
 }
+
+it.skipIf(process.platform !== 'win32')(
+  'compresses only managed tool folders and keeps their files readable',
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'studio tools среда '))
+    roots.push(root)
+    const text = 'import numpy\n'.repeat(40_000)
+    const files = [`engine-${randomUUID()}/Lib`, 'browser-aB3dE6', 'my-tools'].map((dir) =>
+      join(root, dir, 'module.py')
+    )
+    for (const file of files) {
+      await mkdir(dirname(file), { recursive: true })
+      await writeFile(file, text)
+    }
+    await compressTools(join(root, 'missing'))
+    await compressTools(root)
+    await compressTools(root)
+    const onDisk = await Promise.all(files.map(async (file) => (await stat(file)).blocks * 512))
+    expect(onDisk[0]).toBeLessThan(text.length / 4)
+    expect(onDisk[1]).toBeLessThan(text.length / 4)
+    expect(onDisk[2]).toBeGreaterThanOrEqual(text.length)
+    for (const file of files) expect(await readFile(file, 'utf8')).toBe(text)
+  }
+)
 
 describe('runtime activation', () => {
   it('activates only after validation, repairs into a new directory and rolls back without deleting either version', async () => {
