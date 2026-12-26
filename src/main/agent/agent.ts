@@ -608,6 +608,13 @@ export class AgentService {
     this.asks.denyAll()
     this.openTurn()
     this.held = false
+    if (this.state.background)
+      this.d.emit('agent:msg', {
+        type: 'note',
+        id: randomUUID(),
+        text: 'Background work was ended because this session closed, for example after a settings change. Ask for it again if you still need it.',
+        error: true // a finished turn folds other notes away
+      })
     this.reported = null
     this.dropSteers()
     q?.close()

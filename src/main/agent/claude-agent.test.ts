@@ -330,6 +330,7 @@ const steering = async (
   first: string
   seen: unknown[]
   ended: string[]
+  notes: string[]
   checkpoint: ReturnType<typeof vi.fn>
   steer: (id: string) => Promise<void>
   feed: (m: Record<string, unknown>) => Promise<void>
@@ -337,6 +338,7 @@ const steering = async (
 }> => {
   const seen: unknown[] = []
   const ended: string[] = []
+  const notes: string[] = []
   const checkpoint = vi.fn(async () => {})
   const agent = new AgentService({
     settings: () => SettingsSchema.parse({ workspace: 'workspace' }),
@@ -344,6 +346,7 @@ const steering = async (
       const m = data as { type?: string; text: string }
       if (m.type === 'steer') seen.push(m)
       if (m.type === 'turn-end') ended.push(m.text)
+      if (m.type === 'note') notes.push(m.text)
     },
     addRule: vi.fn(),
     tools,
@@ -363,6 +366,7 @@ const steering = async (
     first,
     seen,
     ended,
+    notes,
     checkpoint,
     feed,
     steer: (id) => agent.steer({ ...turn, text: 'use spruce', steer: id }),
@@ -588,10 +592,13 @@ it.each(['close', 'failure'] as const)(
 
       await t.feed(tasks({ task_id: 'build' }))
       expect(t.agent.state.background).toBe(true)
+      const notes = (): string[] => t.notes.filter((n) => n.startsWith('Background work was ended'))
       if (end === 'close') t.agent.close()
       else sdk.fail(new Error('provider disconnected'))
       await vi.waitFor(() => expect(t.agent.state.status).toBe('off'))
       expect(t.agent.state.background).toBe(false)
+      t.agent.close() // nothing left to end
+      expect(notes()).toHaveLength(end === 'close' ? 1 : 0)
     } finally {
       t.agent.close()
     }
