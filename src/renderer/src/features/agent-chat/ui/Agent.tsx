@@ -70,7 +70,7 @@ import {
 } from '@/features/agent-chat/model/panel'
 import type { Item } from '@/features/agent-chat/model/transcript'
 import { type PermissionAsk, type Permit, type SessionRef } from '@shared/api'
-import { DEFAULT_LINTER_SETTINGS } from '@shared/constants'
+import { CAPABILITIES, DEFAULT_LINTER_SETTINGS } from '@shared/constants'
 import { hasEnabledLintRule, lintProblems } from '@/shared/lib/format'
 import { useCurrentBuild } from '@/entities/build/model/current-build'
 import { useSettings } from '@/entities/settings/model/settings'
@@ -115,7 +115,10 @@ function BuildAgent({ build }: { build: string }): ReactElement {
   const session = useThread((t) => t.session)
   const state = useThread((t) => t.state)
   const savedTitle = useThread((t) => t.title)
-  const ref = session ? { provider: state.provider, id: session } : null
+  const from = useThread((t) => t.from)
+  const ref = from ?? (session ? { provider: state.provider, id: session } : null)
+  // the stored conversation can still belong to the provider picked before
+  const stored = ref ? CAPABILITIES[ref.provider] : state.capabilities
   const close = (): void => {
     setPanel(null)
     setRewindPoint(undefined)
@@ -129,7 +132,10 @@ function BuildAgent({ build }: { build: string }): ReactElement {
       .finally(() => setRenaming(false))
   }
   const command = (name: ChatCommand, args: string): void => {
-    const unavailable = chatCommandUnavailableReason(name, state.capabilities)
+    const unavailable = chatCommandUnavailableReason(
+      name,
+      name === 'rewind' || name === 'fork' ? stored : state.capabilities
+    )
     if (unavailable) {
       toast.info(unavailable)
       return
@@ -170,6 +176,10 @@ function BuildAgent({ build }: { build: string }): ReactElement {
         }
         if (busy(state)) {
           toast.info('Wait for the current turn to finish.')
+          return
+        }
+        if (name === 'compact' && from) {
+          toast.info('Send a message first: this model has nothing to compact yet.')
           return
         }
         if (name === 'compact') void send(args ? `/compact ${args}` : '/compact', { command: true })
@@ -224,7 +234,7 @@ function BuildAgent({ build }: { build: string }): ReactElement {
         onBrief={() => void brief.openBrief()}
         onStarter={(text) => {
           changeDraft(
-            { id, build, state, session },
+            { id, build, state: ref ?? state, session: ref?.id ?? null },
             { text, selection: [text.length, text.length, 'none'] }
           )
           inputRef.current?.focus()
@@ -376,7 +386,10 @@ function ActiveTranscript({
   const working = busy(state)
   const compacting = useThread((t) => !!t.compacting)
   const startedAt = useThread((t) => t.runStartedAt)
-  const ref = session ? { provider: state.provider, id: session } : null
+  const from = useThread((t) => t.from)
+  const ref = from ?? (session ? { provider: state.provider, id: session } : null)
+  // the stored conversation can still belong to the provider picked before
+  const stored = ref ? CAPABILITIES[ref.provider] : state.capabilities
   const [editTarget, setEditTarget] = useState<{
     threadId: string
     itemCount: number
@@ -422,7 +435,7 @@ function ActiveTranscript({
   const last = items.findLast((i) => i.kind === 'user' && !i.steer)
   return (
     <Transcript
-      owner={{ id, build, state, session }}
+      owner={{ id, build, state: ref ?? state, session: ref?.id ?? null }}
       artifactScope={threadArtifactScope(id)}
       versions={buildData?.versions}
       targetVersion={targetVersion}
@@ -445,7 +458,7 @@ function ActiveTranscript({
       onImplementPlan={state.capabilities.planRevision ? implementPlan : undefined}
       onRevisePlan={state.capabilities.planRevision ? revisePlan : undefined}
       onEditMessage={
-        ref && state.capabilities.editPrompt
+        ref && stored.editPrompt
           ? (item) => {
               if (!item.point) return
               setEditError(undefined)
@@ -459,9 +472,9 @@ function ActiveTranscript({
             }
           : undefined
       }
-      onForkMessage={ref && state.capabilities.fork ? (item) => void handleFork(item) : undefined}
+      onForkMessage={ref && stored.fork ? (item) => void handleFork(item) : undefined}
       onRewindMessage={
-        ref && state.capabilities.rewind
+        ref && stored.rewind
           ? (item) => {
               if (!item.point) return
               setEditTarget(null)

@@ -22,6 +22,7 @@ import {
   closeThread,
   newThread,
   openSession,
+  sessionRef,
   useAgent,
   useSiblingBusy,
   useThread,
@@ -39,7 +40,7 @@ import { PROVIDER_TEXT } from '../model/providers'
 import { ProviderIcon } from './ProviderIcon'
 
 const label = (t: Thread, sessions: AgentSession[] = []): string =>
-  sessions.find((s) => s.id === t.session && s.provider === t.state.provider)?.title ||
+  sessions.find((s) => s.id === sessionRef(t)?.id)?.title ||
   t.title ||
   t.items.find((i) => i.kind === 'user')?.text.slice(0, 60) ||
   'New thread'
@@ -67,6 +68,7 @@ export function AgentThreads({
   const [opening, setOpening] = useState<string | null>(null)
   const builds = useBuilds().data
   const build = active.build
+  const activeSession = sessionRef(active)?.id
   const buildLabel = buildDisplayName(builds, build)
   const list = useAgentSessions(build)
   const refresh = (): void => void list.refetch()
@@ -212,12 +214,12 @@ export function AgentThreads({
                       key={s.id}
                       className={cn(
                         'group flex min-h-(--density-row) min-w-0 items-center gap-1 rounded-md pr-1 hover:bg-surface-hover',
-                        s.id === active.session && 'bg-surface-active hover:bg-surface-active'
+                        s.id === activeSession && 'bg-surface-active hover:bg-surface-active'
                       )}
                     >
                       <button
                         type="button"
-                        aria-current={s.id === active.session ? 'true' : undefined}
+                        aria-current={s.id === activeSession ? 'true' : undefined}
                         aria-busy={opening === s.id || undefined}
                         onClick={() => {
                           if (opening) return
