@@ -37,6 +37,13 @@ export const toolKind = (name: string): StepKind =>
   KINDS.find(([re]) => re.test(name))?.[1] ?? 'other'
 export const stepKind = (s: Step): StepKind => (s.kind === 'text' ? 'thought' : toolKind(s.name))
 
+/** This app's tools that only tell it or ask it about the work; Codex reports them by their bare name. */
+const REPORTS =
+  /^(?:mcp__studio__)?(?:show_in_viewer|show|show_sheet|sheet|status|request_review|log_round|guide)$/
+/** Ticking off tasks and telling the app about the work: no work of its own. */
+export const isBookkeeping = (i: Item): boolean =>
+  i.kind === 'tool' && (stepKind(i) === 'todo' || REPORTS.test(i.name))
+
 /** A call without a result runs only while its turn does. */
 export const toolStatus = (t: Tool, active: boolean): StepStatus =>
   t.result === undefined ? (active ? 'running' : 'stopped') : t.error ? 'error' : 'done'

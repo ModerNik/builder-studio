@@ -26,6 +26,7 @@ const state = vi.hoisted(() => ({
     send: vi.fn(async () => 'turn-point-1' as string | undefined),
     history: vi.fn(async () => [] as AgentMsg[]),
     close: vi.fn(async () => {}),
+    remove: vi.fn(async () => {}),
     interrupt: vi.fn(async () => {}),
     setMode: vi.fn(async () => {})
   }
@@ -503,6 +504,44 @@ it('returns an unaccepted message to the composer after a failure or a restart, 
   await dropped
   expect(d.getDraft(t.id)).toBeUndefined()
   expect((await boot()).d.matchingDrafts('castle')).toEqual([])
+})
+
+it('says which files a refused message no longer has room for', async () => {
+  const { toast } = await import('sonner')
+  const warning = vi.spyOn(toast, 'warning').mockReturnValue('')
+  const { d, active } = await boot()
+  const t = active()
+  const file = (n: number): string => `builds/castle/attachments/${n}.png`
+  const refused = Promise.withResolvers<boolean>()
+  d.changeDraft(t, { files: Array.from({ length: 10 }, (_, n) => file(n)) })
+  const sent = d.submitDraft(t, () => refused.promise)
+  d.changeDraft(t, { files: [file(10)] })
+  refused.resolve(false)
+  await sent
+  expect(d.getDraft(t.id)?.files).toHaveLength(10)
+  expect(warning).toHaveBeenCalledWith('Up to 10 files per message: 1 file was left out.')
+})
+
+it("does not bring back a deleted session's message when its send fails late", async () => {
+  const { a, d, active } = await boot()
+  const { threadRows } = await import('./thread-list')
+  const { removeRow } = await import('./threads')
+  const session = crypto.randomUUID()
+  state.onState({
+    thread: active().id,
+    data: { ...OFF, build: 'castle', sessionId: session, status: 'idle' }
+  })
+  const t = active()
+  const refused = Promise.withResolvers<boolean>()
+  d.changeDraft(t, { text: 'too late' })
+  const sent = d.submitDraft(t, () => refused.promise)
+  const { threads } = a.useAgent.getState()
+  const [row] = threadRows('castle', [], { threads, drafts: {}, settled: {}, unread: {} })
+  await removeRow(row, 'castle')
+  expect(state.api.remove).toHaveBeenCalledOnce()
+  refused.resolve(false)
+  await sent
+  expect(d.matchingDrafts('castle')).toEqual([])
 })
 
 it('reserves upload slots and ignores late completions after discard', async () => {
