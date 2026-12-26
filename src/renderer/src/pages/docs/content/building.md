@@ -79,7 +79,7 @@ defaults, and your choices are remembered per build.
 | West edge (X), North edge (Z) | The area's corner                 |
 | Width, Depth (blocks)         | The area's size                   |
 
-A full build (finalized, with all checks) runs from the [Export checklist](review-and-export.md#export).
+A full build runs from the [Export screen](review-and-export.md#export).
 
 ### View modes
 
@@ -199,9 +199,8 @@ The engine's lint reports each kind separately; the app labels them:
 | Slab gaps                | `groove`      | On      |
 | Block types              | `palette`     | Info    |
 
-The exact rules belong to the engine. When the linter is enabled, **Export** runs the enabled lint
-rules as non-blocking suggestions during export. When the linter (or every rule) is turned off,
-Export skips the advisory lint step.
+The exact rules belong to the engine. **Export** does not run these checks for you or show their
+results; use the **Checks** tab before exporting.
 
 ## Keyboard shortcuts
 

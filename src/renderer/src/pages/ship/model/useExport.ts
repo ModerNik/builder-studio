@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { type Job, type JobSpec } from '@shared/api'
-import { DEFAULT_LINTER_SETTINGS } from '@shared/constants'
+import type { Job, JobSpec } from '@shared/api'
 import {
   DEFAULT_MINECRAFT_VERSION,
   defaultExportFormat,
@@ -9,23 +8,13 @@ import {
   supportedExportFormats,
   type ExportFormat
 } from '@shared/minecraft'
-import type { CheckStatus } from '@/shared/ui/data/progress'
-import { hasEnabledLintRule, lintProblems } from '@/shared/lib/format'
 import { queryClient, studio } from '@/shared/api/studio'
 import { lastOf, useJobs } from '@/entities/job/model/jobs'
-import { useAvailability } from '@/entities/availability/model/availability'
 import { useBuild } from '@/entities/build/model/builds'
 import { useMinecraftPack, useSettings } from '@/entities/settings/model/settings'
 import { stem } from '@/entities/review/model/review'
 import { errorText } from '@/entities/build/model/workspace'
-import { exportResultsRows, lintText, waitForJob } from './ship'
-
-export type ExportStepId = 'setup' | 'lint' | 'build' | 'verify' | 'save' | 'record'
-
-export interface StepState {
-  status: CheckStatus
-  summary: string
-}
+import { exportResultsRows, waitForJob } from './ship'
 
 export interface ExportOutcome {
   fileName: string
@@ -33,16 +22,11 @@ export interface ExportOutcome {
   format: ExportFormat
   shape: [number, number, number]
   paste: [number, number, number]
-  lintCount: number
-  lintSummary: string
   recordWarning?: string
 }
 
-const IDLE: StepState = { status: 'idle', summary: '' }
-
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- the screen reads most of this state
 export function useExport(name: string) {
-  const availability = useAvailability().data
   const { data: build } = useBuild(name)
   const settings = useSettings().data
   const minecraftVersion =
@@ -63,34 +47,17 @@ export function useExport(name: string) {
   const isCustomDir = customDir !== null
 
   const [running, setRunning] = useState(false)
-  const [hasRun, setHasRun] = useState(false)
-  const [expandedStep, setExpandedStep] = useState<ExportStepId | null>(null)
-  const [setup, setSetup] = useState<StepState>(IDLE)
-  const [lintStep, setLintStep] = useState<StepState & { counts?: Record<string, number> }>(IDLE)
-  const [buildStep, setBuildStep] = useState<StepState>(IDLE)
-  const [verify, setVerify] = useState<StepState>(IDLE)
-  const [save, setSave] = useState<StepState>(IDLE)
-  const [record, setRecord] = useState<
-    StepState & {
-      designTitle?: string
-      designRows?: [string, string][]
-      gitOutput?: string
-    }
-  >(IDLE)
+  const [error, setError] = useState<string | null>(null)
   const [outcome, setOutcome] = useState<ExportOutcome | null>(null)
-  const [checkJobId, setCheckJobId] = useState<number | null>(null)
-  const [fullJobId, setFullJobId] = useState<number | null>(null)
+  const [jobId, setJobId] = useState<number | null>(null)
 
   const activeJobId = useRef<number | null>(null)
   const canceled = useRef(false)
 
-  const linter = settings?.linter ?? DEFAULT_LINTER_SETTINGS
-  const lintActive = linter.enabled && hasEnabledLintRule(linter.rules)
   const busy = running || jobs.some((j) => j.spec.build === name && j.state === 'running')
 
-  const checkJob = checkJobId !== null ? jobs.find((j) => j.id === checkJobId) : undefined
-  const fullJob = fullJobId !== null ? jobs.find((j) => j.id === fullJobId) : undefined
-  const logOf = (j: Job | undefined): string[] => (j ? (logs[j.id] ?? j.log) : [])
+  const job = jobId !== null ? jobs.find((j) => j.id === jobId) : undefined
+  const log = job ? (logs[job.id] ?? job.log) : []
 
   async function pickExportDir(): Promise<void> {
     try {
@@ -123,302 +90,95 @@ export function useExport(name: string) {
     }
   }
 
-  async function runJob(spec: JobSpec, onStart?: (id: number) => void): Promise<Job | null> {
-    try {
-      const id = await studio.jobs.run(spec)
-      if (canceled.current) {
-        await studio.jobs.cancel(id).catch(() => undefined)
-        return null
-      }
-      activeJobId.current = id
-      onStart?.(id)
-      const finished = await waitForJob(id)
-      if (activeJobId.current === id) activeJobId.current = null
-      return finished
-    } catch (e) {
-      activeJobId.current = null
-      toast.error(errorText(e))
+  async function runJob(spec: JobSpec): Promise<Job | null> {
+    const id = await studio.jobs.run(spec)
+    if (canceled.current) {
+      await studio.jobs.cancel(id).catch(() => undefined)
       return null
     }
+    activeJobId.current = id
+    setJobId(id)
+    const finished = await waitForJob(id)
+    activeJobId.current = null
+    return finished
   }
 
   async function exportBuild(): Promise<void> {
     if (busy) return
     canceled.current = false
     setRunning(true)
-    setHasRun(true)
     setOutcome(null)
-    setCheckJobId(null)
-    setFullJobId(null)
-    setSetup(IDLE)
-    setLintStep(IDLE)
-    setBuildStep(IDLE)
-    setVerify(IDLE)
-    setSave(IDLE)
-    setRecord(IDLE)
+    setError(null)
+    setJobId(null)
 
-    const chosenFmt = format
     const targetOverride = customDir ?? undefined
 
     try {
-      setSetup({
-        status: 'running',
-        summary: `Checking Minecraft ${minecraftVersion}, build tools, and destination…`
-      })
-      setExpandedStep('setup')
       await queryClient.cancelQueries({ queryKey: ['availability'] })
       const checked = await studio.availability.get(true)
       queryClient.setQueryData(['availability'], checked)
-      if (canceled.current) {
-        setSetup({ status: 'skipped', summary: 'Canceled' })
-        return
-      }
+      if (canceled.current) return
       const missing = targetOverride
         ? checked.features.engine.missing
         : [...new Set([...checked.features.engine.missing, ...checked.features.export.missing])]
       if (missing.length) {
-        setSetup({
-          status: 'failed',
-          summary: missing.map((n) => checked.requirements[n].detail).join('; ')
-        })
+        setError(missing.map((n) => checked.requirements[n].detail).join('; '))
         return
       }
-      if (!exportDir) {
-        setSetup({
-          status: 'failed',
-          summary: 'Choose an export folder before exporting.'
-        })
-        return
-      }
-      setSetup({
-        status: 'done',
-        summary: `Minecraft ${minecraftVersion} ready · ${EXPORT_FORMAT_INFO[chosenFmt].extension}`
+
+      const built = await runJob({
+        part: 'full',
+        build: name,
+        ship: true,
+        format: format === defaultFmt ? undefined : format,
+        noRender: !targetPack.data || !checked.requirements.browser.ok
       })
-
-      let lintCount = 0
-      let lintSummary = !linter.enabled
-        ? 'skipped (linter off)'
-        : !lintActive
-          ? 'skipped (all rules off)'
-          : 'clean'
-
-      if (!lintActive) {
-        setLintStep({
-          status: 'skipped',
-          summary: !linter.enabled
-            ? 'Linter is off in Settings'
-            : 'All lint rules are off in Settings'
-        })
-      } else {
-        setLintStep({ status: 'running', summary: 'Running advisory lint check…' })
-        setExpandedStep('lint')
-        const c = await runJob({ part: 'check', build: name }, setCheckJobId)
-        if (canceled.current || c?.state === 'canceled') {
-          setLintStep({ status: 'skipped', summary: 'Canceled' })
-          return
-        }
-        const counts = lastOf(c ?? undefined).lint?.counts
-        if (c?.state === 'done' && counts) {
-          lintCount = lintProblems(counts, linter.rules)
-          lintSummary = lintText(counts, linter.rules)
-          setLintStep({
-            status: lintCount > 0 ? 'warning' : 'done',
-            counts,
-            summary:
-              lintCount > 0
-                ? `${lintCount} ${lintCount === 1 ? 'suggestion' : 'suggestions'}: ${lintSummary} (continuing)`
-                : 'No suggestions'
-          })
-        } else {
-          lintSummary = c ? `check exited ${c.code ?? 'with error'}` : 'check failed'
-          setLintStep({
-            status: 'warning',
-            counts,
-            summary: `${lintSummary} — continuing to build`
-          })
-        }
-      }
-
-      if (canceled.current) {
-        setBuildStep({ status: 'skipped', summary: 'Canceled' })
-        return
-      }
-
-      const fmtInfo = EXPORT_FORMAT_INFO[chosenFmt]
-      setBuildStep({
-        status: 'running',
-        summary: `Building full schematic (${fmtInfo.extension})…`
-      })
-      setExpandedStep('build')
-      const b = await runJob(
-        {
-          part: 'full',
-          build: name,
-          ship: true,
-          format: chosenFmt === defaultFmt ? undefined : chosenFmt,
-          noRender: !targetPack.data || !checked.requirements.browser.ok
-        },
-        setFullJobId
-      )
-      if (canceled.current || b?.state === 'canceled') {
-        setBuildStep({ status: 'skipped', summary: 'Canceled' })
-        return
-      }
-      const ev = lastOf(b ?? undefined)
-      const wrote = ev.wrote
-      const staged = b?.events.find((e) => e.event === 'copied')
-      if (b?.state !== 'done' || !wrote || staged?.event !== 'copied') {
-        const freshLog = b ? (useJobs.getState().logs[b.id] ?? b.log) : []
-        const lastLine = freshLog.at(-1)
-        const unsupportedFormat =
-          chosenFmt !== defaultFmt &&
-          freshLog.some((line) => line.includes('unrecognized arguments: --format'))
-        setBuildStep({
-          status: 'failed',
-          summary: unsupportedFormat
-            ? `Export format ${fmtInfo.extension} requires a newer engine runtime (default ${EXPORT_FORMAT_INFO[defaultFmt].extension} is available).`
-            : b
-              ? `Build failed (exit ${b.code ?? '?'})${lastLine ? `: ${lastLine}` : ''}`
-              : 'Build could not start'
-        })
-        return
-      }
-      const stagedName = staged.path.split(/[\\/]/).pop() ?? `${name}${fmtInfo.extension}`
-      setBuildStep({
-        status: 'done',
-        summary: `${stagedName} · ${wrote.shape.join('×')} · paste at ${wrote.paste.join(', ')}${ev.done ? ` · ${ev.done.seconds}s` : ''}`
-      })
-
-      if (canceled.current) {
-        setVerify({ status: 'skipped', summary: 'Canceled' })
-        return
-      }
-
-      setVerify({ status: 'running', summary: `Verifying ${stagedName}…` })
-      setExpandedStep('verify')
-      const artifactVersion = b.minecraftVersion ?? minecraftVersion
-      let verifySummary = 'verified'
-      try {
-        const got = await studio.bridge.call(
-          'bill',
-          { path: staged.path, top: 1000 },
-          undefined,
-          artifactVersion
+      if (!built || canceled.current || built.state === 'canceled') return
+      const wrote = lastOf(built).wrote
+      if (built.state !== 'done' || !wrote) {
+        const lines = useJobs.getState().logs[built.id] ?? built.log
+        const lastLine = lines.at(-1)
+        setError(
+          format !== defaultFmt &&
+            lines.some((line) => line.includes('unrecognized arguments: --format'))
+            ? `Export format ${EXPORT_FORMAT_INFO[format].extension} requires a newer engine runtime (default ${EXPORT_FORMAT_INFO[defaultFmt].extension} is available).`
+            : `Build failed (exit ${built.code ?? '?'})${lastLine ? `: ${lastLine}` : ''}`
         )
-        if (canceled.current) {
-          setVerify({ status: 'skipped', summary: 'Canceled' })
-          return
-        }
-        const layer = await studio.bridge.call(
-          'layer',
-          { path: staged.path, y: 0 },
-          undefined,
-          artifactVersion
-        )
-        if (canceled.current) {
-          setVerify({ status: 'skipped', summary: 'Canceled' })
-          return
-        }
-        const ok =
-          (ev.bill ? got.total === ev.bill.total : true) &&
-          layer.shape.join() === wrote.shape.join()
-        verifySummary = ok
-          ? `Verified ${got.total.toLocaleString()} blocks · shape ${layer.shape.join('×')} matches`
-          : `Mismatch: reloaded ${got.total.toLocaleString()} blocks (${ev.bill?.total.toLocaleString() ?? '?'} built), shape ${layer.shape.join('×')} (${wrote.shape.join('×')} built)`
-        setVerify({ status: ok ? 'done' : 'failed', summary: verifySummary })
-        if (!ok) return
-      } catch (e) {
-        setVerify({ status: 'failed', summary: errorText(e) })
         return
       }
 
-      if (canceled.current) {
-        setSave({ status: 'skipped', summary: 'Canceled' })
-        return
-      }
+      const exportedPath = await studio.ship.finalize(built.id, targetOverride)
 
-      setSave({ status: 'running', summary: `Saving to ${exportDir}…` })
-      setExpandedStep('save')
-      let exportedPath: string
-      try {
-        exportedPath = await studio.ship.finalize(b.id, targetOverride)
-        setSave({ status: 'done', summary: exportedPath })
-      } catch (e) {
-        setSave({ status: 'failed', summary: errorText(e) })
-        return
-      }
-
-      if (canceled.current) {
-        setRecord({ status: 'skipped', summary: 'Canceled after saving file' })
-        return
-      }
-
-      setRecord({ status: 'running', summary: 'Updating DESIGN.md and committing…' })
-      setExpandedStep('record')
       const builtStem = stem(wrote.path)
-      const designTitle = `Shipped ${builtStem} (${new Date().toLocaleDateString('sv')})`
-      const designRows = exportResultsRows({
-        file: wrote.path,
-        format: chosenFmt,
-        shape: wrote.shape,
-        paste: wrote.paste,
-        lintSummary,
-        verifySummary: 'bill and shape match',
-        exportedTo: exportedPath
-      })
-      const commitMessage = `${name}: ship ${builtStem}`.trim()
-      const gitOk = checked.features.commit.ok
       let recordWarning: string | undefined
-      let gitOutput: string | undefined
-
       try {
-        await studio.ship.results(name, designTitle, designRows)
+        await studio.ship.results(
+          name,
+          `Shipped ${builtStem} (${new Date().toLocaleDateString('sv')})`,
+          exportResultsRows({
+            file: wrote.path,
+            format,
+            shape: wrote.shape,
+            paste: wrote.paste,
+            exportedTo: exportedPath
+          })
+        )
         void queryClient.invalidateQueries({ queryKey: ['design', name] })
-        if (gitOk) {
-          const gitResult = await studio.ship.commit(name, commitMessage)
-          gitOutput = gitResult.output
-          setRecord({
-            status: 'done',
-            summary: gitResult.committed
-              ? `DESIGN.md updated · committed "${commitMessage}"`
-              : 'DESIGN.md updated · already up to date in Git',
-            designTitle,
-            designRows,
-            gitOutput
-          })
-        } else {
-          setRecord({
-            status: 'done',
-            summary: 'DESIGN.md updated · Git commit skipped (Git not configured)',
-            designTitle,
-            designRows
-          })
-        }
+        if (checked.features.commit.ok) await studio.ship.commit(name, `${name}: ship ${builtStem}`)
       } catch (e) {
         recordWarning = errorText(e)
-        setRecord({
-          status: 'warning',
-          summary: `Exported file saved, but log/commit hit an issue: ${recordWarning}`,
-          designTitle,
-          designRows,
-          gitOutput
-        })
       }
 
-      const exportedFileName = exportedPath.split(/[\\/]/).pop() ?? stagedName
       setOutcome({
-        fileName: exportedFileName,
+        fileName: exportedPath.split(/[\\/]/).pop() ?? exportedPath,
         path: exportedPath,
-        format: chosenFmt,
+        format,
         shape: wrote.shape,
         paste: wrote.paste,
-        lintCount,
-        lintSummary,
         recordWarning
       })
-      setExpandedStep(recordWarning ? 'record' : lintCount > 0 ? 'lint' : null)
     } catch (e) {
-      toast.error(errorText(e))
+      setError(errorText(e))
     } finally {
       activeJobId.current = null
       setRunning(false)
@@ -426,34 +186,21 @@ export function useExport(name: string) {
   }
 
   return {
-    availability,
     build,
     minecraftVersion,
     supportedFormats,
     format,
     setFormat: setChosenFormat,
     exportDir,
-    defaultDir,
     isCustomDir,
     pickExportDir,
     resetExportDir,
-    linter,
-    lintActive,
     busy,
     running,
-    hasRun,
-    expandedStep,
-    setExpandedStep,
-    setup,
-    lintStep,
-    buildStep,
-    verify,
-    save,
-    record,
+    job,
+    log,
+    error,
     outcome,
-    checkJob,
-    fullJob,
-    logOf,
     exportBuild,
     cancelExport,
     revealExported

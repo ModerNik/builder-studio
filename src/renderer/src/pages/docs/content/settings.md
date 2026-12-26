@@ -37,7 +37,7 @@ Leave a field empty to use what Builder Studio finds, shown in gray.
 ## Linter
 
 Toggle the linter on or off and enable or disable each lint rule individually. Turning the linter off
-skips automatic checks in the workspace and makes the lint step optional in **Export**. Turning off
+skips automatic checks in the workspace. **Export** never shows lint results. Turning off
 **Dark areas** also skips the dark-cell light flood fill during checks.
 
 ## Providers
