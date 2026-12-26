@@ -94,7 +94,11 @@ export async function settleThread(row: ThreadRow, endBackground = false): Promi
   const status = t && threadStatus(t)
   if (status && !(status === 'waiting' && endBackground))
     throw new Error('This thread is still busy. Stop it or answer it before settling.')
-  if (t) await closeThread(t.id, true)
+  if (t) {
+    await closeThread(t.id, true)
+    // the row comes from the stored list now, and a turn that broke off did not refresh it
+    void queryClient.invalidateQueries({ queryKey: ['agent-sessions', t.build] })
+  }
   setSettled(row.key, true)
   setUnread(row.key, null)
 }
