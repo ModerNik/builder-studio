@@ -151,7 +151,10 @@ show a diff. A subagent has its own row with its steps inside.
   other builds while they run; when a build you don't have open wants to show a version or needs a
   review, a notification offers to open it. Your AI plan's limits still apply.
 - Up to 4 idle threads keep a live session; starting another thread closes the oldest beyond that, and it resumes when you
-  write to it. A warning appears when two threads work on the same
+  write to it. A thread whose background work still runs stays open.
+- Changing a Minecraft setting, a tool, or a program or folder location in Settings closes every idle session.
+  If that ends background work, a note in the chat or variant says so.
+- A warning appears when two threads work on the same
   build, since their edits can collide.
 - The thread picker lists this build's threads from every provider. Open one to read and continue it. Its **⋯**
   menu has **Rename**, **Fork** (a copy to try another direction) and **Delete** or **Archive**. **+** starts a new

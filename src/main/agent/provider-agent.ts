@@ -143,8 +143,9 @@ export class ProviderAgent {
       null,
       thread
         ? async (session, turn, more) => {
-            await this.checkpoints.finish(thread, session, turn)
-            if (more && service.state.build) await this.capture(thread, service.state.build)
+            if (turn) await this.checkpoints.finish(thread, session, turn)
+            if (more && service.state.build && !this.checkpoints.capturing(thread))
+              await this.capture(thread, service.state.build)
           }
         : undefined
     )
@@ -339,8 +340,8 @@ export class ProviderAgent {
   }
   /** Ends the thread's live session; it stays resumable. */
   close(thread: string): void {
+    this.threads.get(thread)?.close() // may still record a complete turn
     this.checkpoints.cancel(thread)
-    this.threads.get(thread)?.close()
     this.threads.delete(thread)
     this.handoffs.delete(thread)
     this.stopped.delete(thread)

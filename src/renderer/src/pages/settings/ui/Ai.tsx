@@ -12,7 +12,7 @@ import { type Provider, type ProviderDiagnostic, type Settings } from '@shared/a
 import { PROVIDERS } from '@shared/constants'
 import { ErrorNotice, SettingInput } from './bits'
 import { clampCap } from '@/entities/settings/model/cap'
-import { useSaveSettings } from '@/entities/settings/model/save'
+import { RELOAD_HINT, useSaveSettings } from '@/entities/settings/model/save'
 import { useProviderChecks } from '@/features/agent-chat/model/composer'
 import { useProviderActions, useProviderBusy } from '../model/ai'
 
@@ -203,7 +203,11 @@ export function ProviderDetail({
 function OllamaFields({ settings }: { settings: Settings }): ReactElement {
   return (
     <div className="grid gap-3 @md:grid-cols-2">
-      <Field id="setting-ollamaEndpoint" label="Server address" hint="Saves when you leave it.">
+      <Field
+        id="setting-ollamaEndpoint"
+        label="Server address"
+        hint={`Saves when you leave it. ${RELOAD_HINT}`}
+      >
         <SettingInput
           setting="ollamaEndpoint"
           value={settings.ollamaEndpoint}
@@ -211,7 +215,7 @@ function OllamaFields({ settings }: { settings: Settings }): ReactElement {
           onBlurOnly
         />
       </Field>
-      <Field id="setting-ollamaModel" label="Model">
+      <Field id="setting-ollamaModel" label="Model" hint={RELOAD_HINT}>
         <SettingInput
           setting="ollamaModel"
           value={settings.ollamaModel}
