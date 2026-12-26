@@ -76,15 +76,16 @@ export class Painter {
 const painters = new Map<string, Painter>()
 const never = (): (() => void) => () => {}
 
-/** Keeps the icons of the texture pack at `pack` (an mcpack:// URL) being drawn while the caller is mounted. */
-export function useBlockIcons(pack: string | null | undefined): Painter | undefined {
+/** Keeps the icons of the texture pack at `pack` (an mcpack:// URL) being drawn while the caller is `open`.
+ *  Opening it again retries the icons that could not be drawn. */
+export function useBlockIcons(pack: string | null | undefined, open: boolean): Painter | undefined {
   let painter = pack ? painters.get(pack) : undefined
   if (pack && !painter) painters.set(pack, (painter = new Painter(pack)))
   useEffect(() => {
-    if (!painter) return
+    if (!painter || !open) return
     painter.retain()
     return () => painter.release()
-  }, [painter])
+  }, [painter, open])
   return painter
 }
 
