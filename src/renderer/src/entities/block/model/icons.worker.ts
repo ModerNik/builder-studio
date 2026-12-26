@@ -103,7 +103,11 @@ async function run(): Promise<void> {
 }
 
 self.onmessage = async ({ data }: MessageEvent<IconRequest>) => {
-  if (typeof data === 'string') queue.add(data)
-  else paint = painter(await loadResources(data))
-  await run()
+  try {
+    if (typeof data === 'string') queue.add(data)
+    else paint = painter(await loadResources(data))
+    await run()
+  } catch (e) {
+    reportError(e) // reaches the page's `worker.onerror`, which a rejected promise doesn't
+  }
 }
