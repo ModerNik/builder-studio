@@ -455,6 +455,43 @@ describe('Codex app-server provider', () => {
     ])
   })
 
+  it('settles a steer that crosses the end of its turn by what Codex answers', async () => {
+    const t = setup()
+    await t.agent.send(t.send)
+    const steer = async (
+      id: string
+    ): Promise<{ sent: Promise<void>; answer(error?: Error): void }> => {
+      let answer!: (error?: Error) => void
+      vi.mocked(t.conn.request).mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          answer = (e) => (e ? reject(e) : resolve({}))
+        })
+      )
+      const sent = t.agent.steer({ ...t.send, steer: id })
+      await vi.waitFor(() =>
+        expect(t.callsFor('turn/steer').at(-1)).toMatchObject({ clientUserMessageId: id })
+      )
+      return { sent, answer }
+    }
+    const steers = (): AgentMsg[] => t.messages().filter((m) => m.type === 'steer')
+
+    // refused: the caller sends it as the next turn, so it must not read as dropped
+    const refused = await steer('refused')
+    t.complete()
+    refused.answer(new Error('no active turn to steer'))
+    await expect(refused.sent).rejects.toThrow('no active turn')
+    expect(t.agent.state.status).toBe('idle')
+    expect(steers()).toEqual([])
+
+    await t.agent.send(t.send)
+    const taken = await steer('taken')
+    t.complete()
+    expect(steers()).toEqual([])
+    taken.answer()
+    await taken.sent
+    expect(steers()).toEqual([{ type: 'steer', id: 'taken', state: 'dropped' }])
+  })
+
   it('sends attachments, $skills and plan mode, then switches the thread back to auto', async () => {
     const t = setup()
     await expect(t.agent.send({ ...t.send, attachments: ['../outside.png'] })).rejects.toThrow(
