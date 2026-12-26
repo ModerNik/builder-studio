@@ -163,10 +163,23 @@ export interface AgentDeps {
 type Sdk = typeof import('@anthropic-ai/claude-agent-sdk')
 let sdkLoad: Promise<Sdk> | undefined
 const sdk = (): Promise<Sdk> => (sdkLoad ??= import('@anthropic-ai/claude-agent-sdk'))
+
+const EXIT_WAIT_MS = 10_000 // a backstop: the SDK ends a closed query when its process exits, or after 2 seconds
+/** Closed sessions whose Claude Code has not exited yet: a second one resuming them would write to the same file. */
+const exiting = new Map<string, Promise<void>>()
+function trackExit(session: string, exit: Promise<void>): void {
+  const all: Promise<void> = Promise.allSettled([exiting.get(session), exit]).then(() => {
+    if (exiting.get(session) === all) exiting.delete(session)
+  })
+  exiting.set(session, all)
+}
+
 export class AgentService {
   readonly capabilities: AgentCapabilities = CAPABILITIES.claude
   state: AgentState = offState('claude')
   private q: Query | null = null
+  private exit: Promise<void> = Promise.resolve() // settles when the last query ended
+  private waiting: AbortController | null = null // for an earlier Claude Code on the session to exit
   private box: ReturnType<typeof inbox> | null = null
   private asks: AskQueue
   private tagged = false
@@ -212,10 +225,19 @@ export class AgentService {
       this.state.build === a.build &&
       (a.resume === null || a.resume.id === this.state.sessionId)
     const content = this.content(a)
-    if (this.q && this.state.status === 'starting')
+    if (this.state.status === 'starting')
       throw new Error('Wait for Claude Code to finish starting.')
     if (!live) {
-      const q = this.start(a, lib)
+      this.close()
+      const exit = a.resume && exiting.get(a.resume.id)
+      if (exit) await this.waitForExit(exit, a)
+      let q: Query
+      try {
+        q = this.start(a, lib)
+      } catch (e) {
+        this.close()
+        throw e
+      }
       // Confirm the billing source before submitting the first message.
       const { apiKeySource, apiProvider, subscriptionType } = await q
         .accountInfo()
@@ -390,8 +412,35 @@ export class AgentService {
     ]
   }
 
+  private setStarting(a: AgentSend): void {
+    this.set({
+      ...offState('claude'),
+      build: a.build,
+      sessionId: a.resume?.id ?? null,
+      status: 'starting',
+      mode: a.mode ?? 'default',
+      model: a.model,
+      effort: a.effort,
+      speed: a.speed ?? null
+    })
+  }
+
+  private async waitForExit(exit: Promise<void>, a: AgentSend): Promise<void> {
+    const { signal } = (this.waiting = new AbortController())
+    this.setStarting(a)
+    let timer: NodeJS.Timeout | undefined
+    await Promise.race([
+      exit,
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, EXIT_WAIT_MS)
+        signal.addEventListener('abort', resolve)
+      })
+    ])
+    clearTimeout(timer)
+    if (signal.aborted) throw new Error('Agent start canceled')
+  }
+
   private start(a: AgentSend, { createSdkMcpServer, query, tool }: Sdk): Query {
-    this.close()
     const s = this.d.projectSettings?.(a.build) ?? this.d.settings()
     if (!s.workspace) throw new Error('set the workspace in Settings first')
     const env = claudeEnv(s)
@@ -467,17 +516,8 @@ export class AgentService {
     this.box = box
     this.model = a.model
     this.tagged = !!a.resume
-    this.set({
-      ...offState('claude'),
-      build: a.build,
-      sessionId: a.resume?.id ?? null,
-      status: 'starting',
-      mode: a.mode ?? 'default',
-      model: a.model,
-      effort: a.effort,
-      speed: a.speed ?? null
-    })
-    void this.pump(q, a.build, s.workspace)
+    this.setStarting(a)
+    this.exit = this.pump(q, a.build, s.workspace)
     return q
   }
 
@@ -624,6 +664,7 @@ export class AgentService {
 
   /** Ends the live session (it stays resumable); the next send starts a new one. */
   close(): void {
+    this.waiting?.abort()
     this.clearStop()
     this.keepCheckpoint()
     this.reviewAbort.abort()
@@ -643,6 +684,7 @@ export class AgentService {
       })
     this.reported = null
     this.dropSteers()
+    if (q && this.state.sessionId) trackExit(this.state.sessionId, this.exit)
     q?.close()
     this.set(offState('claude'))
   }
