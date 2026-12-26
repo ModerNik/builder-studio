@@ -25,6 +25,8 @@ const sdk = vi.hoisted(() => ({
   usage: vi.fn(),
   request: undefined as ReturnType<typeof vi.fn> | undefined, // the SDK's own control request
   close: vi.fn(),
+  slowExit: false, // a closed query goes on until its finish()
+  queries: [] as { resume?: string; finish: () => void }[],
   messages: [] as unknown[], // yielded before the query waits
   prompt: null as AsyncIterable<{ uuid: string }> | null,
   history: vi.fn(),
@@ -59,6 +61,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
     options: {
       canUseTool: CanUseTool
       env: Record<string, string | undefined>
+      resume?: string
     } & typeof sdk.options
   }) => {
     sdk.canUseTool = options.canUseTool
@@ -66,6 +69,9 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
     sdk.options = options
     sdk.prompt = prompt
     sdk.wake = () => {} // an earlier, closed session must not take this one's messages
+    let finish!: () => void
+    const exit = new Promise<true>((resolve) => (finish = () => resolve(true)))
+    sdk.queries.push({ resume: options.resume, finish })
     return {
       accountInfo: async () => ({
         apiKeySource: sdk.source,
@@ -75,16 +81,20 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
       async *[Symbol.asyncIterator]() {
         for (;;) {
           yield* sdk.messages.splice(0)
-          await new Promise<void>((resolve, reject) => {
+          const woken = new Promise<void>((resolve, reject) => {
             sdk.wake = resolve
             sdk.fail = reject
             if (sdk.messages.length) resolve()
           })
+          if (await Promise.race([woken, exit])) return
         }
       },
       getContextUsage: async () => null,
       interrupt: sdk.interrupt,
-      close: sdk.close,
+      close: () => {
+        sdk.close()
+        if (!sdk.slowExit) finish()
+      },
       setPermissionMode: sdk.setPermissionMode,
       setModel: sdk.setModel,
       applyFlagSettings: sdk.flags,
@@ -1203,4 +1213,68 @@ it('handles AskUserQuestion interactively even in auto mode, returning answers a
   } finally {
     agent.close()
   }
+})
+
+/** Two agents on session `id`: the first closed while its Claude Code is still exiting, the second resuming it. */
+async function resumeWhileExiting(id: string): Promise<{
+  next: AgentService
+  resuming: Promise<string>
+  finish(): void
+}> {
+  sdk.queries.length = 0
+  sdk.slowExit = true
+  const resume = { provider: 'claude' as const, id }
+  const first = planner()
+  await first.send({ ...turn, resume })
+  first.close()
+  sdk.slowExit = false
+  const next = planner()
+  const resuming = next.send({ ...turn, resume })
+  resuming.catch(() => undefined)
+  await vi.waitFor(() => expect(next.state).toMatchObject({ status: 'starting', sessionId: id }))
+  expect(sdk.queries).toHaveLength(1)
+  return { next, resuming, finish: sdk.queries[0].finish }
+}
+
+it('resumes a session only after its earlier Claude Code exited, and others at once', async () => {
+  const { next, resuming, finish } = await resumeWhileExiting('exiting')
+  const other = planner()
+  try {
+    await expect(next.send(turn)).rejects.toThrow(/finish starting/)
+    await other.send({ ...turn, resume: { provider: 'claude', id: 'other' } })
+    expect(sdk.queries.map((q) => q.resume)).toEqual(['exiting', 'other'])
+    finish()
+    await resuming
+    expect(sdk.queries.map((q) => q.resume)).toEqual(['exiting', 'other', 'exiting'])
+    expect(next.state.status).toBe('running')
+  } finally {
+    next.close()
+    other.close()
+  }
+})
+
+it('does not wait for ever for a Claude Code that hangs', async () => {
+  vi.useFakeTimers()
+  const { next, resuming, finish } = await resumeWhileExiting('hung')
+  try {
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(sdk.queries).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await resuming
+    expect(sdk.queries).toHaveLength(2)
+  } finally {
+    finish()
+    next.close()
+    vi.useRealTimers()
+  }
+})
+
+it.each(['close', 'interrupt'] as const)('stops waiting for that exit on %s', async (action) => {
+  const { next, resuming, finish } = await resumeWhileExiting(`cancelled-${action}`)
+  await next[action]()
+  await expect(resuming).rejects.toThrow(/canceled/)
+  expect(next.state.status).toBe('off')
+  finish()
+  await Promise.resolve()
+  expect(sdk.queries).toHaveLength(1)
 })
