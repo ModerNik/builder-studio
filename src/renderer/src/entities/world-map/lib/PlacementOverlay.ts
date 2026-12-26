@@ -297,6 +297,13 @@ export class PlacementOverlay {
     this.worldScene.invalidate()
   }
 
+  /** Moves a saved area to the ground once the terrain under it has loaded. */
+  setGround(y: number | null): void {
+    if (this.mode !== 'area') return
+    this.rebuildOutlines(y)
+    this.worldScene.invalidate()
+  }
+
   private updateTransformAttachment(): void {
     // TransformControls hides the Y arrow by itself when the camera looks straight down
     if (this.mode === 'build' && !this.locked) {

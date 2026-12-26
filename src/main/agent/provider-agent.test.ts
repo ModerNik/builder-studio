@@ -76,6 +76,7 @@ vi.mock('./agent', () => ({
       return { messages: await fake.history(id), cursor: null, hasMore: false }
     }
     steer = fake.steer
+    interrupt = vi.fn(async () => undefined)
     fork(id: string, tag: string, point?: string): Promise<string> {
       return fake.fork(id, tag, point)
     }
@@ -412,6 +413,14 @@ it('steers a running turn, starts one when it just ended, and checkpoints a foll
     channel: 'agent:msg',
     payload: { thread: 't1', data: { type: 'steer', id: S1, state: 'turn' } }
   })
+
+  // Stop, then the turn's result, both while the steer still waits: nothing may start again
+  fake.steer.mockImplementationOnce(async () => {
+    await agent.interrupt('t1')
+    svc.state = { ...svc.state, status: 'idle' }
+    throw new Error('No turn is running.')
+  })
+  await expect(steer()).rejects.toThrow('No turn is running.')
 })
 
 it('persists turn checkpoints across ProviderAgent restarts and coordinates rewind aliasing', async () => {
