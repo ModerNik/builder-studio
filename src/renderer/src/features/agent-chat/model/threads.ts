@@ -56,6 +56,8 @@ async function removeSession(ref: SessionRef, build: string): Promise<void> {
   )
   if (live) await closeThread(live.id, true)
   await studio.agent.remove(ref)
+  // also a message still on its way, or its failed send would bring the draft back
+  if (live) discardDraft(live.id, true)
   for (const d of matchingDrafts(build))
     if (d.provider === ref.provider && d.session === ref.id) discardDraft(d.id)
   setSettled(sessionKey(ref), false)

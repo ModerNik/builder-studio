@@ -21,6 +21,7 @@ import { toolExportName } from '@/features/agent-chat/model/tool-output'
 import { planRevisions, type PlanRevisionInfo } from '@/features/agent-chat/model/plans'
 import {
   activityRows,
+  endsWithReply,
   groupSteps,
   isCompaction,
   isStop,
@@ -35,6 +36,7 @@ import {
   type Step,
   type Tool
 } from '@/features/agent-chat/model/steps'
+import type { Fold } from '@/features/agent-chat/model/useFold'
 import type { TurnJobArtifact } from '@/features/agent-chat/model/turn-artifacts'
 import { useTurnArtifactDiff, useTurnJobArtifacts } from '@/features/agent-chat/model/turn-diff'
 import type { BuildVersion } from '@/entities/build/model/workspace'
@@ -214,7 +216,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
 
   const boxRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const tailRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
   const stickRef = useRef(initialPos ? initialPos.stick : true)
   const anchorRef = useRef<ScrollAnchor | null>(
     initialPos?.anchorKey ? { key: initialPos.anchorKey, offset: initialPos.anchorOffset } : null
@@ -243,12 +245,6 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
   })
   // kept here, not in the rows: a row scrolled out of the virtual window unmounts
   const [open, setOpen] = useState<ReadonlySet<string>>(initialPos?.open ?? new Set())
-  const toggle = (key: string): void =>
-    setOpen((prev) => {
-      const next = new Set(prev)
-      if (!next.delete(key)) next.add(key)
-      return next
-    })
   const asking = asks.length > 0
   const view = useMemo(
     () => activityRows(projected.rows, { working, compacting, asking, startedAt, open }),
@@ -364,20 +360,21 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
     }
   }, [firstRowKey, view.rows.length, view.indexByKey, metrics, asks, working, children, initialPos])
 
-  // Observe scroll viewport height, tail height (asks/working/alerts), and mounted virtual rows.
+  // Observe scroll viewport height, content height (rows, asks, alerts), and mounted virtual rows.
   useEffect(() => {
     const box = boxRef.current
     if (!box || typeof ResizeObserver === 'undefined') return
 
-    // nothing is left to scroll to, and a list that only got shorter sends no scroll event
+    // nothing is left below, and a list that only got shorter sends no scroll event
     // (a panel hidden behind another one measures 0)
-    const stickIfAllFits = (el: HTMLElement): void => {
-      if (!el.clientHeight || stickRef.current || el.scrollHeight > el.clientHeight) return
+    const stickAtEnd = (el: HTMLElement): void => {
+      if (!el.clientHeight || stickRef.current) return
+      if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) return
       stickRef.current = true
       setScrolledUp(false)
     }
     const syncViewport = (): void => {
-      stickIfAllFits(box)
+      stickAtEnd(box)
       const next = Math.round(box.clientHeight)
       if (next > 0) setViewportHeight((prev) => (prev === next ? prev : next))
       if (stickRef.current) {
@@ -391,7 +388,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
       syncViewport()
     })
     chromeObserver.observe(box)
-    if (tailRef.current) chromeObserver.observe(tailRef.current)
+    if (contentRef.current) chromeObserver.observe(contentRef.current)
 
     const rowObserver = new ResizeObserver((entries) => {
       const curBox = boxRef.current
@@ -439,7 +436,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
         lastScrollTopRef.current = adjusted
       }
 
-      stickIfAllFits(curBox)
+      stickAtEnd(curBox)
       if (nextHeights) {
         heightsRef.current = nextHeights
         setHeights(nextHeights)
@@ -512,6 +509,49 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
     el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
   }
 
+  /** Follows the end of the conversation, or stays at the current place in it. */
+  const setFollowing = (el: HTMLDivElement, stick: boolean): void => {
+    const curTop = el.scrollTop
+    stickRef.current = stick
+    setScrolledUp(!stick)
+
+    const listOffsetTop = measureListOffsetTop(el, listRef.current)
+    const anchor = stick ? null : captureAnchor(view.rows, metrics, curTop, listOffsetTop)
+    anchorRef.current = anchor
+
+    setScrollSnapshot({
+      scrollTop: curTop,
+      topKey: firstRowKey,
+      anchor,
+      listOffsetTop
+    })
+
+    if (positionKey) {
+      saveReadingPosition(positionKey, {
+        stick,
+        scrollTop: curTop,
+        anchorKey: anchor?.key ?? null,
+        anchorOffset: anchor?.offset ?? 0,
+        heights: heightsRef.current,
+        open
+      })
+    }
+  }
+
+  const toggle = (key: string, active: boolean): void => {
+    const box = boxRef.current
+    // what opens in a finished turn is there to be read: the end must not pull it out of view
+    if (box && !active && !open.has(key)) {
+      scrollingToBottomRef.current = false
+      setFollowing(box, false)
+    }
+    setOpen((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(key)) next.add(key)
+      return next
+    })
+  }
+
   const handleScroll = (el: HTMLDivElement): void => {
     // a panel hidden right after a scroll measures 0, which would read as the bottom
     if (!el.clientHeight) return
@@ -530,30 +570,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
       }
     }
 
-    stickRef.current = nearBottom
-    setScrolledUp((prev) => (prev === !nearBottom ? prev : !nearBottom))
-
-    const listOffsetTop = measureListOffsetTop(el, listRef.current)
-    const anchor = nearBottom ? null : captureAnchor(view.rows, metrics, curTop, listOffsetTop)
-    anchorRef.current = anchor
-
-    setScrollSnapshot({
-      scrollTop: curTop,
-      topKey: firstRowKey,
-      anchor,
-      listOffsetTop
-    })
-
-    if (positionKey) {
-      saveReadingPosition(positionKey, {
-        stick: nearBottom,
-        scrollTop: curTop,
-        anchorKey: anchor?.key ?? null,
-        anchorOffset: anchor?.offset ?? 0,
-        heights: heightsRef.current,
-        open
-      })
-    }
+    setFollowing(el, nearBottom)
 
     if (
       !nearBottom &&
@@ -623,7 +640,10 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
         onKeyDown={handleKeyDown}
         className="focus-ring min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
       >
-        <div className="mx-auto flex min-h-full max-w-[68ch] min-w-0 flex-col gap-3 px-3.5 pt-4 pb-3 wrap-anywhere">
+        <div
+          ref={contentRef}
+          className="mx-auto flex min-h-full max-w-[68ch] min-w-0 flex-col gap-3 px-3.5 pt-4 pb-3 wrap-anywhere"
+        >
           {(hasOlderHistory || loadingOlderHistory) && (
             <div className="flex justify-center">
               <Button
@@ -673,7 +693,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
               )}
             </div>
           )}
-          <div ref={tailRef} className="flex min-w-0 flex-col gap-3 empty:hidden">
+          <div className="flex min-w-0 flex-col gap-3 empty:hidden">
             {asks.map((a) => (
               <Ask
                 key={a.id}
@@ -714,7 +734,13 @@ type RenderContext = TranscriptProps & {
   openAskIds: Set<string>
   artifacts: Map<string, TurnJobArtifact> | null
   open: ReadonlySet<string>
-  toggle: (key: string) => void
+  toggle: (key: string, active: boolean) => void
+}
+
+/** A row's own fold. Streamed texts share a `live:` id, so the time tells one from the next. */
+const foldOf = (ctx: RenderContext, item: Item, active: boolean): Fold => {
+  const key = item.id.startsWith('live:') ? `${item.id}@${item.timestamp}` : item.id
+  return { open: ctx.open.has(key), onToggle: () => ctx.toggle(key, active) }
 }
 
 /** `active`: the row belongs to the running turn, so a call without a result still runs. */
@@ -727,7 +753,9 @@ function Row({ row, active, ctx }: RowProps & { row: ActivityRow }): ReactElemen
     case 'thinking':
       return <ThinkingRow label={row.label} />
     case 'fold':
-      return <TurnFold label={row.label} open={row.open} onToggle={() => ctx.toggle(row.key)} />
+      return (
+        <TurnFold label={row.label} open={row.open} onToggle={() => ctx.toggle(row.key, active)} />
+      )
     case 'steps':
       return <Steps steps={row.steps} id={row.key} live={row.live} active={active} ctx={ctx} />
     case 'item':
@@ -758,7 +786,7 @@ function Steps({
       steps={steps}
       live={live}
       open={ctx.open.has(id)}
-      onToggle={() => ctx.toggle(id)}
+      onToggle={() => ctx.toggle(id, active)}
       images={<Images steps={steps} ctx={ctx} />}
     >
       {steps.map((step) => (
@@ -771,7 +799,12 @@ function Steps({
 function StepItem({ step, active, ctx }: RowProps & { step: Step }): ReactElement {
   if (step.kind === 'tool') return <ToolItem t={step} active={active} ctx={ctx} />
   return (
-    <ThoughtRow text={step.text} live={step.live} timestamp={step.timestamp}>
+    <ThoughtRow
+      text={step.text}
+      live={step.live}
+      timestamp={step.timestamp}
+      fold={foldOf(ctx, step, active)}
+    >
       <Prose variant="chat" streaming={step.live}>
         {step.text}
       </Prose>
@@ -906,11 +939,13 @@ function JobToolItem({
   messageActionsDisabled,
   working,
   lintProblems = sum,
+  fold,
   result
 }: TranscriptProps & {
   t: Tool
   active: boolean
   artifact?: TurnJobArtifact
+  fold: Fold
   result: ReactNode
 }): ReactElement {
   const s = jobSummary(t.events ?? [])
@@ -954,6 +989,7 @@ function JobToolItem({
         onSheet={s.sheet && onShowFile ? () => onShowFile(s.sheet!.path, true) : undefined}
         onRewind={rewindAction}
         rewindDisabled={rewindDisabled}
+        fold={fold}
       >
         {result}
       </JobCard>
@@ -972,6 +1008,7 @@ function JobToolItem({
       onSheet={s.sheet && onShowFile ? () => onShowFile(s.sheet!.path, true) : undefined}
       onRewind={rewindAction}
       rewindDisabled={rewindDisabled}
+      fold={fold}
     >
       {result}
     </JobCard>
@@ -980,7 +1017,8 @@ function JobToolItem({
 
 function ToolItem({ t, active, ctx }: RowProps & { t: Tool }): ReactElement {
   const status = toolStatus(t, active)
-  const row = { name: t.name, input: t.input, status, timestamp: t.timestamp }
+  const fold = foldOf(ctx, t, active)
+  const row = { name: t.name, input: t.input, status, timestamp: t.timestamp, fold }
   const result = t.result !== undefined && (
     <ToolResult
       text={t.result}
@@ -999,6 +1037,7 @@ function ToolItem({ t, active, ctx }: RowProps & { t: Tool }): ReactElement {
         t={t}
         active={active}
         artifact={ctx.artifacts?.get(t.id)}
+        fold={fold}
         result={result}
       />
     )
@@ -1009,9 +1048,10 @@ function ToolItem({ t, active, ctx }: RowProps & { t: Tool }): ReactElement {
         description={String(t.input.description ?? '')}
         status={status}
         timestamp={t.timestamp}
+        fold={fold}
       >
         <NestedItems parentId={t.id} active={active} ctx={ctx} />
-        {result}
+        {(t.error || !endsWithReply(ctx.childrenByParent.get(t.id) ?? [])) && result}
       </SubagentRow>
     )
   if (t.name === 'ExitPlanMode' && typeof t.input.plan === 'string' && t.input.plan) {
