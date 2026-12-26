@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emissiveInfo } from './emissive'
 import { skyPalette } from './shaders'
-import { resolveExportSize } from './presets'
+import { PRESET_GROUPS, RENDER_PRESETS, resolveExportSize } from './presets'
 import { findCropRect } from './compose'
 
 describe('cinematic render helpers', () => {
@@ -27,6 +27,21 @@ describe('cinematic render helpers', () => {
     expect(night.stars).toBeGreaterThan(0.8)
     expect(sunset.horizon.r).toBeGreaterThan(sunset.horizon.b)
     expect(noon.zenith.b).toBeGreaterThan(noon.zenith.r)
+  })
+
+  it('keeps the Nether and End skies the same at any sun height', () => {
+    for (const dimension of ['nether', 'end'] as const)
+      expect(skyPalette(60, dimension)).toEqual(skyPalette(-10, dimension))
+    expect(skyPalette(60, 'nether').horizon).not.toEqual(skyPalette(60, 'end').horizon)
+  })
+
+  it('shows every preset under exactly one group', () => {
+    const groups = PRESET_GROUPS.map(([id]) => id)
+    expect(RENDER_PRESETS.every((p) => groups.includes(p.group))).toBe(true)
+    expect(new Set(RENDER_PRESETS.map((p) => p.id)).size).toBe(RENDER_PRESETS.length)
+    expect(
+      RENDER_PRESETS.filter((p) => p.group === 'dimension').map((p) => p.look.dimension)
+    ).toEqual(['overworld', 'nether', 'end'])
   })
 
   it('resolves export pixel dimensions for fixed and free aspect ratios', () => {

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { ShaderPackFiles } from '@shared/api'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
@@ -28,12 +29,22 @@ import {
   createSkyDome,
   createStudioBackdrop,
   createWaterNormalTexture,
+  hexColor,
   skyPalette,
   type SkyDome,
   type StudioBackdrop
 } from './shaders'
-import { STUDIO_CAMERA_PRESETS, type LookPresetSettings, type StudioCameraPreset } from './presets'
+import {
+  STUDIO_CAMERA_PRESETS,
+  type Dimension,
+  type LookPresetSettings,
+  type StudioCameraPreset
+} from './presets'
 import { autoCropCanvas, downscaleCanvas } from './compose'
+import { closestSun } from '../shaderpack/celestial'
+import { ShaderPipeline } from '../shaderpack/pipeline'
+import type { PackView } from '../shaderpack/uniforms'
+import { buildPackWorld } from '../shaderpack/world'
 
 export interface CinematicCameraState {
   projection: Projection
@@ -47,6 +58,10 @@ export interface CinematicCameraState {
 }
 
 const K = Math.PI
+/** Frames of an export: enough for a pack's exposure to settle and for clean edges without supersampling. */
+const PACK_EXPORT_FRAMES = [24, 32] as const
+/** A cut being dragged rebuilds the pack's world only once it rests. */
+const PACK_CLIP_MS = 160
 
 const SSAO_BASE = {
   perspective: { aoRadius: 1.0, distanceFalloff: 0.4, intensity: 4.5 },
@@ -79,6 +94,12 @@ export class CinematicRenderer {
   private radius = 1
   private currentLook: LookPresetSettings | null = null
   private clipY: number | null = null
+  private pack: ShaderPipeline | null = null
+  private packKey = ''
+  private packSun: { key: string; time: number; turn: number } | null = null
+  private packLoad = 0
+  private packWorldStale = true
+  private packClipTimer = 0
   private dirty = true
   private paused = false
   private raf = 0
@@ -181,6 +202,7 @@ export class CinematicRenderer {
   }
 
   invalidate(): void {
+    this.pack?.restart()
     this.dirty = true
     this.schedule()
   }
@@ -297,6 +319,7 @@ export class CinematicRenderer {
       this.shadowCatcher.scale.set(span, span, 1)
       this.shadowCatcher.position.set(this.center.x, this.box.min.y - 0.002, this.center.z)
 
+      this.packWorldStale = true
       this.applyClip()
       if (this.currentLook) this.applyLook(this.currentLook)
       this.gl.shadowMap.needsUpdate = true
@@ -319,6 +342,13 @@ export class CinematicRenderer {
   }
 
   setClipY(y: number | null): void {
+    if (y !== this.clipY) {
+      window.clearTimeout(this.packClipTimer)
+      this.packClipTimer = window.setTimeout(() => {
+        this.packWorldStale = true
+        if (this.pack) this.invalidate()
+      }, PACK_CLIP_MS)
+    }
     this.clipY = y
     this.applyClip()
     this.gl.shadowMap.needsUpdate = true
@@ -390,7 +420,7 @@ export class CinematicRenderer {
   applyLook(look: LookPresetSettings): void {
     this.currentLook = look
     const dir = sunDirection(look.sunAzimuth, look.sunElevation)
-    const palette = skyPalette(look.sunElevation)
+    const palette = skyPalette(look.sunElevation, look.dimension)
 
     // Rebuild scene lights; dispose frees the old sun's shadow map, which clear() would leave on the GPU
     clearLights(this.lights)
@@ -457,9 +487,9 @@ export class CinematicRenderer {
       this.scene.background = palette.horizon.clone()
     } else if (look.backdrop === 'studio') {
       this.studioBackdrop.update(look.bgColor)
-      this.scene.background = new THREE.Color(look.bgColor)
+      this.scene.background = hexColor(look.bgColor)
     } else if (look.backdrop === 'solid') {
-      this.scene.background = new THREE.Color(look.bgColor)
+      this.scene.background = hexColor(look.bgColor)
     } else {
       this.scene.background = null
     }
@@ -541,8 +571,8 @@ export class CinematicRenderer {
       const dist = cam.position.distanceTo(this.center)
       const fogCol =
         look.backdrop === 'sky'
-          ? skyPalette(look.sunElevation).fogColor
-          : new THREE.Color(look.bgColor)
+          ? skyPalette(look.sunElevation, look.dimension).fogColor
+          : hexColor(look.bgColor)
       const far =
         dist + Math.max(this.radius * 1.4, (1.15 - look.fogDensity * 0.8) * this.radius * 4.5)
       this.fog.color.copy(fogCol)
@@ -571,8 +601,119 @@ export class CinematicRenderer {
     }
   }
 
+  /** Whether a shader pack draws the frames. It always draws in perspective and fills the background. */
+  get packActive(): boolean {
+    return this.pack !== null
+  }
+
+  /**
+   * Draw with a shader pack, or with the studio's own look for null. The current look stays on screen until the pack
+   * is ready. Resolves to the passes the pack had to go without, or null when something newer replaced the call.
+   */
+  async setShaderPack(
+    source: { key: string; dimension: Dimension; read: () => Promise<ShaderPackFiles> } | null,
+    onProgress?: (done: number) => void
+  ): Promise<{ program: string; reason: string }[] | null> {
+    const load = ++this.packLoad
+    const stale = (): boolean => this.disposed || load !== this.packLoad
+    const key = source ? `${source.dimension}|${source.key}` : ''
+    if (key === this.packKey) return this.pack?.problems ?? []
+    if (!source) {
+      this.dropPack()
+      return []
+    }
+    let next: ShaderPipeline | null = null
+    try {
+      const files = await source.read()
+      if (stale()) return null
+      next = await ShaderPipeline.create(this.gl, files, {
+        dimension: source.dimension,
+        atlas: this.resources?.texture ?? null,
+        stale,
+        onProgress: (done) => onProgress?.(done / 2)
+      })
+      if (!next || !this.schematicObj) return null
+      this.buildPackWorld(next)
+      const camera = this.cameras.perspective.clone()
+      camera.position
+        .copy(this.center)
+        .addScaledVector(viewDir({ pitch: 20, yaw: 30 }), this.radius * 2)
+      camera.lookAt(this.center)
+      if (
+        !(await next.warm(this.packView(next, camera), stale, (done) =>
+          onProgress?.(0.5 + done / 2)
+        ))
+      )
+        return null
+      this.pack?.dispose()
+      this.pack = next
+      this.packKey = key
+      next = null
+      this.invalidate()
+      return this.pack.problems
+    } catch (e) {
+      if (stale()) return null
+      this.dropPack()
+      throw e
+    } finally {
+      if (!this.disposed) next?.dispose()
+    }
+  }
+
+  private dropPack(): void {
+    this.pack?.dispose()
+    this.pack = null
+    this.packKey = ''
+    this.invalidate()
+  }
+
+  private buildPackWorld(pipeline: ShaderPipeline): void {
+    this.packWorldStale = false
+    const { schematic, group } = this.schematicObj!
+    const meshes: THREE.Mesh[] = []
+    group.traverse((o) => o instanceof THREE.Mesh && meshes.push(o))
+    const { pack } = pipeline
+    pipeline.setWorld(
+      buildPackWorld({
+        meshes,
+        schematic,
+        resources: this.resources,
+        colors: this.colors,
+        blockId: pack.blockIds(),
+        clipY: this.clipY,
+        separateAo: pack.properties.get('separateAo') === 'true',
+        aoLevel: pack.number('ambientOcclusionLevel', 1)
+      })
+    )
+  }
+
+  private packView(pipeline: ShaderPipeline, camera = this.cameras.perspective): PackView {
+    const { x: width, y: height } = this.gl.getDrawingBufferSize(new THREE.Vector2())
+    const { sunAzimuth, sunElevation } = this.currentLook ?? { sunAzimuth: 135, sunElevation: 45 }
+    const key = `${sunAzimuth} ${sunElevation} ${pipeline.pack.number('sunPathRotation', 0)}`
+    if (this.packSun?.key !== key)
+      this.packSun = {
+        key,
+        ...closestSun(
+          sunDirection(sunAzimuth, sunElevation),
+          pipeline.pack.number('sunPathRotation', 0)
+        )
+      }
+    const { time, turn } = this.packSun
+    const { center, radius } = this
+    return { camera, center, radius, minY: this.box.min.y, time, turn, width, height }
+  }
+
   private renderFrame(): void {
     this.dirty = false
+    if (this.pack && this.schematicObj) {
+      if (this.packWorldStale) this.buildPackWorld(this.pack)
+      if (this.pack.render(this.packView(this.pack))) {
+        this.dirty = true
+        this.schedule()
+      }
+      return
+    }
     this.configurePassesForCamera()
     const transparent = this.currentLook?.backdrop === 'transparent'
     if (transparent) {
@@ -592,7 +733,8 @@ export class CinematicRenderer {
     ssaa?: 1 | 2
     autoCrop?: boolean
   }): HTMLCanvasElement {
-    const ssaa = opts.ssaa ?? 1
+    const { pack } = this
+    const ssaa = pack ? 1 : (opts.ssaa ?? 1)
     const maxDim = Math.min(this.gl.capabilities.maxTextureSize || 4096, 4096)
     const scale = Math.min(
       ssaa,
@@ -604,7 +746,7 @@ export class CinematicRenderer {
 
     const prevSize = this.gl.getSize(new THREE.Vector2())
     const prevRatio = this.gl.getPixelRatio()
-    const transparent = this.currentLook?.backdrop === 'transparent'
+    const transparent = !pack && this.currentLook?.backdrop === 'transparent'
 
     const raw = document.createElement('canvas')
     raw.width = rw
@@ -615,7 +757,13 @@ export class CinematicRenderer {
       this.applySize(rw, rh, 1)
 
       this.configurePassesForCamera()
-      if (transparent) {
+      if (pack) {
+        if (this.packWorldStale) this.buildPackWorld(pack)
+        const view = this.packView(pack)
+        pack.restart()
+        while (pack.render(view, ...PACK_EXPORT_FRAMES));
+        ctx.drawImage(this.canvas, 0, 0, rw, rh)
+      } else if (transparent) {
         // Pass 1: capture true alpha (build + soft shadow catcher)
         this.gl.setClearColor(0x000000, 0)
         this.gl.clear(true, true, true)
@@ -649,7 +797,8 @@ export class CinematicRenderer {
     }
 
     let out = downscaleCanvas(raw, opts.width, opts.height)
-    if (opts.autoCrop) out = autoCropCanvas(out, transparent)
+    // a pack's sky fills the frame: there is no plain margin to cut
+    if (opts.autoCrop && !pack) out = autoCropCanvas(out, transparent)
     return out
   }
 
@@ -666,7 +815,7 @@ export class CinematicRenderer {
         if (!spec) continue
         // Frame each angle against the tile's aspect ratio so wide builds are never cropped on export
         this.cameras.setAspect(tileAspect)
-        this.framePreset(id, spec.mode, opts.fov)
+        this.framePreset(id, this.pack ? 'perspective' : spec.mode, opts.fov)
         const canvas = this.captureCanvas({
           width: opts.tileWidth,
           height: opts.tileHeight,
@@ -686,7 +835,10 @@ export class CinematicRenderer {
     this.loadController?.abort()
     this.loadController = null
     cancelAnimationFrame(this.raf)
+    window.clearTimeout(this.packClipTimer)
     this.paused = true // nothing schedules a frame after this
+    this.pack?.dispose()
+    this.pack = null
     this.clearBuild()
     this.skyDome.dispose()
     this.studioBackdrop.dispose()

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Dimension } from './presets'
 
 export interface SkyPalette {
   zenith: THREE.Color
@@ -10,7 +11,13 @@ export interface SkyPalette {
   fogColor: THREE.Color
   stars: number
   sunStrength: number
+  /** Whether the sun shows in the sky: only the Overworld has one. */
+  disc: boolean
 }
+
+/** The color as written: the studio draws without an sRGB encode, so three must not decode it either. */
+export const hexColor = (hex: THREE.ColorRepresentation): THREE.Color =>
+  new THREE.Color(hex).convertLinearToSRGB()
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v))
 const smoothstep = (edge0: number, edge1: number, x: number): number => {
@@ -18,40 +25,69 @@ const smoothstep = (edge0: number, edge1: number, x: number): number => {
   return t * t * (3 - 2 * t)
 }
 const mixColor = (a: number, b: number, t: number): THREE.Color =>
-  new THREE.Color(a).lerp(new THREE.Color(b), clamp01(t))
+  hexColor(a).lerp(hexColor(b), clamp01(t))
 
-export function skyPalette(elevationDeg: number): SkyPalette {
+// no sun crosses these skies, so their colors hold at any light angle
+const DIMENSION_SKY: Record<Exclude<Dimension, 'overworld'>, () => SkyPalette> = {
+  nether: () => ({
+    zenith: hexColor(0x1a0605),
+    horizon: hexColor(0x6e1c0e),
+    ground: hexColor(0x5c1c0c),
+    sunColor: hexColor(0xffb27a),
+    hemiSky: hexColor(0x8a4a3a),
+    hemiGround: hexColor(0xe07a48),
+    fogColor: hexColor(0x6e1c0e),
+    stars: 0,
+    sunStrength: 0.62,
+    disc: false
+  }),
+  end: () => ({
+    zenith: hexColor(0x0d0916),
+    horizon: hexColor(0x33264a),
+    ground: hexColor(0x0a0711),
+    sunColor: hexColor(0xe9e2ff),
+    hemiSky: hexColor(0xa493cc),
+    hemiGround: hexColor(0x6f6a86),
+    fogColor: hexColor(0x33264a),
+    stars: 0.75,
+    sunStrength: 0.8,
+    disc: false
+  })
+}
+
+export function skyPalette(elevationDeg: number, dimension: Dimension = 'overworld'): SkyPalette {
+  if (dimension !== 'overworld') return DIMENSION_SKY[dimension]()
   const day = smoothstep(5, 34, elevationDeg)
   const golden = smoothstep(-6, 10, elevationDeg) * (1 - smoothstep(14, 34, elevationDeg))
   const night = 1 - smoothstep(-10, 6, elevationDeg)
 
   const zenith = mixColor(0x0b132b, 0x2b6fe8, day)
-    .lerp(new THREE.Color(0x1f2d5a), golden * 0.45)
-    .lerp(new THREE.Color(0x060a18), night * 0.85)
+    .lerp(hexColor(0x1f2d5a), golden * 0.45)
+    .lerp(hexColor(0x060a18), night * 0.85)
 
   const horizon = mixColor(0x1a2647, 0x9ecbff, day)
-    .lerp(new THREE.Color(0xff9b54), golden * 0.92)
-    .lerp(new THREE.Color(0x101830), night * 0.85)
+    .lerp(hexColor(0xff9b54), golden * 0.92)
+    .lerp(hexColor(0x101830), night * 0.85)
 
   const ground = mixColor(0x111520, 0x6f839c, day)
-    .lerp(new THREE.Color(0x52393a), golden * 0.65)
-    .lerp(new THREE.Color(0x080b14), night * 0.9)
+    .lerp(hexColor(0x8a4a34), golden * 0.65)
+    .lerp(hexColor(0x080b14), night * 0.9)
 
   const sunColor = mixColor(0x9ec5ff, 0xfff8eb, day)
-    .lerp(new THREE.Color(0xffa458), golden * 0.95)
-    .lerp(new THREE.Color(0x88b4ff), night)
+    .lerp(hexColor(0xffa458), golden * 0.95)
+    .lerp(hexColor(0x88b4ff), night)
 
   const hemiSky = mixColor(0x2d4375, 0xd8ecff, day)
-    .lerp(new THREE.Color(0xffc99e), golden * 0.55)
-    .lerp(new THREE.Color(0x1c2b4f), night * 0.85)
+    .lerp(hexColor(0xffc99e), golden * 0.55)
+    .lerp(hexColor(0x46619c), night * 0.85)
 
   const hemiGround = mixColor(0x181c26, 0x8b8378, day)
-    .lerp(new THREE.Color(0x5b443d), golden * 0.5)
-    .lerp(new THREE.Color(0x0e111a), night * 0.85)
+    .lerp(hexColor(0x5b443d), golden * 0.5)
+    .lerp(hexColor(0x232c48), night * 0.85)
 
   const fogColor = horizon.clone().lerp(zenith, 0.12)
   const stars = smoothstep(4, -8, elevationDeg)
-  const sunStrength = night > 0.5 ? 0.35 : 0.72 + day * 0.35
+  const sunStrength = night > 0.5 ? 0.6 : 0.72 + day * 0.35
 
   return {
     zenith,
@@ -62,7 +98,8 @@ export function skyPalette(elevationDeg: number): SkyPalette {
     hemiGround,
     fogColor,
     stars,
-    sunStrength
+    sunStrength,
+    disc: true
   }
 }
 
@@ -174,11 +211,12 @@ export function createSkyDome(): SkyDome {
     renderOrder: -100,
     uniforms: {
       uSunDir: { value: new THREE.Vector3(0.4, 0.6, 0.5).normalize() },
-      uZenith: { value: new THREE.Color(0x2b6fe8) },
-      uHorizon: { value: new THREE.Color(0x9ecbff) },
-      uGround: { value: new THREE.Color(0x6f839c) },
-      uSunColor: { value: new THREE.Color(0xfff8eb) },
-      uStars: { value: 0 }
+      uZenith: { value: hexColor(0x2b6fe8) },
+      uHorizon: { value: hexColor(0x9ecbff) },
+      uGround: { value: hexColor(0x6f839c) },
+      uSunColor: { value: hexColor(0xfff8eb) },
+      uStars: { value: 0 },
+      uDisc: { value: 1 }
     },
     fragmentShader: /* glsl */ `
       uniform vec3 uSunDir;
@@ -187,6 +225,7 @@ export function createSkyDome(): SkyDome {
       uniform vec3 uGround;
       uniform vec3 uSunColor;
       uniform float uStars;
+      uniform float uDisc;
 
       float hash(vec3 p) {
         p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
@@ -205,12 +244,14 @@ export function createSkyDome(): SkyDome {
         float sunCos = max(dot(d, normalize(uSunDir)), 0.0);
         float mieHalo = pow(sunCos, 10.0) * 0.32 + pow(sunCos, 96.0) * 0.55;
         float sunDisc = smoothstep(0.9982, 0.9994, sunCos) * (1.0 - uStars * 0.65);
-        sky += uSunColor * (mieHalo * (1.0 - uStars * 0.75) + sunDisc * 2.4);
+        sky += uDisc * uSunColor * (mieHalo * (1.0 - uStars * 0.75) + sunDisc * 2.4);
 
-        if (uStars > 0.01 && d.y > 0.02) {
+        // stars fade at the ground, which a sky without a sun does not have
+        float above = uDisc > 0.5 ? smoothstep(0.02, 0.25, d.y) : 1.0;
+        if (uStars > 0.01 && above > 0.0) {
           vec3 grid = floor(d * 190.0);
           float h = hash(grid);
-          float star = step(0.9955, h) * smoothstep(0.02, 0.25, d.y);
+          float star = step(0.9955, h) * above;
           float twinkle = 0.65 + 0.35 * fract(h * 71.0);
           sky += vec3(0.85, 0.92, 1.0) * star * twinkle * uStars * 1.1;
         }
@@ -228,6 +269,7 @@ export function createSkyDome(): SkyDome {
       mat.uniforms.uGround.value.copy(palette.ground)
       mat.uniforms.uSunColor.value.copy(palette.sunColor)
       mat.uniforms.uStars.value = palette.stars
+      mat.uniforms.uDisc.value = +palette.disc
     },
     setCamera,
     dispose
@@ -247,9 +289,9 @@ export function createStudioBackdrop(): StudioBackdrop {
     name: 'cinematic-studio-backdrop',
     renderOrder: -99,
     uniforms: {
-      uTop: { value: new THREE.Color(0x2a2f3a) },
-      uMid: { value: new THREE.Color(0x1c2028) },
-      uBottom: { value: new THREE.Color(0x13161c) }
+      uTop: { value: hexColor(0x2a2f3a) },
+      uMid: { value: hexColor(0x1c2028) },
+      uBottom: { value: hexColor(0x13161c) }
     },
     fragmentShader: /* glsl */ `
       uniform vec3 uTop;
@@ -265,7 +307,7 @@ export function createStudioBackdrop(): StudioBackdrop {
   return {
     mesh,
     update: (baseHex) => {
-      const base = new THREE.Color(baseHex)
+      const base = hexColor(baseHex)
       const hsl = { h: 0, s: 0, l: 0 }
       base.getHSL(hsl)
       const top = new THREE.Color().setHSL(hsl.h, hsl.s * 0.9, Math.min(0.96, hsl.l + 0.1))

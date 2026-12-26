@@ -123,7 +123,10 @@ const studio: StudioApi = {
     saveBuildPreview: (build, versionPath, kind, data) =>
       invoke('render:saveBuildPreview', { build, versionPath, kind, data }),
     views: (path) => invoke('render:views', path),
-    reveal: (path) => invoke('render:reveal', path)
+    reveal: (path) => invoke('render:reveal', path),
+    shaderPacks: () => invoke('render:shaderPacks'),
+    readShaderPack: (path) => invoke('render:readShaderPack', path),
+    addShaderPack: () => invoke('render:addShaderPack')
   },
   app: {
     report: (s) => void invoke('app:report', s),
