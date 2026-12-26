@@ -101,7 +101,7 @@ describe('readDevBaseSettings', () => {
   it('inherits the default profile settings and materializes implicit default folders', () => {
     const defaultUserData = makeTemp('studio-default-userdata-')
     const isolatedUserData = makeTemp('studio-isolated-userdata-')
-    mkdirSync(join(defaultUserData, 'runtime'))
+    mkdirSync(join(defaultUserData, 'runtime', 'current'), { recursive: true })
     mkdirSync(join(defaultUserData, 'cache'))
     mkdirSync(join(defaultUserData, 'schematics'))
     writeFileSync(
@@ -120,9 +120,27 @@ describe('readDevBaseSettings', () => {
     expect(base).toMatchObject({
       workspace: 'D:\\Real\\Workspace',
       setup: { step: 'verify', completed: true },
-      runtimeHome: join(defaultUserData, 'runtime'),
+      runtime: join(defaultUserData, 'runtime', 'current'),
+      runtimeHome: '',
       cache: join(defaultUserData, 'cache'),
       schematics: join(defaultUserData, 'schematics')
+    })
+  })
+
+  it('uses the runtime of a custom runtimeHome but never installs into it', () => {
+    const defaultUserData = makeTemp('studio-default-userdata-')
+    const isolatedUserData = makeTemp('studio-isolated-userdata-')
+    const read = (settings: object): Record<string, unknown> | null => {
+      writeFileSync(join(defaultUserData, 'settings.json'), JSON.stringify(settings))
+      return readDevBaseSettings(defaultUserData, isolatedUserData, { env: {} })
+    }
+    expect(read({ runtimeHome: 'D:\\Tools' })).toMatchObject({
+      runtime: join('D:\\Tools', 'current'),
+      runtimeHome: ''
+    })
+    expect(read({ runtimeHome: 'D:\\Tools', runtime: 'D:\\Tools\\engine-1' })).toMatchObject({
+      runtime: 'D:\\Tools\\engine-1',
+      runtimeHome: ''
     })
   })
 
