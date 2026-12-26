@@ -38,7 +38,7 @@ import {
   targetInstruction,
   trimAnswers
 } from './ask-queue'
-import { guard, ruleAllows, suggestRule } from './permissions'
+import { guard, outsideRef, ruleAllows, suggestRule } from './permissions'
 import { laneGuard } from './lanes'
 import { pythonEnv } from '../app/settings'
 import { agentResources } from './agent-resources'
@@ -52,12 +52,13 @@ import { toolPath } from '../workspace/paths'
 // the companion server is for the terminal agent only
 const DISALLOWED = ['mcp__builder-studio']
 const STOP_TIMEOUT_MS = 10_000
+// allowed without canUseTool; the rest ask there (alwaysAsk still sends it an add_ref that guard() stops)
 const AUTO = STUDIO_TOOLS.filter((t) => !t.requiresApproval).map((t) => `mcp__studio__${t.name}`)
 const LANE_DISALLOWED = STUDIO_TOOLS.filter((t) => !LANE_TOOLS.has(t.name)).map(
   (t) => `mcp__studio__${t.name}`
 )
 // the CLI's aliases, as supportedModels() lists them; full ids work too
-// Auto and Accept edits allow every call here (canUseTool), so the CLI runs them without its own classifier
+// Auto and Accept edits allow every call here (canUseTool) but some add_refs, so the CLI does not use its own classifier
 const FREE: readonly AgentMode[] = ['auto', 'acceptEdits']
 const cli = (mode: AgentMode): PermissionMode => (mode === 'auto' ? 'default' : mode)
 const MODELS = [
@@ -664,8 +665,8 @@ export class AgentService {
     this.asks.permit(p)
   }
 
-  /** Guarded calls (git push, deletes outside out/, paths outside the repo) always reach canUseTool, even
-   *  where a settings allow rule would have let them through. */
+  /** Guarded calls (git push, deletes outside out/, paths outside the repo, web images) always reach canUseTool,
+   *  even where a settings allow rule would have let them through. */
   private alwaysAsk: HookCallback = async (input) => {
     if (input.hook_event_name !== 'PreToolUse') return {}
     const own = this.laneDenies(
@@ -708,14 +709,26 @@ export class AgentService {
     const plan = tool === 'ExitPlanMode'
     const question = tool === 'AskUserQuestion'
     const interactive = plan || question
+    const g = guard(tool, input, s.workspace)
+    const studio = STUDIO_TOOLS.find((t) => `mcp__studio__${t.name}` === tool)
+    // an add_ref from outside the workspace asks in both, one from the web only in Accept edits
+    const refAsks =
+      this.state.mode === 'auto' ? outsideRef(tool, input, s.workspace) : !!studio && !!g
     // plan and question cards still show in Auto/Accept edits: the agent can enter plan mode or ask by itself
-    if (FREE.includes(this.state.mode) && !interactive) return allow()
+    if (FREE.includes(this.state.mode) && !interactive && !refAsks) return allow()
+    if (
+      typeof studio?.requiresApproval === 'function' &&
+      !(await studio.requiresApproval(this.d.tools, input).catch(() => true))
+    )
+      return allow()
+    // the rules belong to this thread's build, and a studio tool can name another one
+    const otherBuild = !!studio && 'build' in input && input.build !== build
     if (
       !interactive &&
+      !otherBuild &&
       (s.agentAllow[build] ?? []).some((r) => ruleAllows(r, tool, input, s.workspace))
     )
       return allow()
-    const g = guard(tool, input, s.workspace)
     const ask: PermissionAsk = {
       id: opts.toolUseID,
       build,
@@ -727,7 +740,7 @@ export class AgentService {
       reason: opts.decisionReason ?? null,
       guard: g,
       rule:
-        g || opts.suppressAlwaysAllowRule || interactive
+        g || opts.suppressAlwaysAllowRule || interactive || otherBuild
           ? null
           : suggestRule(tool, input, s.workspace),
       agent: opts.agentID ?? null

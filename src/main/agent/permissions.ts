@@ -40,18 +40,29 @@ export const isWebUrl = (s: string): boolean => /^https?:\/\//i.test(s)
 
 const unquote = (t: string): string => t.replace(/^["']|["']$/g, '')
 
+/** An add_ref of a file outside the repo. It asks even in Auto: opening a network path signs in to that machine,
+ *  so until the user agrees the path is only compared as text. */
+export function outsideRef(tool: string, input: Record<string, unknown>, repo: string): boolean {
+  const { image } = input
+  return (
+    ADD_REF.has(tool) &&
+    typeof image === 'string' &&
+    !!image &&
+    !isWebUrl(image) &&
+    !insideRepo(repo, image)
+  )
+}
+
 /** Why this call may never be allowed by a stored rule (it always shows a card without "Always"), or null. */
 export function guard(tool: string, input: Record<string, unknown>, repo: string): string | null {
   if (FILE_TOOLS.has(tool)) {
     const p = filePath(input)
     return p && !insideRepo(repo, p) ? 'outside the workspace' : null
   }
-  if (ADD_REF.has(tool)) {
-    const { image } = input
-    return typeof image === 'string' && image && !isWebUrl(image) && !insideRepo(repo, image)
-      ? 'outside the workspace'
-      : null
-  }
+  if (outsideRef(tool, input, repo)) return 'outside the workspace'
+  // the address goes in the reason, so a long note cannot push it out of view on the card
+  if (ADD_REF.has(tool) && typeof input.image === 'string' && isWebUrl(input.image))
+    return `it downloads ${input.image}`
   if (tool !== 'Bash') return null
   const cmd = String(input.command ?? '')
   if (/\bgit\s+push\b/.test(cmd)) return 'git push'

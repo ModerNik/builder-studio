@@ -53,7 +53,7 @@ export function PermissionCard({
       </div>
       {children}
       {guard && (
-        <p className="flex items-start gap-1.5 text-base text-danger-text">
+        <p className="flex items-start gap-1.5 text-base wrap-anywhere text-danger-text">
           Always is off for this call: {guard}.
         </p>
       )}
@@ -62,7 +62,7 @@ export function PermissionCard({
           Allow once
         </Button>
         {canSwitchToAuto && (
-          <Tip label="Allow this, then let the assistant decide on its own; risky calls still ask">
+          <Tip label="Allow this, then run calls without asking; only an image from outside the workspace still asks">
             <Button
               size="sm"
               variant="outline"

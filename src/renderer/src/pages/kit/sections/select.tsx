@@ -109,7 +109,7 @@ export default function SelectSection(): ReactElement {
               <SelectItem
                 value="auto"
                 icon={<Zap aria-hidden className="size-3.5 text-warning-text" />}
-                description="Runs every call without asking"
+                description="Asks only before it adds an image from outside the workspace"
                 className="text-warning-text"
               >
                 Auto
