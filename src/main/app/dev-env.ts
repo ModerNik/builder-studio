@@ -158,10 +158,14 @@ export function readDevBaseSettings(
   if (!isRecord(parsed)) return null
 
   const next: Record<string, unknown> = { ...parsed }
+  // Installing a tool deletes older versions in runtimeHome, so installs stay in the isolated profile.
+  if (typeof next.runtimeHome === 'string' && next.runtimeHome.trim() && !next.runtime)
+    next.runtime = join(next.runtimeHome, 'current')
+  next.runtimeHome = ''
   const implicitDirs: ReadonlyArray<readonly [key: string, subdir: string]> = [
     ['workspace', 'workspace'],
     ['schematics', 'schematics'],
-    ['runtimeHome', 'runtime'],
+    ['runtime', 'runtime/current'],
     ['cache', 'cache']
   ]
   for (const [key, subdir] of implicitDirs) {
