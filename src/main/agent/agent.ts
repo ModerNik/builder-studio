@@ -164,7 +164,7 @@ type Sdk = typeof import('@anthropic-ai/claude-agent-sdk')
 let sdkLoad: Promise<Sdk> | undefined
 const sdk = (): Promise<Sdk> => (sdkLoad ??= import('@anthropic-ai/claude-agent-sdk'))
 
-const EXIT_WAIT_MS = 10_000
+const EXIT_WAIT_MS = 10_000 // a backstop: the SDK ends a closed query when its process exits, or after 2 seconds
 /** Closed sessions whose Claude Code has not exited yet: a second one resuming them would write to the same file. */
 const exiting = new Map<string, Promise<void>>()
 function trackExit(session: string, exit: Promise<void>): void {
