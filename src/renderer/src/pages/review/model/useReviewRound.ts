@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import type { BuildSummary, ReviewPin, ReviewRound } from '@shared/api'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { queryClient, studio } from '@/shared/api/studio'
-import { useBuild } from '@/entities/build/model/builds'
+import { useBuild, useReportOpenView } from '@/entities/build/model/builds'
 import { useJobs } from '@/entities/job/model/jobs'
 import { blank, stem, useReview, type Draft, type Xyz } from '@/entities/review/model/review'
 
@@ -39,6 +39,7 @@ export function useReviewRound(name: string) {
   }, [draft, build, name, set])
 
   const d = draft ?? blank()
+  useReportOpenView('review', d.files)
   const versions = useMemo(() => build?.versions ?? [], [build])
   const files = d.files
     .map((p) => versions.find((v) => v.path === p))
