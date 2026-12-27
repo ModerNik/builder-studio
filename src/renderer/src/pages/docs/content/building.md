@@ -22,7 +22,7 @@ shipped build, full build, or latest draft), sorted by the most recent change.
 
 Opening a build (`/build/<name>`) shows its versions, a large 3D view and the **Editor** panel. The
 screen tabs (Workspace, Review, Variants, Location, Refs, Log, Export) open the build's other screens,
-and the **Editor** and **Chat** buttons beside them show and hide those panels. The gauge button next
+and the **Editor** and **Chat** buttons beside them show and hide those panels. The bar chart button next
 to **Chat** opens your AI providers' [usage limits](ai-assistant.md#usage-limits). `Ctrl \`` shows
 and hides the **Activity** panel.
 
