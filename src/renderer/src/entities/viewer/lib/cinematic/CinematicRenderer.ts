@@ -735,14 +735,17 @@ export class CinematicRenderer {
   }): HTMLCanvasElement {
     const { pack } = this
     const ssaa = pack ? 1 : (opts.ssaa ?? 1)
-    const maxDim = Math.min(this.gl.capabilities.maxTextureSize || 4096, 4096)
-    const scale = Math.min(
-      ssaa,
-      maxDim / Math.max(opts.width, 1),
-      maxDim / Math.max(opts.height, 1)
-    )
-    const rw = Math.max(1, Math.round(opts.width * Math.max(1, scale)))
-    const rh = Math.max(1, Math.round(opts.height * Math.max(1, scale)))
+    const gpuMax = this.gl.capabilities.maxTextureSize || 4096
+    const ssaaMax = Math.min(gpuMax, 4096)
+    const rawScale =
+      opts.width > gpuMax || opts.height > gpuMax
+        ? Math.min(gpuMax / Math.max(opts.width, 1), gpuMax / Math.max(opts.height, 1))
+        : Math.max(
+            1,
+            Math.min(ssaa, ssaaMax / Math.max(opts.width, 1), ssaaMax / Math.max(opts.height, 1))
+          )
+    const rw = Math.max(1, Math.round(opts.width * rawScale))
+    const rh = Math.max(1, Math.round(opts.height * rawScale))
 
     const prevSize = this.gl.getSize(new THREE.Vector2())
     const prevRatio = this.gl.getPixelRatio()
