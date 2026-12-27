@@ -314,6 +314,8 @@ export const JobSpecSchema = z
       .optional(),
     look: z.enum(['game', 'sun', 'flat']).optional(),
     format: z.enum(EXPORT_FORMATS).optional(), // full only
+    // full .litematic: one subregion per group of parts; {part: subregion} moves parts out of their automatic group
+    subregions: z.record(z.string(), z.string().trim().min(1)).optional(),
     ship: z.boolean().optional(), // full: finalize into a staging folder, not the game's (ship:finalize copies it)
     noRender: z.boolean().optional()
   })
@@ -617,6 +619,7 @@ export interface PartInfo {
   blocks: number
   box: [[number, number, number], [number, number, number]]
   sources: [string, number, string][] // [workspace-relative file, line, function]
+  group?: string // the subregion an export puts it in by default; absent from engines that can't split
 }
 /** mcb.palette.check: lightness per block, value range, hue swing in degrees, texture busyness, problems. */
 export type PaletteCheck = {

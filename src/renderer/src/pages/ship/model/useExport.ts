@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import type { Job, JobSpec } from '@shared/api'
 import {
@@ -11,10 +12,12 @@ import {
 import { queryClient, studio } from '@/shared/api/studio'
 import { lastOf, useJobs } from '@/entities/job/model/jobs'
 import { useBuild } from '@/entities/build/model/builds'
+import { useAvailability } from '@/entities/availability/model/availability'
 import { useMinecraftPack, useSettings } from '@/entities/settings/model/settings'
 import { stem } from '@/entities/review/model/review'
 import { errorText } from '@/entities/build/model/workspace'
 import { exportResultsRows, waitForJob } from './ship'
+import { readSplit, writeSplit, type Split } from './subregions'
 
 export interface ExportOutcome {
   fileName: string
@@ -40,6 +43,20 @@ export function useExport(name: string) {
   const [chosenFormat, setChosenFormat] = useState<ExportFormat | null>(null)
   const format: ExportFormat =
     chosenFormat && supportedFormats.includes(chosenFormat) ? chosenFormat : defaultFmt
+
+  const [split, setSplitState] = useState(() => readSplit(name))
+  const splitting = split.on && format === 'litematic'
+  const tagged = build?.versions.find((v) => v.parts)
+  const engine = !!useAvailability().data?.features.engine.ok
+  const parts = useQuery({
+    queryKey: ['parts', tagged?.path, tagged?.mtime, minecraftVersion], // shared with the Workspace
+    queryFn: () => studio.bridge.call('parts', { path: tagged!.path }, undefined, minecraftVersion),
+    enabled: splitting && !!tagged && engine
+  })
+  function setSplit(next: Split): void {
+    setSplitState(next)
+    writeSplit(name, next)
+  }
 
   const [customDir, setCustomDir] = useState<string | null>(null)
   const defaultDir = settings?.schematics ?? ''
@@ -131,6 +148,7 @@ export function useExport(name: string) {
         build: name,
         ship: true,
         format: format === defaultFmt ? undefined : format,
+        subregions: splitting ? split.moved : undefined,
         noRender: !targetPack.data || !checked.requirements.browser.ok
       })
       if (!built || canceled.current || built.state === 'canceled') return
@@ -139,10 +157,12 @@ export function useExport(name: string) {
         const lines = useJobs.getState().logs[built.id] ?? built.log
         const lastLine = lines.at(-1)
         setError(
-          format !== defaultFmt &&
-            lines.some((line) => line.includes('unrecognized arguments: --format'))
-            ? `Export format ${EXPORT_FORMAT_INFO[format].extension} requires a newer engine runtime (default ${EXPORT_FORMAT_INFO[defaultFmt].extension} is available).`
-            : `Build failed (exit ${built.code ?? '?'})${lastLine ? `: ${lastLine}` : ''}`
+          splitting && lines.some((line) => /unrecognized arguments:.*--subregions/.test(line))
+            ? 'Splitting into subregions requires a newer engine runtime. Turn off the split to export one region.'
+            : format !== defaultFmt &&
+                lines.some((line) => line.includes('unrecognized arguments: --format'))
+              ? `Export format ${EXPORT_FORMAT_INFO[format].extension} requires a newer engine runtime (default ${EXPORT_FORMAT_INFO[defaultFmt].extension} is available).`
+              : `Build failed (exit ${built.code ?? '?'})${lastLine ? `: ${lastLine}` : ''}`
         )
         return
       }
@@ -191,6 +211,10 @@ export function useExport(name: string) {
     supportedFormats,
     format,
     setFormat: setChosenFormat,
+    split,
+    setSplit,
+    tagged: !!tagged,
+    parts,
     exportDir,
     isCustomDir,
     pickExportDir,
