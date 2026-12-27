@@ -684,7 +684,13 @@ export function BuildViewer({
     const renderer = r.current
     if (!renderer || (!box.current && !placementDrag.current)) return
     applyLook(renderer, { ...DEFAULT_LOOK, look })
-  }, [look, loaded, overlaid, placementLoaded])
+    // the default look brings the dark backdrop
+    if (theme === 'light')
+      renderer.scene.background = new THREE.Color().setStyle(
+        cssColor('--surface-viewer'),
+        THREE.LinearSRGBColorSpace
+      )
+  }, [look, loaded, overlaid, placementLoaded, theme])
 
   useEffect(() => {
     const renderer = r.current
