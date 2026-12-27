@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { AgentState, PermissionAsk, VariantRound } from '@shared/api'
-import { studio } from '@/shared/api/studio'
+import { queryClient, studio } from '@/shared/api/studio'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import {
   appendTranscriptItem,
@@ -66,7 +66,13 @@ function applyLaneState(build: string, lane: string, data: AgentState): void {
       lifecycle = {
         startedAt: cur.startedAt ?? now,
         endedAt: now,
-        lastOutcome: data.error ? 'failed' : wasInterrupted ? 'canceled' : 'done'
+        // a failed start can be reported before the session that it closed
+        lastOutcome:
+          data.error || (data.status === 'off' && cur.lastOutcome === 'failed')
+            ? 'failed'
+            : wasInterrupted
+              ? 'canceled'
+              : 'done'
       }
     } else if (!isBusy && data.error && data.error !== cur.state?.error) {
       interruptedLanes.delete(key)
@@ -100,7 +106,13 @@ studio.variants.onMsg(({ build, lane, data }) => {
     })
   }
 })
-studio.variants.onState(({ build, lane, data }) => applyLaneState(build, lane, data))
+studio.variants.onState(({ build, lane, data }) => {
+  const before = useVariants.getState().builds[build]?.lanes[lane]
+  applyLaneState(build, lane, data)
+  // a finished turn used some of the plan
+  if (before && laneBusy(before.state) && !laneBusy(data))
+    void queryClient.invalidateQueries({ queryKey: ['agent-limits', data.provider] })
+})
 studio.variants.onAsk(({ build, lane, data: a }) =>
   patch(build, lane, (l) => ({
     asks:

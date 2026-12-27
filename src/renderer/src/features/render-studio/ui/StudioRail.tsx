@@ -11,7 +11,7 @@ import {
   Sliders,
   Sparkles
 } from 'lucide-react'
-import type { RenderImageFormat } from '@shared/api'
+import type { RenderImageFormat, ShaderPackInfo } from '@shared/api'
 import { Badge } from '@/shared/ui/primitives/badge'
 import { Button } from '@/shared/ui/primitives/button'
 import { Checkbox } from '@/shared/ui/primitives/checkbox'
@@ -47,6 +47,8 @@ import {
   type StudioSettings
 } from '@/entities/viewer/lib/cinematic/presets'
 import { PresetGrid } from './PresetGrid'
+import type { ShaderPackStatus } from '../model/shader-packs'
+import { ShaderPackField } from './ShaderPackField'
 
 export type StudioRailTab = 'look' | 'camera' | 'export'
 
@@ -159,6 +161,9 @@ export function StudioRail({
   tab,
   onTabChange,
   settings,
+  shaderPacks,
+  shaderPackStatus,
+  onAddShaderPack,
   onPreset,
   onPatch,
   onReset,
@@ -179,6 +184,9 @@ export function StudioRail({
   tab: StudioRailTab
   onTabChange: (tab: StudioRailTab) => void
   settings: StudioSettings
+  shaderPacks: readonly ShaderPackInfo[]
+  shaderPackStatus: ShaderPackStatus
+  onAddShaderPack: () => void
   onPreset: (preset: Exclude<PresetId, 'custom'>) => void
   onPatch: (partial: Partial<StudioSettings>, markCustom?: boolean) => void
   onReset: () => void
@@ -197,6 +205,8 @@ export function StudioRail({
   canSaveToBuild: boolean
 }): ReactElement {
   const exportSize = resolveExportSize(settings.resolution, settings.aspect, stageAspect)
+  // the pack replaces these looks, so their controls would do nothing
+  const packed = shaderPackStatus.active
   const topY = Math.max(height - 1, 0)
   const set =
     <K extends keyof StudioSettings>(key: K, custom?: boolean) =>
@@ -246,20 +256,43 @@ export function StudioRail({
         </div>
 
         <div className="flex flex-col gap-3 border-t border-border-subtle pt-3">
-          <SectionTitle title="Lighting & Sky" />
-          <SegmentedField<StudioSettings['lightingMode']>
-            label="Shading"
-            ariaLabel="Shading mode"
-            value={settings.lightingMode}
-            options={[
-              ['sun', 'Sun'],
-              ['game', 'Game'],
-              ['flat', 'Flat']
-            ]}
-            onChange={set('lightingMode', true)}
+          <SectionTitle title="Shader pack" />
+          <ShaderPackField
+            packs={shaderPacks}
+            value={settings.shaderPack}
+            status={shaderPackStatus}
+            onChange={set('shaderPack')}
+            onAdd={onAddShaderPack}
           />
+        </div>
 
-          {settings.lightingMode === 'sun' && (
+        <div className="flex flex-col gap-3 border-t border-border-subtle pt-3">
+          <SectionTitle title="Lighting & Sky" />
+          <SegmentedField<StudioSettings['dimension']>
+            label="Dimension"
+            value={settings.dimension}
+            options={[
+              ['overworld', 'Overworld'],
+              ['nether', 'Nether'],
+              ['end', 'End']
+            ]}
+            onChange={set('dimension', true)}
+          />
+          {!packed && (
+            <SegmentedField<StudioSettings['lightingMode']>
+              label="Shading"
+              ariaLabel="Shading mode"
+              value={settings.lightingMode}
+              options={[
+                ['sun', 'Sun'],
+                ['game', 'Game'],
+                ['flat', 'Flat']
+              ]}
+              onChange={set('lightingMode', true)}
+            />
+          )}
+
+          {(packed ? settings.dimension === 'overworld' : settings.lightingMode === 'sun') && (
             <>
               <SliderRow
                 label="Sun azimuth"
@@ -279,267 +312,273 @@ export function StudioRail({
                 step={1}
                 onChange={set('sunElevation', true)}
               />
-              <SliderRow
-                label="Sun intensity"
-                value={settings.sunIntensity}
-                min={0.2}
-                max={2}
-                step={0.05}
-                onChange={set('sunIntensity', true)}
-              />
-            </>
-          )}
-
-          <Field label="Backdrop">
-            <Select
-              value={settings.backdrop}
-              onValueChange={(v) => onPatch({ backdrop: v as BackdropMode }, true)}
-            >
-              <SelectTrigger size="sm" aria-label="Backdrop">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="sky">Physical sky dome</SelectItem>
-                <SelectItem value="studio">Studio gradient</SelectItem>
-                <SelectItem value="solid">Solid color</SelectItem>
-                <SelectItem value="transparent">Transparent PNG</SelectItem>
-              </SelectContent>
-            </Select>
-          </Field>
-
-          {(settings.backdrop === 'studio' || settings.backdrop === 'solid') && (
-            <Field label="Background color">
-              <ColorField value={settings.bgColor} onChange={set('bgColor', true)} />
-            </Field>
-          )}
-
-          {settings.lightingMode === 'sun' && (
-            <>
-              <SwitchField
-                label="Ground shadow catcher"
-                checked={settings.groundShadow}
-                onChange={set('groundShadow', true)}
-              />
-              {settings.groundShadow && (
+              {!packed && (
                 <SliderRow
-                  label="Shadow opacity"
-                  value={settings.groundShadowOpacity}
-                  min={0.05}
-                  max={0.75}
+                  label="Sun intensity"
+                  value={settings.sunIntensity}
+                  min={0.2}
+                  max={2}
                   step={0.05}
-                  onChange={set('groundShadowOpacity', true)}
+                  onChange={set('sunIntensity', true)}
                 />
               )}
             </>
           )}
 
-          {settings.backdrop !== 'transparent' && (
+          {!packed && (
             <>
-              <SwitchField
-                label="Atmospheric haze (perspective)"
-                checked={settings.fog}
-                onChange={set('fog', true)}
-              />
-              {settings.fog && (
-                <SliderRow
-                  label="Haze density"
-                  value={settings.fogDensity}
-                  min={0.05}
-                  max={1}
-                  step={0.05}
-                  onChange={set('fogDensity', true)}
-                />
+              <Field label="Backdrop">
+                <Select
+                  value={settings.backdrop}
+                  onValueChange={(v) => onPatch({ backdrop: v as BackdropMode }, true)}
+                >
+                  <SelectTrigger size="sm" aria-label="Backdrop">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="sky">Physical sky dome</SelectItem>
+                    <SelectItem value="studio">Studio gradient</SelectItem>
+                    <SelectItem value="solid">Solid color</SelectItem>
+                    <SelectItem value="transparent">Transparent PNG</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+
+              {(settings.backdrop === 'studio' || settings.backdrop === 'solid') && (
+                <Field label="Background color">
+                  <ColorField value={settings.bgColor} onChange={set('bgColor', true)} />
+                </Field>
+              )}
+
+              {settings.lightingMode === 'sun' && (
+                <>
+                  <SwitchField
+                    label="Ground shadow catcher"
+                    checked={settings.groundShadow}
+                    onChange={set('groundShadow', true)}
+                  />
+                  {settings.groundShadow && (
+                    <SliderRow
+                      label="Shadow opacity"
+                      value={settings.groundShadowOpacity}
+                      min={0.05}
+                      max={0.75}
+                      step={0.05}
+                      onChange={set('groundShadowOpacity', true)}
+                    />
+                  )}
+                </>
+              )}
+
+              {settings.backdrop !== 'transparent' && (
+                <>
+                  <SwitchField
+                    label="Atmospheric haze (perspective)"
+                    checked={settings.fog}
+                    onChange={set('fog', true)}
+                  />
+                  {settings.fog && (
+                    <SliderRow
+                      label="Haze density"
+                      value={settings.fogDensity}
+                      min={0.05}
+                      max={1}
+                      step={0.05}
+                      onChange={set('fogDensity', true)}
+                    />
+                  )}
+                </>
               )}
             </>
           )}
         </div>
 
-        <div className="flex flex-col gap-3 border-t border-border-subtle pt-3">
-          <SectionTitle
-            title="Shaders & Post"
-            badge={
-              emissiveCount > 0 ? (
-                <Badge variant="outline" className="font-mono text-2xs tabular-nums">
-                  {emissiveCount} light {emissiveCount === 1 ? 'block' : 'blocks'}
-                </Badge>
-              ) : null
-            }
-          />
-
-          <SliderRow
-            label="Ambient occlusion (N8AO)"
-            value={settings.aoStrength}
-            format={offOrPct(0.01)}
-            min={0}
-            max={2}
-            step={0.05}
-            disabled={settings.backdrop === 'transparent'}
-            onChange={set('aoStrength', true)}
-          />
-
-          <SliderRow
-            label="Emissive glow"
-            value={settings.emissiveGlow}
-            format={offOrPct(0.01)}
-            min={0}
-            max={2.5}
-            step={0.05}
-            onChange={set('emissiveGlow', true)}
-          />
-
-          {settings.emissiveGlow > 0.01 && (
-            <SwitchField
-              label="Warm block light fill"
-              checked={settings.emissiveLights}
-              onChange={set('emissiveLights', true)}
+        {!packed && (
+          <div className="flex flex-col gap-3 border-t border-border-subtle pt-3">
+            <SectionTitle
+              title="Shaders & Post"
+              badge={
+                emissiveCount > 0 ? (
+                  <Badge variant="outline" className="font-mono text-2xs tabular-nums">
+                    {emissiveCount} light {emissiveCount === 1 ? 'block' : 'blocks'}
+                  </Badge>
+                ) : null
+              }
             />
-          )}
 
-          <SliderRow
-            label="Selective bloom"
-            value={settings.bloomStrength}
-            format={offOrPct(0.005)}
-            min={0}
-            max={1.4}
-            step={0.02}
-            onChange={set('bloomStrength', true)}
-          />
-
-          {settings.lightingMode === 'sun' && (
             <SliderRow
-              label="Water sheen"
-              value={settings.waterSheen}
-              format={offOrPct(0.05, 'Vanilla')}
+              label="Ambient occlusion (N8AO)"
+              value={settings.aoStrength}
+              format={offOrPct(0.01)}
               min={0}
-              max={1}
+              max={2}
               step={0.05}
-              onChange={set('waterSheen', true)}
+              disabled={settings.backdrop === 'transparent'}
+              onChange={set('aoStrength', true)}
             />
-          )}
 
-          <SegmentedField<DofMode>
-            label="Depth of field"
-            ariaLabel="Depth of field mode"
-            value={settings.dofMode}
-            options={[
-              ['off', 'Off'],
-              ['tilt-shift', 'Tilt-Shift'],
-              ['focus', 'Radial']
-            ]}
-            onChange={set('dofMode', true)}
-          />
+            <SliderRow
+              label="Emissive glow"
+              value={settings.emissiveGlow}
+              format={offOrPct(0.01)}
+              min={0}
+              max={2.5}
+              step={0.05}
+              onChange={set('emissiveGlow', true)}
+            />
 
-          {settings.dofMode !== 'off' && (
-            <>
+            {settings.emissiveGlow > 0.01 && (
+              <SwitchField
+                label="Warm block light fill"
+                checked={settings.emissiveLights}
+                onChange={set('emissiveLights', true)}
+              />
+            )}
+
+            <SliderRow
+              label="Selective bloom"
+              value={settings.bloomStrength}
+              format={offOrPct(0.005)}
+              min={0}
+              max={1.4}
+              step={0.02}
+              onChange={set('bloomStrength', true)}
+            />
+
+            {settings.lightingMode === 'sun' && (
               <SliderRow
-                label="Blur strength"
-                value={settings.dofAperture}
+                label="Water sheen"
+                value={settings.waterSheen}
+                format={offOrPct(0.05, 'Vanilla')}
                 min={0}
                 max={1}
                 step={0.05}
-                onChange={set('dofAperture', true)}
+                onChange={set('waterSheen', true)}
               />
-              <p className="text-xs text-fg-muted">
-                Click anywhere on the preview stage to move the focal point.
-              </p>
-            </>
-          )}
+            )}
 
-          <SegmentedField<'blend' | 'opaque'>
-            label="Stained glass"
-            ariaLabel="Stained glass rendering"
-            value={settings.glass}
-            options={[
-              ['blend', 'Translucent'],
-              ['opaque', 'Solid tint']
-            ]}
-            onChange={set('glass', true)}
-          />
+            <SegmentedField<DofMode>
+              label="Depth of field"
+              ariaLabel="Depth of field mode"
+              value={settings.dofMode}
+              options={[
+                ['off', 'Off'],
+                ['tilt-shift', 'Tilt-Shift'],
+                ['focus', 'Radial']
+              ]}
+              onChange={set('dofMode', true)}
+            />
 
-          <Collapsible>
-            <CollapsibleTrigger asChild>
-              <button
-                type="button"
-                className="focus-ring flex w-full items-center justify-between rounded-md py-1 text-xs font-semibold tracking-wide text-fg-secondary uppercase can-hover:text-fg"
-              >
-                <span className="flex items-center gap-1.5">
-                  <Sliders aria-hidden="true" className="size-3.5" />
-                  Color grading
-                </span>
-                <ChevronDown aria-hidden="true" className="size-3.5" />
-              </button>
-            </CollapsibleTrigger>
-            <CollapsibleContent className="flex flex-col gap-3 pt-2">
-              <SegmentedField<'linear' | 'aces'>
-                label="Tone mapping"
-                value={settings.toneMapping}
-                options={[
-                  ['aces', 'ACES Filmic'],
-                  ['linear', 'Linear']
-                ]}
-                onChange={set('toneMapping', true)}
-              />
-              <SliderRow
-                label="Exposure"
-                value={settings.exposure}
-                format={(v) => v.toFixed(2)}
-                min={0.5}
-                max={1.8}
-                step={0.02}
-                onChange={set('exposure', true)}
-              />
-              <SliderRow
-                label="Contrast"
-                value={settings.contrast}
-                format={signedPct}
-                min={-0.4}
-                max={0.5}
-                step={0.02}
-                onChange={set('contrast', true)}
-              />
-              <SliderRow
-                label="Saturation"
-                value={settings.saturation}
-                format={signedPct}
-                min={-0.6}
-                max={0.6}
-                step={0.02}
-                onChange={set('saturation', true)}
-              />
-              <SliderRow
-                label="Temperature"
-                value={settings.temperature}
-                format={(v) =>
-                  v === 0
-                    ? 'Neutral'
-                    : v > 0
-                      ? `Warm +${Math.round(v * 100)}`
-                      : `Cool ${Math.round(v * 100)}`
-                }
-                min={-0.5}
-                max={0.5}
-                step={0.02}
-                onChange={set('temperature', true)}
-              />
-              <SliderRow
-                label="Vignette"
-                value={settings.vignette}
-                min={0}
-                max={0.8}
-                step={0.02}
-                disabled={settings.backdrop === 'transparent'}
-                onChange={set('vignette', true)}
-              />
-            </CollapsibleContent>
-          </Collapsible>
+            {settings.dofMode !== 'off' && (
+              <>
+                <SliderRow
+                  label="Blur strength"
+                  value={settings.dofAperture}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  onChange={set('dofAperture', true)}
+                />
+                <p className="text-xs text-fg-muted">
+                  Click anywhere on the preview stage to move the focal point.
+                </p>
+              </>
+            )}
 
-          <div className="pt-1">
-            <Button size="sm" variant="ghost" className="w-full" onClick={onReset}>
-              <RotateCcw aria-hidden="true" />
-              Reset look to defaults
-            </Button>
+            <SegmentedField<'blend' | 'opaque'>
+              label="Stained glass"
+              ariaLabel="Stained glass rendering"
+              value={settings.glass}
+              options={[
+                ['blend', 'Translucent'],
+                ['opaque', 'Solid tint']
+              ]}
+              onChange={set('glass', true)}
+            />
+
+            <Collapsible>
+              <CollapsibleTrigger asChild>
+                <button
+                  type="button"
+                  className="focus-ring flex w-full items-center justify-between rounded-md py-1 text-xs font-semibold tracking-wide text-fg-secondary uppercase can-hover:text-fg"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Sliders aria-hidden="true" className="size-3.5" />
+                    Color grading
+                  </span>
+                  <ChevronDown aria-hidden="true" className="size-3.5" />
+                </button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="flex flex-col gap-3 pt-2">
+                <SegmentedField<'linear' | 'aces'>
+                  label="Tone mapping"
+                  value={settings.toneMapping}
+                  options={[
+                    ['aces', 'ACES Filmic'],
+                    ['linear', 'Linear']
+                  ]}
+                  onChange={set('toneMapping', true)}
+                />
+                <SliderRow
+                  label="Exposure"
+                  value={settings.exposure}
+                  format={(v) => v.toFixed(2)}
+                  min={0.5}
+                  max={1.8}
+                  step={0.02}
+                  onChange={set('exposure', true)}
+                />
+                <SliderRow
+                  label="Contrast"
+                  value={settings.contrast}
+                  format={signedPct}
+                  min={-0.4}
+                  max={0.5}
+                  step={0.02}
+                  onChange={set('contrast', true)}
+                />
+                <SliderRow
+                  label="Saturation"
+                  value={settings.saturation}
+                  format={signedPct}
+                  min={-1}
+                  max={0.6}
+                  step={0.02}
+                  onChange={set('saturation', true)}
+                />
+                <SliderRow
+                  label="Temperature"
+                  value={settings.temperature}
+                  format={(v) =>
+                    v === 0
+                      ? 'Neutral'
+                      : v > 0
+                        ? `Warm +${Math.round(v * 100)}`
+                        : `Cool ${Math.round(v * 100)}`
+                  }
+                  min={-0.5}
+                  max={0.5}
+                  step={0.02}
+                  onChange={set('temperature', true)}
+                />
+                <SliderRow
+                  label="Vignette"
+                  value={settings.vignette}
+                  min={0}
+                  max={0.8}
+                  step={0.02}
+                  disabled={settings.backdrop === 'transparent'}
+                  onChange={set('vignette', true)}
+                />
+              </CollapsibleContent>
+            </Collapsible>
           </div>
-        </div>
+        )}
+
+        <Button size="sm" variant="ghost" className="w-full shrink-0" onClick={onReset}>
+          <RotateCcw aria-hidden="true" />
+          Reset look to defaults
+        </Button>
       </TabsContent>
 
       <TabsContent
@@ -548,18 +587,20 @@ export function StudioRail({
       >
         <div className="flex flex-col gap-3">
           <SectionTitle title="Lens & Framing" />
-          <SegmentedField<'isometric' | 'perspective'>
-            label="Projection"
-            ariaLabel="Camera projection"
-            value={settings.projection}
-            options={[
-              ['isometric', 'Isometric'],
-              ['perspective', 'Perspective']
-            ]}
-            onChange={set('projection')}
-          />
+          {!packed && (
+            <SegmentedField<'isometric' | 'perspective'>
+              label="Projection"
+              ariaLabel="Camera projection"
+              value={settings.projection}
+              options={[
+                ['isometric', 'Isometric'],
+                ['perspective', 'Perspective']
+              ]}
+              onChange={set('projection')}
+            />
+          )}
 
-          {settings.projection === 'perspective' && (
+          {(packed || settings.projection === 'perspective') && (
             <SliderRow
               label="Field of view"
               value={settings.fov}
@@ -704,22 +745,26 @@ export function StudioRail({
             </Select>
           </Field>
 
-          <SegmentedField<'1' | '2'>
-            label="Anti-aliasing (SSAA)"
-            ariaLabel="Supersampling"
-            value={String(settings.ssaa) as '1' | '2'}
-            options={[
-              ['1', '1× Fast'],
-              ['2', '2× Crisp']
-            ]}
-            onChange={(v) => onPatch({ ssaa: v === '2' ? 2 : 1 })}
-          />
+          {!packed && (
+            <SegmentedField<'1' | '2'>
+              label="Anti-aliasing (SSAA)"
+              ariaLabel="Supersampling"
+              value={String(settings.ssaa) as '1' | '2'}
+              options={[
+                ['1', '1× Fast'],
+                ['2', '2× Crisp']
+              ]}
+              onChange={(v) => onPatch({ ssaa: v === '2' ? 2 : 1 })}
+            />
+          )}
 
-          <SwitchField
-            label="Tight auto-crop to build"
-            checked={settings.autoCrop}
-            onChange={set('autoCrop')}
-          />
+          {!packed && (
+            <SwitchField
+              label="Tight auto-crop to build"
+              checked={settings.autoCrop}
+              onChange={set('autoCrop')}
+            />
+          )}
         </div>
 
         <div className="flex flex-col gap-2 border-t border-border-subtle pt-3">

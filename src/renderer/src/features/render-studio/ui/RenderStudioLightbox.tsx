@@ -18,6 +18,7 @@ import {
 } from '@/shared/ui/primitives/select'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/shared/ui/primitives/sheet'
 import { EmptyState } from '@/shared/ui/feedback/EmptyState'
+import { errorMessage } from '@/shared/ui/feedback/errors'
 import { versionName, type BuildVersion } from '@/entities/build/model/workspace'
 import {
   resolveExportSize,
@@ -26,6 +27,7 @@ import {
   type StudioSettings
 } from '@/entities/viewer/lib/cinematic/presets'
 import { RenderStage, type CaptureSheetOptions, type RenderStageHandle } from './RenderStage'
+import { NO_SHADER_PACK, useShaderPacks } from '../model/shader-packs'
 import { StudioRail, type StudioRailTab } from './StudioRail'
 import {
   copyCanvasToClipboard,
@@ -110,6 +112,8 @@ export function RenderStudioLightbox({
     stageAspect: number
   }>({ dims: null, emissiveCount: 0, stageAspect: 16 / 9 })
   const [busy, setBusy] = useState(false)
+  const [packStatus, setPackStatus] = useState(NO_SHADER_PACK)
+  const shaderPacks = useShaderPacks(open)
 
   const captureSheet = (
     overrides?: Partial<CaptureSheetOptions>
@@ -124,7 +128,7 @@ export function RenderStudioLightbox({
       autoCrop: settings.autoCrop,
       labels: settings.sheetLabels,
       fov: settings.fov,
-      transparent: settings.backdrop === 'transparent',
+      transparent: settings.backdrop === 'transparent' && !packStatus.active,
       bgColor: settings.bgColor,
       ...overrides
     })
@@ -198,6 +202,14 @@ export function RenderStudioLightbox({
       tab={railTab}
       onTabChange={setRailTab}
       settings={settings}
+      shaderPacks={shaderPacks.packs}
+      shaderPackStatus={packStatus}
+      onAddShaderPack={() =>
+        void shaderPacks
+          .add()
+          .then((pack) => pack && onPatch({ shaderPack: pack.path }))
+          .catch((e) => toast.error(errorMessage(e)))
+      }
       onPreset={onPreset}
       onPatch={onPatch}
       onReset={onReset}
@@ -308,6 +320,8 @@ export function RenderStudioLightbox({
               settings={settings}
               clipY={clipY}
               initialView={initialView}
+              packed={packStatus.active}
+              onShaderPack={setPackStatus}
               onFocusPoint={(dofFocusX, dofFocusY) => onPatch({ dofFocusX, dofFocusY }, true)}
               onProjectionChange={(projection) => onPatch({ projection })}
               onStageInfo={setStageInfo}

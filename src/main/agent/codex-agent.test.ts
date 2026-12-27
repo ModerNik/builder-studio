@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SettingsSchema, type AgentMsg, type AgentSend, type Settings } from '@shared/api'
 import { CodexAgent, type CodexDeps } from './codex-agent'
 import type { CodexConnection, RpcMessage } from './codex-rpc'
+import { STUDIO_TOOLS } from './mcp'
 import { ReviewQueue } from '../workspace/review'
 import { reduce, type Item } from '../../renderer/src/features/agent-chat/model/transcript'
 
@@ -455,6 +456,43 @@ describe('Codex app-server provider', () => {
     ])
   })
 
+  it('settles a steer that crosses the end of its turn by what Codex answers', async () => {
+    const t = setup()
+    await t.agent.send(t.send)
+    const steer = async (
+      id: string
+    ): Promise<{ sent: Promise<void>; answer(error?: Error): void }> => {
+      let answer!: (error?: Error) => void
+      vi.mocked(t.conn.request).mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          answer = (e) => (e ? reject(e) : resolve({}))
+        })
+      )
+      const sent = t.agent.steer({ ...t.send, steer: id })
+      await vi.waitFor(() =>
+        expect(t.callsFor('turn/steer').at(-1)).toMatchObject({ clientUserMessageId: id })
+      )
+      return { sent, answer }
+    }
+    const steers = (): AgentMsg[] => t.messages().filter((m) => m.type === 'steer')
+
+    // refused: the caller sends it as the next turn, so it must not read as dropped
+    const refused = await steer('refused')
+    t.complete()
+    refused.answer(new Error('no active turn to steer'))
+    await expect(refused.sent).rejects.toThrow('no active turn')
+    expect(t.agent.state.status).toBe('idle')
+    expect(steers()).toEqual([])
+
+    await t.agent.send(t.send)
+    const taken = await steer('taken')
+    t.complete()
+    expect(steers()).toEqual([])
+    taken.answer()
+    await taken.sent
+    expect(steers()).toEqual([{ type: 'steer', id: 'taken', state: 'dropped' }])
+  })
+
   it('sends attachments, $skills and plan mode, then switches the thread back to auto', async () => {
     const t = setup()
     await expect(t.agent.send({ ...t.send, attachments: ['../outside.png'] })).rejects.toThrow(
@@ -556,6 +594,20 @@ describe('Codex app-server provider', () => {
       effort: 'high',
       serviceTier: 'default'
     })
+  })
+
+  it('ends quick speed picks on the last one', async () => {
+    const t = setup()
+    await t.agent.send(t.send)
+    await Promise.all([
+      t.agent.configure(null, null, 'priority'),
+      t.agent.configure(null, null, null) // picked before Codex answered the first one
+    ])
+    expect(t.callsFor('thread/settings/update').map((p) => p.serviceTier)).toEqual([
+      'priority',
+      'default'
+    ])
+    expect(t.agent.state.speed).toBeNull()
   })
 
   it('reads plan limits per window, and none for Ollama', async () => {
@@ -686,6 +738,59 @@ describe('Codex app-server provider', () => {
       expect(t.conn.respond).toHaveBeenCalledWith(48, expect.objectContaining({ success: true }))
     )
     expect(t.deps.tools.sheet).toHaveBeenCalledExactlyOnceWith([SHEET], 'tower')
+  })
+
+  it.each([
+    ['default', true],
+    ['plan', true],
+    ['auto', false]
+  ] as const)('%s asks for a web image and to replace a brief: %s', async (mode, asks) => {
+    const t = setup()
+    const run = vi.spyOn(
+      STUDIO_TOOLS.find((s) => s.name === 'add_ref')!,
+      'run'
+    )
+    run.mockResolvedValue({ content: [{ type: 'text', text: 'added' }] })
+    cleanups.push(() => run.mockRestore())
+    const writeDesign = vi.fn(async () => undefined)
+    t.deps.tools.build = {
+      ready: async () => undefined,
+      design: {
+        readDesign: async (build: string) =>
+          build === 'tower' ? '## 1. Brief (2026-09-01)\n\nA tower.\n' : '',
+        writeDesign
+      }
+    } as never
+    await t.agent.send({ ...t.send, mode })
+    const call = async (
+      tool: string,
+      args: Record<string, unknown>,
+      id: number,
+      card: string | null
+    ): Promise<void> => {
+      t.notify('item/tool/call', { tool, arguments: { build: 'tower', ...args } }, id)
+      if (card) {
+        await vi.waitFor(() => expect(t.agent.pending()).toHaveLength(1))
+        expect(t.agent.pending()[0].guard).toContain(card)
+        t.agent.permit({ id: `codex:${id}`, decision: 'deny' })
+      }
+      await vi.waitFor(() =>
+        expect(t.conn.respond).toHaveBeenCalledWith(id, expect.objectContaining({ success: !card }))
+      )
+    }
+    const web = 'https://example.com/a.png?q=1'
+    await call('add_ref', { image: web }, 61, asks ? web : null)
+    expect(run).toHaveBeenCalledTimes(asks ? 0 : 1)
+    await call('write_brief', { brief: 'x' }, 62, asks ? 'once' : null)
+    expect(writeDesign).toHaveBeenCalledTimes(asks ? 0 : 1)
+    // the first brief of a build replaces nothing
+    await call('write_brief', { build: 'new', brief: 'x' }, 63, null)
+
+    // from outside the workspace: every mode asks, and nothing runs before the answer
+    run.mockClear()
+    await call('add_ref', { image: '\\\\nas\\share\\a.png' }, 64, 'outside the workspace')
+    await call('add_ref', { image: 'builds\\../../a.png' }, 65, 'outside the workspace')
+    expect(run).not.toHaveBeenCalled()
   })
 
   it('interrupts turns, clears approvals/reviews, and handles a process failure', async () => {
@@ -911,8 +1016,9 @@ describe('Codex app-server provider', () => {
         options: null
       }
     ])
-    expect(t.agent.pending()[0]).toMatchObject({
-      id: 'codex:71',
+    const [quiz] = t.agent.pending()
+    expect(quiz).toMatchObject({
+      id: expect.not.stringMatching(/^codex:/), // another thread's app-server can use the same number
       kind: 'question',
       tool: 'request_user_input',
       questions: [
@@ -921,7 +1027,7 @@ describe('Codex app-server provider', () => {
       ]
     })
     t.agent.permit({
-      id: 'codex:71',
+      id: quiz.id,
       decision: 'allow',
       answers: { stone: ['Deepslate'], secret_note: ['abc'] }
     })
@@ -942,7 +1048,7 @@ describe('Codex app-server provider', () => {
         options: [{ label: 'Steep', description: 'Tall' }]
       }
     ])
-    t.agent.permit({ id: 'codex:72', decision: 'deny' })
+    t.agent.permit({ id: t.agent.pending()[0].id, decision: 'deny' })
     await vi.waitFor(() => expect(t.conn.respond).toHaveBeenCalledWith(72, { answers: {} }))
   })
 

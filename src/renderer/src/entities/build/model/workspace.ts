@@ -68,7 +68,16 @@ export const CAMERA_LABELS: Partial<Record<ViewName, string>> = {
   bottom: 'Bottom'
 }
 
-const SIDES: Record<string, string> = { n: 'north', e: 'east', s: 'south', w: 'west' }
+const SIDES: Record<string, string> = {
+  n: 'north',
+  e: 'east',
+  s: 'south',
+  w: 'west',
+  ne: 'northeast',
+  nw: 'northwest',
+  se: 'southeast',
+  sw: 'southwest'
+}
 
 /** What a render file shows, from the view the engine named it after: eye_s.png is "Eye (south)". */
 export function renderLabel(path: string): string {
@@ -77,8 +86,23 @@ export function renderLabel(path: string): string {
     .pop()!
     .replace(/\.\w+$/, '')
   if (stem === 'sheet') return 'All views'
-  const words = stem.replace(/_([nesw])$/, (_, side) => ` (${SIDES[side]})`).replaceAll('_', ' ')
+  const words = stem
+    // "Front (south)" is the flat elev_s; front_s has perspective
+    .replace(/^front_(?=[nesw]$)/, 'facade_')
+    .replace(/^elev_/, 'elevation_')
+    .replace(/_([ns][ew]|[nesw])$/, (_, side) => ` (${SIDES[side]})`)
+    .replaceAll('_', ' ')
   return CAMERA_LABELS[stem as ViewName] ?? words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/** Names for renders shown together: two of the same view, say an overview and a close-up, add their folder. */
+export function renderLabels(paths: readonly string[]): string[] {
+  const labels = paths.map(renderLabel)
+  return labels.map((label, i) =>
+    labels.indexOf(label) === labels.lastIndexOf(label)
+      ? label
+      : `${label} · ${paths[i].split(/[\\/]/).at(-2)}`
+  )
 }
 
 export const CHECK_LABELS: Record<string, string> = {

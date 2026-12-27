@@ -22,7 +22,7 @@ shipped build, full build, or latest draft), sorted by the most recent change.
 
 Opening a build (`/build/<name>`) shows its versions, a large 3D view and the **Editor** panel. The
 screen tabs (Workspace, Review, Variants, Location, Refs, Log, Export) open the build's other screens,
-and the **Editor** and **Chat** buttons beside them show and hide those panels. The gauge button next
+and the **Editor** and **Chat** buttons beside them show and hide those panels. The bar chart button next
 to **Chat** opens your AI providers' [usage limits](ai-assistant.md#usage-limits). `Ctrl \`` shows
 and hides the **Activity** panel.
 
@@ -36,6 +36,18 @@ and hides the **Activity** panel.
 | **Render** (camera icon)       | Opens the **Render Studio** lightbox (`Ctrl Shift E`) to shoot shaded renders and contact sheets                           |
 | **Export** (rocket icon)       | Opens the **Export** screen to build and save the schematic                                                                |
 | **⋯** menu                     | **Generate draft** (Ctrl Enter), **Draft settings**, **Import schematic**, **Change version**, **Delete selected version** |
+
+### Render looks and shader packs
+
+In the Render Studio, the **Look** tab has preset cards in three groups: **Daylight**, **Styled** and
+**Dimensions** (Overworld, Nether and End). **Dimension** changes only the sky and light of the look
+you have.
+
+**Shader pack** draws the build with a pack made for Iris or OptiFine. The list shows the packs in
+the `shaderpacks` folders of your launchers, and the folder button adds one from a `.zip`. A pack
+keeps the options you saved for it in the game. It draws its own sky, light and shadows, always in
+perspective and without a transparent background. Effects that need compute shaders are left out,
+and larger builds are shown to the pack at a smaller scale.
 
 ### Importing a schematic as a part
 
@@ -79,7 +91,7 @@ defaults, and your choices are remembered per build.
 | West edge (X), North edge (Z) | The area's corner                 |
 | Width, Depth (blocks)         | The area's size                   |
 
-A full build (finalized, with all checks) runs from the [Export checklist](review-and-export.md#export).
+A full build runs from the [Export screen](review-and-export.md#export).
 
 ### View modes
 
@@ -199,9 +211,8 @@ The engine's lint reports each kind separately; the app labels them:
 | Slab gaps                | `groove`      | On      |
 | Block types              | `palette`     | Info    |
 
-The exact rules belong to the engine. When the linter is enabled, **Export** runs the enabled lint
-rules as non-blocking suggestions during export. When the linter (or every rule) is turned off,
-Export skips the advisory lint step.
+The exact rules belong to the engine. **Export** does not run these checks for you or show their
+results; use the **Checks** tab before exporting.
 
 ## Keyboard shortcuts
 

@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react'
+import { Lock, LockOpen } from 'lucide-react'
 import { WorldMapViewport } from '@/entities/world-map/ui/WorldMapViewport'
 import { createSyntheticWorldSource } from '../synthetic-source'
 import type {
@@ -12,6 +13,7 @@ import type {
 import { nextRotation } from '@/entities/world-map/model/placement'
 import { SegmentedControl, SegmentedControlItem } from '@/shared/ui/primitives/toggle-group'
 import { Slider } from '@/shared/ui/primitives/slider'
+import { Toggle } from '@/shared/ui/primitives/toggle'
 import { Specimen } from './shell-demo/Specimen'
 
 export const meta = { group: 'Viewer', title: 'Map selection' }
@@ -25,14 +27,15 @@ export default function MapSelectionDemo(): ReactElement {
   const [origin, setOrigin] = useState<Vec3>([-8, 69, -8])
   const [rotation, setRotation] = useState<RotationDeg>(0)
   const [margin, setMargin] = useState(16)
+  const [locked, setLocked] = useState(false)
 
   return (
     <div className="space-y-4">
       <p className="max-w-prose text-fg-secondary">
         Interactive BlueMap-style 3D world map with dual-LOD streaming (horizon terrain + close-up
         voxels). Drag to orbit, right-drag to pan, scroll to zoom, or press 1/2/3 for 3D, Isometric
-        and 2D views. In Area mode, click terrain to move the box, drag corner handles to resize, or
-        Shift-drag to draw a new area.
+        and 2D views. In Area mode, drag corner handles to resize or Shift-drag to draw a new area.
+        A plain click never moves the placement, and Lock hides the handles and holds it in place.
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <SegmentedControl
@@ -63,6 +66,9 @@ export default function MapSelectionDemo(): ReactElement {
           <SegmentedControlItem value="sun">Sun</SegmentedControlItem>
           <SegmentedControlItem value="game">Game</SegmentedControlItem>
         </SegmentedControl>
+        <Toggle size="sm" aria-label="Lock position" pressed={locked} onPressedChange={setLocked}>
+          {locked ? <Lock /> : <LockOpen />}
+        </Toggle>
       </div>
       <Specimen label="Interactive 3D world map" resizable className="h-[28rem] w-[48rem] p-0">
         <WorldMapViewport
@@ -78,6 +84,7 @@ export default function MapSelectionDemo(): ReactElement {
           rotation={rotation}
           onRotate={(d) => setRotation((r) => nextRotation(r, d))}
           margin={margin}
+          locked={locked}
         />
       </Specimen>
       <div className="flex max-w-sm items-center gap-3">

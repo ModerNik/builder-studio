@@ -139,6 +139,14 @@ it('rejects results from checks that overlap a location change or explicit inval
 it('dispatches no-preview proto to the existing engine flag and requires rendering for other previews', () => {
   const proto = { part: 'proto' as const, build: 'starter', noRender: true }
   expect(jobArgs(proto)).toEqual(['builds/starter/build.py', 'proto', '--no-render'])
+  const full = { part: 'full' as const, build: 'starter', subregions: { 'hall roof': 'roof' } }
+  expect(jobArgs(full)).toEqual([
+    'builds/starter/build.py',
+    'full',
+    '--subregions',
+    '{"hall roof":"roof"}'
+  ])
+  expect(jobArgs({ ...full, part: 'proto' })).toEqual(['builds/starter/build.py', 'proto'])
   expect(jobFeature(proto)).toBe('proto')
   expect(jobFeature({ ...proto, noRender: false })).toBe('render')
   expect(jobFeature({ build: 'starter', part: 'full' })).toBe('render')

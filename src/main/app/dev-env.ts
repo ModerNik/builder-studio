@@ -62,7 +62,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** True when dev runs opt out of `.env*` files and inherited default-profile settings. */
+/** True when dev runs opt out of the setup values in `.env*` files and inherited default-profile settings. */
 export function isCleanProfile(env: NodeJS.ProcessEnv = process.env): boolean {
   return parseBool(readValue(env, 'BS_CLEAN_PROFILE')) === true
 }
@@ -96,13 +96,14 @@ export function resolveGitMainWorktree(dir: string): string | null {
   }
 }
 
+/** A clean profile takes only `BS_USER_DATA` from `.env*`, so it never falls back to the real profile. */
 export function loadDevEnv(dir: string, env: NodeJS.ProcessEnv = process.env): string[] {
-  if (isCleanProfile(env)) return []
   const dirs = [resolve(dir)]
   const mainWorktree = resolveGitMainWorktree(dir)
   if (mainWorktree && !dirs.some((d) => samePath(d, mainWorktree))) dirs.push(mainWorktree)
 
   const loaded: string[] = []
+  const values: NodeJS.ProcessEnv = {}
   for (const searchDir of dirs) {
     for (const name of DEV_ENV_FILES) {
       const file = join(searchDir, name)
@@ -110,10 +111,15 @@ export function loadDevEnv(dir: string, env: NodeJS.ProcessEnv = process.env): s
       const raw = readFileSync(file, 'utf8').replace(/^\uFEFF/, '')
       const parsed = parseEnv(raw)
       for (const [key, value] of Object.entries(parsed)) {
-        if (value !== undefined && !(key in env)) env[key] = value
+        if (value !== undefined && !(key in values)) values[key] = value
       }
       loaded.push(file)
     }
+  }
+  const clean = isCleanProfile({ ...values, ...env })
+  for (const [key, value] of Object.entries(values)) {
+    if (key in env || (clean && key !== 'BS_USER_DATA' && key !== 'BS_CLEAN_PROFILE')) continue
+    env[key] = value
   }
   return loaded
 }
@@ -158,10 +164,14 @@ export function readDevBaseSettings(
   if (!isRecord(parsed)) return null
 
   const next: Record<string, unknown> = { ...parsed }
+  // Installing a tool deletes older versions in runtimeHome, so installs stay in the isolated profile.
+  if (typeof next.runtimeHome === 'string' && next.runtimeHome.trim() && !next.runtime)
+    next.runtime = join(next.runtimeHome, 'current')
+  next.runtimeHome = ''
   const implicitDirs: ReadonlyArray<readonly [key: string, subdir: string]> = [
     ['workspace', 'workspace'],
     ['schematics', 'schematics'],
-    ['runtimeHome', 'runtime'],
+    ['runtime', 'runtime/current'],
     ['cache', 'cache']
   ]
   for (const [key, subdir] of implicitDirs) {

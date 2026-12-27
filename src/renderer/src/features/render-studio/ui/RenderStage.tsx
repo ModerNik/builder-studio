@@ -27,6 +27,8 @@ import {
   ViewerLoadingCard
 } from '@/entities/viewer/ui/ViewerCards'
 import { ViewerOverlay } from '@/entities/viewer/ui/ViewerOverlay'
+import { errorMessage } from '@/shared/ui/feedback/errors'
+import { NO_SHADER_PACK, readShaderPack, type ShaderPackStatus } from '../model/shader-packs'
 import './render-studio.css'
 
 export interface CaptureSheetOptions {
@@ -99,6 +101,9 @@ export const RenderStage = forwardRef<
     settings: StudioSettings
     clipY: number | null
     initialView?: StudioCameraPreset
+    /** A shader pack draws the stage. */
+    packed: boolean
+    onShaderPack: (status: ShaderPackStatus) => void
     onFocusPoint: (x: number, y: number) => void
     onProjectionChange: (p: 'isometric' | 'perspective') => void
     onStageInfo: (info: {
@@ -118,6 +123,8 @@ export const RenderStage = forwardRef<
     settings,
     clipY,
     initialView = 'iso_se',
+    packed,
+    onShaderPack,
     onFocusPoint,
     onProjectionChange,
     onStageInfo
@@ -128,15 +135,18 @@ export const RenderStage = forwardRef<
   const holderRef = useRef<HTMLDivElement>(null)
   const rendererRef = useRef<CinematicRenderer | null>(null)
   const sheetRafRef = useRef<number | null>(null)
-  const latest = useRef({ settings, clipY, initialView, onStageInfo })
+  // packs are written for the game's camera, which has no isometric view
+  const projection = packed ? 'perspective' : settings.projection
+  const latest = useRef({ settings, projection, clipY, initialView, onStageInfo, onShaderPack })
   useLayoutEffect(() => {
-    latest.current = { settings, clipY, initialView, onStageInfo }
+    latest.current = { settings, projection, clipY, initialView, onStageInfo, onShaderPack }
   })
 
   const [ready, setReady] = useState(false)
   const [loaded, setLoaded] = useState(0)
   const [loadingLabel, setLoadingLabel] = useState<string | null>(null)
   const [loadError, setLoadError] = useState('')
+  const [packLabel, setPackLabel] = useState<string | null>(null)
   const [activePreset, setActivePreset] = useState<StudioCameraPreset>(initialView)
   const [stageSize, setStageSize] = useState({ width: 960, height: 540 })
   const [sheetPreviewUrl, setSheetPreviewUrl] = useState<string | null>(null)
@@ -195,6 +205,8 @@ export const RenderStage = forwardRef<
           rendererRef.current = null
           setReady(false)
           setLoaded(0)
+          setPackLabel(null)
+          latest.current.onShaderPack(NO_SHADER_PACK)
           renderer.dispose()
         }
       })
@@ -238,7 +250,7 @@ export const RenderStage = forwardRef<
       renderer.resize()
       renderer.setClipY(cur.clipY)
       renderer.applyLook(cur.settings)
-      renderer.framePreset(cur.initialView, cur.settings.projection, cur.settings.fov)
+      renderer.framePreset(cur.initialView, cur.projection, cur.settings.fov)
       setActivePreset(cur.initialView)
       setLoadingLabel(null)
       const w = stageRef.current?.clientWidth || 960
@@ -269,8 +281,42 @@ export const RenderStage = forwardRef<
   useEffect(() => {
     const renderer = rendererRef.current
     if (!ready || !renderer || !loaded) return
-    renderer.setProjection(settings.projection, settings.fov)
-  }, [ready, loaded, settings.projection, settings.fov])
+    renderer.setProjection(projection, settings.fov)
+  }, [ready, loaded, projection, settings.fov])
+
+  const { shaderPack, dimension } = settings
+  const hasBuild = loaded > 0
+  useEffect(() => {
+    const renderer = rendererRef.current
+    if (!ready || !renderer || !hasBuild) return
+    let stale = false
+    const status = (s: ShaderPackStatus): void => {
+      if (stale) return
+      setPackLabel(null)
+      latest.current.onShaderPack(s)
+    }
+    if (shaderPack) setPackLabel('Reading shader pack…')
+    void renderer
+      .setShaderPack(
+        shaderPack
+          ? {
+              key: shaderPack,
+              dimension,
+              read: () => readShaderPack(shaderPack)
+            }
+          : null,
+        (done) => !stale && setPackLabel(`Compiling shader pack… ${Math.round(done * 100)}%`)
+      )
+      .then(
+        (problems) =>
+          problems &&
+          status({ active: renderer.packActive, error: null, skipped: problems.length }),
+        (e) => status({ ...NO_SHADER_PACK, error: errorMessage(e) })
+      )
+    return () => {
+      stale = true
+    }
+  }, [ready, hasBuild, shaderPack, dimension])
 
   useEffect(() => {
     const renderer = rendererRef.current
@@ -296,7 +342,7 @@ export const RenderStage = forwardRef<
           autoCrop: cur.autoCrop,
           labels: cur.sheetLabels,
           fov: cur.fov,
-          transparent: cur.backdrop === 'transparent',
+          transparent: cur.backdrop === 'transparent' && !renderer.packActive,
           bgColor: cur.bgColor
         })
         setSheetPreviewUrl(sheet.toDataURL('image/png'))
@@ -317,7 +363,7 @@ export const RenderStage = forwardRef<
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.shotMode, ready, loaded, settings, clipY])
+  }, [settings.shotMode, ready, loaded, settings, clipY, packed])
 
   useImperativeHandle(
     ref,
@@ -353,7 +399,12 @@ export const RenderStage = forwardRef<
     pointerStart.current = { x: e.clientX, y: e.clientY }
   }
   const onStageMouseUp = (e: MouseEvent<HTMLDivElement>): void => {
-    if (settings.dofMode === 'off' || settings.shotMode !== 'single' || !pointerStart.current)
+    if (
+      packed ||
+      settings.dofMode === 'off' ||
+      settings.shotMode !== 'single' ||
+      !pointerStart.current
+    )
       return
     const dist = Math.hypot(e.clientX - pointerStart.current.x, e.clientY - pointerStart.current.y)
     pointerStart.current = null
@@ -365,7 +416,7 @@ export const RenderStage = forwardRef<
     onFocusPoint(x, y)
   }
 
-  const transparent = settings.backdrop === 'transparent'
+  const transparent = !packed && settings.backdrop === 'transparent'
 
   return (
     <div
@@ -386,7 +437,7 @@ export const RenderStage = forwardRef<
           ref={holderRef}
           onMouseDown={onStageMouseDown}
           onMouseUp={onStageMouseUp}
-          className={cn('size-full', settings.dofMode !== 'off' && 'cursor-crosshair')}
+          className={cn('size-full', !packed && settings.dofMode !== 'off' && 'cursor-crosshair')}
         />
 
         {settings.shotMode === 'single' && loaded > 0 && settings.guides !== 'none' && (
@@ -421,7 +472,7 @@ export const RenderStage = forwardRef<
           showSettingsLink={false}
         />
       )}
-      {loadingLabel && <ViewerLoadingCard label={loadingLabel} />}
+      {(loadingLabel ?? packLabel) && <ViewerLoadingCard label={(loadingLabel ?? packLabel)!} />}
       {loadError && <ViewerErrorCard title="Build could not be loaded" details={loadError} />}
 
       {settings.shotMode === 'sheet' && (
@@ -463,7 +514,7 @@ export const RenderStage = forwardRef<
                   variant={selected ? 'secondary' : 'ghost'}
                   onClick={() => {
                     setActivePreset(id)
-                    rendererRef.current?.framePreset(id, settings.projection, settings.fov)
+                    rendererRef.current?.framePreset(id, projection, settings.fov)
                   }}
                 >
                   {spec.short}
@@ -471,30 +522,34 @@ export const RenderStage = forwardRef<
               )
             })}
             <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border-default" />
-            <Tip
-              label={settings.projection === 'perspective' ? 'Switch to isometric' : 'Switch to 3D'}
-            >
-              <Button
-                size="xs"
-                variant={settings.projection === 'perspective' ? 'secondary' : 'ghost'}
-                aria-pressed={settings.projection === 'perspective'}
-                onClick={() =>
-                  onProjectionChange(
-                    settings.projection === 'perspective' ? 'isometric' : 'perspective'
-                  )
+            {!packed && (
+              <Tip
+                label={
+                  settings.projection === 'perspective' ? 'Switch to isometric' : 'Switch to 3D'
                 }
               >
-                <Pyramid aria-hidden="true" />
-                {settings.projection === 'perspective' ? '3D' : 'Iso'}
-              </Button>
-            </Tip>
+                <Button
+                  size="xs"
+                  variant={settings.projection === 'perspective' ? 'secondary' : 'ghost'}
+                  aria-pressed={settings.projection === 'perspective'}
+                  onClick={() =>
+                    onProjectionChange(
+                      settings.projection === 'perspective' ? 'isometric' : 'perspective'
+                    )
+                  }
+                >
+                  <Pyramid aria-hidden="true" />
+                  {settings.projection === 'perspective' ? '3D' : 'Iso'}
+                </Button>
+              </Tip>
+            )}
             <Tip label="Reframe build">
               <Button
                 size="xs"
                 variant="ghost"
                 aria-label="Reframe build"
                 onClick={() =>
-                  rendererRef.current?.framePreset(activePreset, settings.projection, settings.fov)
+                  rendererRef.current?.framePreset(activePreset, projection, settings.fov)
                 }
               >
                 <RotateCcw aria-hidden="true" />

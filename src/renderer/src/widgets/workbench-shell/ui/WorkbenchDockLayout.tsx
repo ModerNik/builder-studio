@@ -132,6 +132,8 @@ export default function WorkbenchDockLayout({
             id={col[0]}
             size={columnSize(col)}
             minSize={Math.max(...col.map(minimumWidth))}
+            // a lone column may take most of the window; two side by side keep room for the screen
+            maxSize={layout.columns.length === 1 ? '70%' : tokenPx('--dock-max', 560)}
           >
             <DockGroup side="right" panels={pick(col)} value={frontOf(col, state, 'right')} />
           </ColumnPanel>
@@ -153,11 +155,13 @@ function ColumnPanel({
   id,
   size,
   minSize,
+  maxSize,
   children
 }: {
   id: string
   size: number
   minSize: number
+  maxSize: number | string
   children: ReactNode
 }): ReactElement {
   return (
@@ -167,7 +171,7 @@ function ColumnPanel({
         id={`dock-${id}`}
         defaultSize={Math.max(size, minSize)}
         minSize={minSize}
-        maxSize={tokenPx('--dock-max', 560)}
+        maxSize={maxSize}
         groupResizeBehavior="preserve-pixel-size"
       >
         {children}

@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { cn } from '@/shared/lib/utils'
-import { useModalFocus } from '@/shared/lib/focus'
+import { keepOpenForToast, useModalFocus } from '@/shared/lib/focus'
 import { DialogOverlay, ModalClose } from '@/shared/ui/primitives/dialog'
 
 function Sheet(props: React.ComponentProps<typeof DialogPrimitive.Root>): React.ReactElement {
@@ -32,6 +32,7 @@ function SheetContent({
   children,
   side = 'end',
   showCloseButton = true,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   side?: keyof typeof sides
@@ -50,6 +51,10 @@ function SheetContent({
           sides[side],
           className
         )}
+        onInteractOutside={(e) => {
+          keepOpenForToast(e)
+          onInteractOutside?.(e)
+        }}
         {...props}
         {...focus}
       >

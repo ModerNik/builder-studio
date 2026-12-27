@@ -37,6 +37,13 @@ export const toolKind = (name: string): StepKind =>
   KINDS.find(([re]) => re.test(name))?.[1] ?? 'other'
 export const stepKind = (s: Step): StepKind => (s.kind === 'text' ? 'thought' : toolKind(s.name))
 
+/** This app's tools that only tell it or ask it about the work; Codex reports them by their bare name. */
+const REPORTS =
+  /^(?:mcp__studio__)?(?:show_in_viewer|show|show_sheet|sheet|status|request_review|log_round|guide)$/
+/** Ticking off tasks and telling the app about the work: no work of its own. */
+export const isBookkeeping = (i: Item): boolean =>
+  i.kind === 'tool' && (stepKind(i) === 'todo' || REPORTS.test(i.name))
+
 /** A call without a result runs only while its turn does. */
 export const toolStatus = (t: Tool, active: boolean): StepStatus =>
   t.result === undefined ? (active ? 'running' : 'stopped') : t.error ? 'error' : 'done'
@@ -237,11 +244,19 @@ export function questionAnswers(t: Tool): { question: string; answer: string | n
   }
   // Claude's native tool writes a list of "question"="answer" pairs in prose.
   const asked = Array.isArray(t.input.questions) ? t.input.questions : []
+  // an answer can hold quotes itself, so it ends where Claude Code's own text goes on
+  const ends = [
+    ...asked.map((q) => `", "${q?.question}"="`),
+    '" selected preview:',
+    '". You can now continue'
+  ]
   return asked.flatMap((q) => {
     if (typeof q?.question !== 'string') return []
     const mark = `"${q.question}"="`
     const at = t.result?.indexOf(mark) ?? -1
     const rest = at < 0 ? '' : t.result!.slice(at + mark.length)
-    return [{ question: q.question, answer: rest.slice(0, Math.max(0, rest.indexOf('"'))) || null }]
+    const stops = ends.map((e) => rest.indexOf(e)).filter((i) => i >= 0)
+    const end = stops.length ? Math.min(...stops) : Math.max(0, rest.lastIndexOf('"'))
+    return [{ question: q.question, answer: rest.slice(0, end) || null }]
   })
 }

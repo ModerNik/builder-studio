@@ -12,9 +12,10 @@ Open **Location**, **Refs** and **Variants** from a build's screen tabs (`Ctrl 5
 1. On first open, choose a Minecraft world save (or browse to any world folder), then pick a dimension (**Overworld**, **Nether**, **End**). Your chosen world and all Location settings are remembered automatically across restarts.
 2. Navigate freely in **3D**, **Iso**, or **2D** (`1 / 2 / 3`, drag to orbit, right-drag to pan, WASD to fly, or jump to **Spawn** / **Player** / coordinates).
 3. The right rail adapts automatically:
-   - **Scout terrain** _(before a draft exists)_: click the terrain to position the area, drag the corner handles (or Shift-drag) to resize, and set the terrain margin.
-   - **Place build** _(once a `.litematic` draft exists)_: previews your 3D build directly on the terrain; move it with the X/Y/Z arrows (X and Z in 2D), click terrain to snap to ground, rotate in 90° steps (`R`), and slice the build layer-by-layer with the right-side layer slider (`[` / `]`).
-4. Click **Save location** to write `builds/<name>/data/terrain.npz` + `data/site.json` and update `ORIGIN` in `build.py`.
+   - **Scout terrain** _(before a draft exists)_: Shift-drag on the terrain to draw the area, drag the corner handles to resize it, nudge it with the arrow keys, and set the terrain margin.
+   - **Place build** _(once a `.litematic` draft exists)_: previews your 3D build directly on the terrain; move it with the X/Y/Z arrows (X and Z in 2D) or the arrow keys, press **Ground** to set it on the terrain, rotate in 90° steps (`R`), and slice the build layer-by-layer with the right-side layer slider (`[` / `]`).
+4. Turn on **Lock position** (the padlock in the map toolbar) to hold the area or build in place: the handles disappear, and the position fields, arrow keys and rotation do nothing until you unlock it.
+5. Click **Save location** to write `builds/<name>/data/terrain.npz` + `data/site.json` and update `ORIGIN` in `build.py`.
 
 Or ask the assistant to place the build: it can list your worlds, read the ground heights and save the location for you.
 

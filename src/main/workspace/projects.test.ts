@@ -1,8 +1,17 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'fs'
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync
+} from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { describe, expect, it, vi } from 'vitest'
-import type { BuildsChangedEvent } from '@shared/api'
+import type { BuildChange, BuildsChangedEvent } from '@shared/api'
 import {
   archiveBuild,
   buildDir,
@@ -219,9 +228,25 @@ describe('build file operations', () => {
     const r = repo()
     expect(await outSize(r.root, 'ring')).toBe(8)
     await archiveBuild(r.root, 'ring', r.trash)
-    expect(r.trashed).toEqual([join(r.root, 'builds/ring/out')])
+    expect(r.trashed).toEqual([join(r.root, 'builds/_archive/ring/out')])
     expect(existsSync(join(r.root, 'builds/_archive/ring/build.py'))).toBe(true)
     expect((await listBuilds(r.root)).map((b) => b.name)).toEqual(['other'])
+  })
+
+  it('leaves the whole build in place when it cannot be moved or out/ cannot be trashed', async () => {
+    const r = repo()
+    const whole = (): boolean =>
+      ['build.py', 'out/v1.litematic'].every((f) => existsSync(join(r.root, 'builds/ring', f)))
+    expect(whole()).toBe(true)
+    const denied = async (): Promise<void> => Promise.reject(new Error('trash denied'))
+    await expect(archiveBuild(r.root, 'ring', denied)).rejects.toThrow('trash denied')
+    expect(whole()).toBe(true)
+
+    rmSync(join(r.root, 'builds/_archive'), { recursive: true })
+    writeFileSync(join(r.root, 'builds/_archive'), '') // no folder to move into
+    await expect(archiveBuild(r.root, 'ring', r.trash)).rejects.toThrow()
+    expect(r.trashed).toEqual([])
+    expect(whole()).toBe(true)
   })
 
   it('validates build names including grouped builds while rejecting traversal and _archive', () => {
@@ -420,12 +445,12 @@ describe('incremental workspace refresh', () => {
     const events: BuildsChangedEvent[] = []
     const reads: string[] = []
     const service = new ProjectService((e) => events.push(e), {
-      debounceMs: 25,
-      stabilityThresholdMs: 50,
+      debounceMs: 60_000, // only the flush() calls below emit, never the real watcher's own events
       recoveryDelayMs: 40,
       onSummaryRead: (b) => reads.push(b)
     })
     try {
+      mkdirSync(join(r.root, 'builds', '_examples')) // a new group folder means a full refresh
       await service.watch(r.root)
 
       // 1. Add grouped build (coalesced burst -> 1 summary read)
@@ -494,7 +519,7 @@ describe('incremental workspace refresh', () => {
     }
   })
 
-  it('observes real filesystem external edits through chokidar with one summary read', async () => {
+  it('observes real filesystem external edits with one summary read', async () => {
     const r = repo()
     const events: BuildsChangedEvent[] = []
     const reads: string[] = []
@@ -505,9 +530,6 @@ describe('incremental workspace refresh', () => {
     })
     try {
       await service.watch(r.root)
-      // Give chokidar a moment to finish ready registration on Windows
-      await new Promise((res) => setTimeout(res, 150))
-
       writeFileSync(join(r.root, 'builds', 'ring', 'DESIGN.md'), '## Status\n- externally edited\n')
       await vi.waitFor(
         () => {
@@ -527,6 +549,62 @@ describe('incremental workspace refresh', () => {
       )
       expect(reads.every((b) => b === 'ring')).toBe(true)
       expect(reads.includes('other')).toBe(false)
+    } finally {
+      await service.dispose()
+      rmSync(r.root, { recursive: true, force: true })
+    }
+  })
+
+  it('waits for a growing file, ignores its own reads, and sees builds come and go', async () => {
+    const r = repo()
+    const out = join(r.root, 'builds', 'ring', 'out')
+    mkdirSync(out, { recursive: true })
+    const changes: BuildChange[] = []
+    const service = new ProjectService(
+      (e) => void (e.kind === 'delta' && changes.push(...e.changes)),
+      { debounceMs: 20, stabilityThresholdMs: 150 }
+    )
+    const wait = (ms: number): Promise<void> => new Promise((res) => setTimeout(res, ms))
+    const sizes = (): (number | undefined)[] =>
+      changes.map((c) => c.summary?.versions.find((v) => v.path.endsWith('/big.litematic'))?.size)
+    try {
+      await service.watch(r.root)
+      const file = join(out, 'big.litematic')
+      for (let i = 0; i < 8; i++) {
+        appendFileSync(file, 'x'.repeat(100))
+        await wait(50)
+      }
+      await vi.waitFor(() => expect(sizes()).toContain(800), { timeout: 4000 })
+      expect(sizes().filter((s) => s !== undefined && s !== 800)).toEqual([])
+
+      // reading or touching only the access time is not a change (Windows reports it as one)
+      const mtime = new Date(2026, 0, 1) // whole milliseconds, so setting it again changes nothing
+      utimesSync(file, mtime, mtime)
+      await vi.waitFor(
+        () =>
+          expect(
+            changes.at(-1)?.summary?.versions.find((v) => v.path.endsWith('/big.litematic'))?.mtime
+          ).toBe(mtime.getTime()),
+        { timeout: 4000 }
+      )
+      changes.length = 0
+      utimesSync(file, new Date(), mtime)
+      readFileSync(file)
+      await wait(500)
+      expect(changes).toEqual([])
+
+      const added = join(r.root, 'builds', 'keep')
+      mkdirSync(added)
+      writeFileSync(join(added, 'build.py'), '# keep\n')
+      await vi.waitFor(
+        () => expect(changes.some((c) => c.build === 'keep' && c.summary)).toBe(true),
+        { timeout: 4000 }
+      )
+      rmSync(added, { recursive: true })
+      await vi.waitFor(
+        () => expect(changes.filter((c) => c.build === 'keep').at(-1)?.summary).toBeNull(),
+        { timeout: 4000 }
+      )
     } finally {
       await service.dispose()
       rmSync(r.root, { recursive: true, force: true })

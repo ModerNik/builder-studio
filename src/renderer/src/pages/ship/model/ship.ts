@@ -1,21 +1,16 @@
-import { type Job, type LintRuleToggles } from '@shared/api'
-import { DEFAULT_LINT_RULES } from '@shared/constants'
+import type { Job } from '@shared/api'
 import { EXPORT_FORMAT_INFO, type ExportFormat } from '@shared/minecraft'
 import { useJobs } from '@/entities/job/model/jobs'
-import { isLintRuleEnabled, LINT_LABELS } from '@/shared/lib/format'
+import type { Stage } from '@/shared/ui/status/stages'
 
-export function lintText(
-  counts: Record<string, number> | undefined,
-  rules: Partial<LintRuleToggles> = DEFAULT_LINT_RULES
-): string {
-  if (!counts) return 'not run'
-  return (
-    Object.entries(counts)
-      .filter(([k, c]) => c && isLintRuleEnabled(k, rules))
-      .map(([k, c]) => `${LINT_LABELS[k] ?? k} ${c}`)
-      .join(', ') || 'clean'
-  )
-}
+/** The engine's `full` stages, then the app's own copy into the export folder. */
+export const EXPORT_STAGES: Stage[] = [
+  { id: 'generate', label: 'Generating blocks' },
+  { id: 'finish', label: 'Finishing blocks' },
+  { id: 'write', label: 'Writing the schematic' },
+  { id: 'render', label: 'Creating preview images' },
+  { id: 'save', label: 'Saving to your folder' }
+]
 
 export function exceedsVanillaStructureLimit(
   format: ExportFormat,
@@ -29,8 +24,6 @@ export function exportResultsRows(input: {
   format: ExportFormat
   shape: readonly number[]
   paste: readonly number[]
-  lintSummary: string
-  verifySummary: string
   exportedTo: string
 }): [string, string][] {
   const fmt = EXPORT_FORMAT_INFO[input.format]
@@ -39,8 +32,6 @@ export function exportResultsRows(input: {
     ['Format', `${fmt.extension} (${fmt.label})`],
     ['Shape', input.shape.join(' × ')],
     ['Paste at', input.paste.join(', ')],
-    ['Lint', input.lintSummary],
-    ['Verify', input.verifySummary],
     ['Exported to', input.exportedTo]
   ]
 }
@@ -59,9 +50,4 @@ export function waitForJob(id: number): Promise<Job> {
       }
     })
   })
-}
-
-export function endedText(j: Job): string {
-  const at = new Date(j.ended ?? Date.now()).toLocaleTimeString('en-GB')
-  return `${at} after ${Math.round(((j.ended ?? Date.now()) - j.started) / 1000)}s`
 }

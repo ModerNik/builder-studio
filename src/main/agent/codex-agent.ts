@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto'
 import { mkdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { z } from 'zod'
@@ -45,7 +46,7 @@ import { pythonEnv } from '../app/settings'
 import { filesText, splitAttachments } from '../workspace/refs'
 import { isMissing, toolPath, writeAtomic } from '../workspace/paths'
 import { laneGuard } from './lanes'
-import { guard } from './permissions'
+import { guard, outsideRef } from './permissions'
 import { codexLimits, type CodexRateLimits } from './limits'
 
 const SavedSession = z.object({
@@ -88,7 +89,6 @@ export interface CodexDeps extends AgentDeps {
 }
 
 export class CodexAgent {
-  readonly backgroundWork = false // this provider does not report any
   readonly capabilities: AgentCapabilities
   state: AgentState
   private rpc: CodexConnection | null = null
@@ -97,7 +97,7 @@ export class CodexAgent {
   private epoch = 0
   private turn: string | null = null
   private lastCompletedTurn: string | null = null
-  private steers = new Set<string>() // sent into the running turn and not read yet
+  private steers = new Map<string, boolean>() // sent into the running turn and not read yet; true once Codex took it
   private abort = new AbortController()
   private asks: AskQueue
   private loginId: string | null = null
@@ -105,6 +105,7 @@ export class CodexAgent {
   private disabled = new Set<string>() // MCP servers switched off for this thread (mcpToggle)
   private edits = new Map<string, string[]>() // fileChange item id -> its paths, for laneGuard
   private tier: string | null = null // the live Codex thread's sticky service tier
+  private applying: Promise<void> = Promise.resolve()
   private threadPlanMode = false // true while the live Codex thread may be in sticky plan collaboration mode
 
   /** lane: a parallel variant (main/variants.ts), held to its own files; null for the Agent panel. */
@@ -453,7 +454,7 @@ export class CodexAgent {
         'Skills start with a new turn. Wait for this one to finish or stop it, then send again.'
       )
     await this.applySpeed(a.speed ?? null)
-    this.steers.add(a.steer)
+    this.steers.set(a.steer, false)
     try {
       await rpc.request('turn/steer', {
         threadId: this.state.sessionId,
@@ -468,10 +469,14 @@ export class CodexAgent {
       this.steers.delete(a.steer)
       throw e
     }
+    if (!this.steers.has(a.steer)) return
+    this.steers.set(a.steer, true)
+    if (this.turn !== turn) this.dropSteers()
   }
+  /** A steer Codex has not answered for yet is left out: if refused, it starts the next turn or goes back. */
   private dropSteers(): void {
-    for (const id of this.steers) this.emit({ type: 'steer', id, state: 'dropped' })
-    this.steers.clear()
+    for (const [id, taken] of this.steers)
+      if (taken && this.steers.delete(id)) this.emit({ type: 'steer', id, state: 'dropped' })
   }
 
   private threadOptions(
@@ -550,22 +555,26 @@ export class CodexAgent {
     if (this.state.status === 'running') return this.applySpeed(speed)
     if (this.state.status !== 'starting') this.set({ model, effort, speed })
   }
-  private async applySpeed(speed: string | null): Promise<void> {
+  /** One at a time, so quick picks end on the last one. */
+  private applySpeed(speed: string | null): Promise<void> {
     const { rpc, epoch } = this
-    if (!rpc || speed === this.tier) return
-    try {
-      await rpc.request('thread/settings/update', {
-        threadId: this.state.sessionId,
-        serviceTier: speed ?? 'default'
-      })
-    } catch (e) {
-      // the next turn sends the speed again
-      console.error(`thread/settings/update: ${e}`)
-      return
+    const run = async (): Promise<void> => {
+      if (!rpc || epoch !== this.epoch || speed === this.tier) return
+      try {
+        await rpc.request('thread/settings/update', {
+          threadId: this.state.sessionId,
+          serviceTier: speed ?? 'default'
+        })
+      } catch (e) {
+        // the next turn sends the speed again
+        console.error(`thread/settings/update: ${e}`)
+        return
+      }
+      if (epoch !== this.epoch) return
+      this.tier = speed
+      this.set({ speed })
     }
-    if (epoch !== this.epoch) return
-    this.tier = speed
-    this.set({ speed })
+    return (this.applying = this.applying.then(run))
   }
   /** Takes effect with the next turn's collaboration mode. */
   async setMode(mode: AgentMode): Promise<void> {
@@ -599,7 +608,8 @@ export class CodexAgent {
     id: string | number,
     tool: string,
     input: Record<string, unknown>,
-    signal: AbortSignal
+    signal: AbortSignal,
+    why = 'Codex approvals apply once'
   ): Promise<boolean> {
     const p = await this.asks.ask(
       {
@@ -610,7 +620,7 @@ export class CodexAgent {
         input,
         title: null,
         reason: typeof input.reason === 'string' ? input.reason : null,
-        guard: 'Codex approvals apply once',
+        guard: why,
         rule: null,
         agent: null
       },
@@ -629,7 +639,7 @@ export class CodexAgent {
     if (!questions.length) return { answers: {} }
     const p = await this.asks.ask(
       {
-        id: `codex:${id}`,
+        id: randomUUID(), // request ids start over in every app-server; unsent answers are kept by this one
         build: this.state.build ?? '',
         tool: 'request_user_input',
         kind: 'question',
@@ -685,11 +695,17 @@ export class CodexAgent {
       .strict()
       .parse(old ? { paths: [old.path] } : args)
     // Auto does not ask, but a path outside the workspace always does
-    if (
-      guard(name, input, this.d.settings().workspace) ||
-      (t.requiresApproval && this.state.mode !== 'auto')
-    ) {
-      if (!(await this.approval(id, name, input, signal)))
+    const { workspace } = this.d.settings()
+    const why = guard(name, input, workspace)
+    const asks =
+      this.state.mode === 'auto'
+        ? outsideRef(name, input, workspace)
+        : why ||
+          (typeof t.requiresApproval === 'function'
+            ? await t.requiresApproval(this.d.tools, input)
+            : t.requiresApproval)
+    if (asks) {
+      if (!(await this.approval(id, name, input, signal, why ?? undefined)))
         throw new Error(`The user denied ${name}.`)
       signal.throwIfAborted()
     }

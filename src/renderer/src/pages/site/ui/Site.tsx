@@ -5,6 +5,8 @@ import {
   Compass,
   FolderOpen,
   Globe,
+  Lock,
+  LockOpen,
   MapPin,
   RotateCcw,
   RotateCw,
@@ -200,6 +202,7 @@ function Location({ name }: { name: string }): ReactElement {
                           className="font-mono"
                           unit={key}
                           hideStepper
+                          disabled={loc.locked}
                           value={areaNorm[i]}
                           onValueChange={(v) => updateAreaCorner(i as 0 | 1 | 2 | 3, v)}
                         />
@@ -249,6 +252,7 @@ function Location({ name }: { name: string }): ReactElement {
                           size="sm"
                           aria-label={`Build ${axis}`}
                           className="min-w-0 flex-1 font-mono"
+                          disabled={loc.locked}
                           value={loc.origin[i]}
                           onValueChange={(v) => updateOriginAxis(i as 0 | 1 | 2, v)}
                         />
@@ -262,7 +266,7 @@ function Location({ name }: { name: string }): ReactElement {
                       variant="outline"
                       className="flex-1"
                       onClick={loc.snapToGround}
-                      disabled={!loc.source}
+                      disabled={!loc.source || loc.locked}
                     >
                       <ArrowDownToLine /> Ground
                     </Button>
@@ -272,6 +276,7 @@ function Location({ name }: { name: string }): ReactElement {
                         variant="outline"
                         label="Rotate counter-clockwise"
                         shortcut="Shift+R"
+                        disabled={loc.locked}
                         onClick={() => loc.rotateBy(-90)}
                       >
                         <RotateCcw />
@@ -284,6 +289,7 @@ function Location({ name }: { name: string }): ReactElement {
                         variant="outline"
                         label="Rotate clockwise"
                         shortcut="R"
+                        disabled={loc.locked}
                         onClick={() => loc.rotateBy(90)}
                       >
                         <RotateCw />
@@ -386,6 +392,7 @@ function Location({ name }: { name: string }): ReactElement {
           rotation={loc.rotation}
           onRotate={loc.rotateBy}
           margin={loc.margin}
+          locked={loc.locked}
           buildSrc={buildSrc}
           clipY={loc.clipY}
           onBuildSize={loc.setBuildSize}
@@ -548,6 +555,17 @@ function Location({ name }: { name: string }): ReactElement {
                 onPressedChange={(on) => loc.setLighting(on ? 'sun' : 'game')}
               >
                 <Sun />
+              </Toggle>
+            </Tip>
+
+            <Tip side="bottom" label={loc.locked ? 'Unlock position' : 'Lock position'}>
+              <Toggle
+                size="sm"
+                aria-label="Lock position"
+                pressed={loc.locked}
+                onPressedChange={loc.setLocked}
+              >
+                {loc.locked ? <Lock /> : <LockOpen />}
               </Toggle>
             </Tip>
           </ViewerToolbar>

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import type { PartInfo, Settings } from '@shared/api'
+import { toast } from 'sonner'
+import type { PartInfo, SessionRef, Settings } from '@shared/api'
 import { PROVIDERS, type Provider } from '@shared/constants'
 import { queryClient } from '@/shared/api/studio'
 
@@ -175,6 +176,7 @@ export type Owner = {
   build: string
   session: string | null
   state: { provider: Provider }
+  from?: SessionRef // until the next message, a chat that moved to another provider is still this session
 }
 type Drafts = Record<string, Draft>
 export const useDrafts = create<{ byId: Drafts; warning?: string }>(() => ({ byId: {} }))
@@ -289,24 +291,20 @@ export function matchingDrafts(build: string): Draft[] {
   loadDrafts()
   return Object.values(useDrafts.getState().byId).filter((d) => d.build === build)
 }
-/** Hands the unsent message to `to`: another thread, or the same one on another provider. Plan feedback stays. */
-export function reassignDraft(from: string, to: Owner): void {
-  const d = getDraft(from)
+/** Keeps an unsent thread's draft with the provider picked for it. */
+export function reassignDraft({ id, state }: Owner): void {
+  const d = getDraft(id)
   if (!d) return
-  if (from === to.id) put(from, { ...d, provider: to.state.provider })
-  else {
-    const { text, selection, files, refIds, ask } = d
-    changeDraft(to, { text, selection, files, refIds, ask })
-    put(from, { ...d, text: '', selection: [0, 0, 'none'], files: [], refIds: [], ask: null })
-  }
+  put(id, { ...d, provider: state.provider })
   flushDrafts()
 }
 export function associate(t: Owner, session: string): void {
   const sent = inFlight.get(t.id)
-  if (sent) inFlight.set(t.id, { ...sent, session })
+  const { provider } = t.state
+  if (sent) inFlight.set(t.id, { ...sent, session, provider })
   const current = getDraft(t.id)
   if (current && current.session !== session) {
-    put(t.id, { ...current, session })
+    put(t.id, { ...current, session, provider })
     flushDrafts()
   }
 }
@@ -321,8 +319,8 @@ export function changeDraft(
   const base: Draft = current ?? {
     id: t.id,
     build: t.build,
-    provider: t.state.provider,
-    session: t.session,
+    provider: (t.from ?? t.state).provider,
+    session: t.from?.id ?? t.session,
     text: '',
     selection: [0, 0, 'none'],
     files: [],
@@ -390,6 +388,16 @@ export async function submitDraft(t: Owner, submit: () => Promise<boolean>): Pro
   const sent = inFlight.get(t.id)
   if (!sent) return // the thread was closed
   inFlight.delete(t.id)
-  put(t.id, accepted ? getDraft(t.id) : { ...withUnsent(sent), revision: ++revision })
+  const now = getDraft(t.id)
+  if (accepted) put(t.id, now)
+  else {
+    const merged = withUnsent(sent)
+    const lost = new Set([...sent.files, ...(now?.files ?? [])]).size - merged.files.length
+    if (lost > 0)
+      toast.warning(
+        `Up to 10 files per message: ${lost} ${lost === 1 ? 'file was' : 'files were'} left out.`
+      )
+    put(t.id, { ...merged, revision: ++revision })
+  }
   flushDrafts()
 }

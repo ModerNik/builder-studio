@@ -21,7 +21,8 @@ import {
   Wrench
 } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
-import { renderLabel } from '@/entities/build/model/workspace'
+import { renderLabels } from '@/entities/build/model/workspace'
+import { Tip } from '@/shared/ui/common/Tip'
 import { formatClock, formatElapsed, useElapsed } from '@/shared/ui/common/time'
 import {
   liveLabel,
@@ -32,6 +33,7 @@ import {
   type StepKind,
   type StepStatus
 } from '../model/steps'
+import { useFold, type Fold } from '../model/useFold'
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>
 
@@ -114,14 +116,16 @@ export function ThoughtRow({
   text,
   live = false,
   timestamp,
+  fold,
   children
 }: {
   text: string
   live?: boolean
   timestamp?: number
+  fold?: Fold
   children: ReactNode
 }): ReactElement {
-  const [open, setOpen] = useState(false)
+  const { open, onToggle } = useFold(fold)
   const id = useId()
   return (
     <div className="min-w-0">
@@ -130,7 +134,7 @@ export function ThoughtRow({
         status={live ? 'running' : 'done'}
         timestamp={timestamp}
         open={open}
-        onToggle={() => setOpen((o) => !o)}
+        onToggle={onToggle}
         controls={id}
         label={open ? (live ? 'Thinking' : 'Thought') : thoughtLine(text) || 'Thinking'}
       />
@@ -209,26 +213,37 @@ export function StepGroup({
   )
 }
 
-/** The pictures a run of steps opened. One that cannot be loaded is left out. */
+/** The pictures a run of steps opened, each opening full size. One that cannot be loaded is left out. */
 export function ViewedImages({
-  images
+  images,
+  onOpen
 }: {
   images: readonly { path: string; url: string }[]
+  /** `labels` names the pictures shown together by path. */
+  onOpen: (path: string, labels: Readonly<Record<string, string>>) => void
 }): ReactElement | null {
   const [broken, setBroken] = useState<readonly string[]>([])
   const shown = images.filter((i) => !broken.includes(i.url))
   if (!shown.length) return null
+  const labels = Object.fromEntries(shown.map(({ path }) => [path, path.split(/[\\/]/).pop()!]))
   return (
     <div className="mt-1 flex flex-wrap gap-1.5 pl-7.5">
       {shown.map(({ path, url }) => (
-        <img
-          key={url}
-          src={url}
-          alt={path.split(/[\\/]/).pop()}
-          title={path}
-          onError={() => setBroken((b) => [...b, url])}
-          className="h-16 max-w-32 rounded-lg border border-border-default object-cover"
-        />
+        <Tip key={url} label={path}>
+          <button
+            type="button"
+            aria-label={`Open image: ${labels[path]}`}
+            onClick={() => onOpen(path, labels)}
+            className="focus-ring cursor-pointer overflow-hidden rounded-lg border border-border-default transition-colors duration-(--dur-fast) can-hover:border-border-strong"
+          >
+            <img
+              src={url}
+              alt=""
+              onError={() => setBroken((b) => [...b, url])}
+              className="h-16 max-w-32 object-cover"
+            />
+          </button>
+        </Tip>
       ))}
     </div>
   )
@@ -239,17 +254,20 @@ export function ShownRenders({
   images,
   onOpen
 }: {
-  /** `label` names a picture; its view does by default. */
+  /** `label` is a picture's caption, which stays when the file is gone; its view names it by default. */
   images: readonly { path: string; url: string; label?: string }[]
   onOpen: (path: string) => void
 }): ReactElement {
   const [broken, setBroken] = useState<readonly string[]>([])
-  const shown = images.filter((i) => !broken.includes(i.url))
-  if (!shown.length)
+  const names = renderLabels(images.map((i) => i.path))
+  const named = images.map((image, i) => ({ ...image, name: image.label ?? names[i] }))
+  const shown = named.filter((i) => !broken.includes(i.url))
+  const captions = named.filter((i) => i.label && broken.includes(i.url))
+  if (!shown.length && !captions.length)
     return <p className="text-sm text-fg-muted">These renders are no longer in out/</p>
   return (
     <div className="grid grid-cols-2 gap-1.5">
-      {shown.map(({ path, url, label = renderLabel(path) }, i) => {
+      {shown.map(({ path, url, name: label }, i) => {
         const wide = i === 0 && shown.length % 2 === 1
         return (
           <button
@@ -276,6 +294,11 @@ export function ShownRenders({
           </button>
         )
       })}
+      {captions.map(({ label }, i) => (
+        <span key={i} className="col-span-2 text-fg-muted">
+          {label}
+        </span>
+      ))}
     </div>
   )
 }

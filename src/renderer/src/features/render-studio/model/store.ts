@@ -40,7 +40,8 @@ export const openRenderStudio = (launch: RenderStudioLaunch): void =>
   useRenderStudio.getState().openStudio(launch)
 
 export interface SheetViewerItem {
-  build: string
+  /** Heads the names of the pictures in its folder; pictures from elsewhere have none. */
+  build?: string
   path: string
   /** Pictures shown together, `path` among them. Without it a sheet.png opens as its single views. */
   group?: readonly string[]

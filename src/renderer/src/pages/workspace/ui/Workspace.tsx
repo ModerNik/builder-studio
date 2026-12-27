@@ -23,7 +23,13 @@ import type { WorkbenchPanel } from '@/widgets/workbench-shell/ui/Dock'
 import { deleteVersion, useReportWorkspace } from '../model/actions'
 import { cancelJob, lastOf, PART_LABEL, useJobs } from '@/entities/job/model/jobs'
 import { useAvailability } from '@/entities/availability/model/availability'
-import { clearShow, matchShow, useBuild, useShow } from '@/entities/build/model/builds'
+import {
+  clearShow,
+  matchShow,
+  useBuild,
+  useReportOpenView,
+  useShow
+} from '@/entities/build/model/builds'
 import { useMinecraftPack, useSettings } from '@/entities/settings/model/settings'
 import { useSaveSettings } from '@/entities/settings/model/save'
 import { type LintRule } from '@shared/api'
@@ -215,6 +221,8 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     a.pick,
     a.names
   )
+
+  useReportOpenView(tab, version ? [version.path] : [])
 
   const run = useRunOptions((s) => s.byBuild[name]) ?? {}
   const setRun = useRunOptions((s) => s.set)

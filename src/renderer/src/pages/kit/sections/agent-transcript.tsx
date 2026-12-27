@@ -13,6 +13,7 @@ import {
   ThinkingRow,
   ThoughtRow,
   TurnFold,
+  ViewedImages,
   WorkingLine
 } from '@/features/agent-chat/ui/ActivityRow'
 import { AssistantMessage, MessageBubble, SystemNote } from '@/features/agent-chat/ui/Messages'
@@ -48,6 +49,7 @@ const REPLY_WITH_RENDERS = `Two roofs to choose from:
 ### B: Spire
 
 ![B: Spire, from the southeast](builds/stone_watchtower/out/b_3d/iso_se.png)
+![B: Spire, eye level (deleted)](builds/stone_watchtower/out/gone_eye_s.png)
 
 | Roof | Height | View |
 | --- | --- | --- |
@@ -509,6 +511,7 @@ export default function AgentTranscript(): ReactElement {
                 onOpenAfter: () => undefined
               }}
               diff={{ status: 'ready', added: 142, removed: 38, changed: 24 }}
+              openView="compare"
               onShow={() => undefined}
               onCompare={() => undefined}
               onReview={() => undefined}
@@ -716,6 +719,25 @@ export default function AgentTranscript(): ReactElement {
               <CommandPreview>git push origin main</CommandPreview>
             </PermissionCard>
           </Cell>
+          <Cell label="Guarded: a web image, with its full address">
+            <PermissionCard
+              tool="studio · add_ref"
+              guard="it downloads https://images.example.com/watchtowers/2026/north-gate-at-dusk-full-resolution.png?width=2048"
+              onDecide={() => undefined}
+            >
+              <CommandPreview>
+                {JSON.stringify(
+                  {
+                    build: 'stone_watchtower',
+                    image:
+                      'https://images.example.com/watchtowers/2026/north-gate-at-dusk-full-resolution.png?width=2048'
+                  },
+                  null,
+                  2
+                )}
+              </CommandPreview>
+            </PermissionCard>
+          </Cell>
         </Grid>
       </Sub>
       <Sub
@@ -749,7 +771,20 @@ export default function AgentTranscript(): ReactElement {
             >
               {DONE_STEPS.map(kitStep)}
             </StepGroup>
-            <StepGroup steps={FAILED_STEPS} open={false} onToggle={() => undefined}>
+            <StepGroup
+              steps={FAILED_STEPS}
+              open={false}
+              onToggle={() => undefined}
+              images={
+                <ViewedImages
+                  images={['sheet', 'compare'].map((name) => ({
+                    path: `out/${name}.png`,
+                    url: `${hero}#${name}`
+                  }))}
+                  onOpen={() => undefined}
+                />
+              }
+            >
               {null}
             </StepGroup>
           </Cell>

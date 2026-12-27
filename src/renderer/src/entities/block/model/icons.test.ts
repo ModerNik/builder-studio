@@ -5,6 +5,7 @@ import type { IconBatch } from './icons.worker'
 class FakeWorker {
   static all: FakeWorker[] = []
   onmessage: ((e: { data: IconBatch }) => void) | null = null
+  onerror: ((e: { message: string }) => void) | null = null
   sent: unknown[] = []
   terminate = vi.fn()
   constructor() {
@@ -72,5 +73,35 @@ describe('block icon painter', () => {
     expect(FakeWorker.all[0].terminate).toHaveBeenCalled()
     p.retain()
     expect(FakeWorker.all[1].sent).toEqual(['stone'])
+  })
+
+  it('retries after a failed load when the picker is opened again', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const p = new Painter('mcpack://pack/a.zip')
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
+    p.retain()
+    p.get('stone')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(FakeWorker.all[0].terminate).toHaveBeenCalled()
+    p.release()
+    p.retain()
+    FakeWorker.all[1].onerror!({ message: 'no WebGL' })
+    expect(FakeWorker.all[1].terminate).toHaveBeenCalled()
+    p.release()
+    p.retain()
+    expect(FakeWorker.all[2].sent).toEqual(['stone'])
+    warn.mockRestore()
+  })
+
+  it('reports a load error in the worker to the page', async () => {
+    const self = { postMessage: vi.fn(), onmessage: async (e: unknown): Promise<unknown> => e }
+    const reportError = vi.fn()
+    vi.stubGlobal('self', self)
+    vi.stubGlobal('reportError', reportError)
+    await import('./icons.worker')
+    await self.onmessage({ data: new ArrayBuffer(3) })
+    expect(reportError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'invalid zip data' })
+    )
   })
 })

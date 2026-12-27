@@ -13,19 +13,27 @@ const sdk = vi.hoisted(() => ({
   env: {} as Record<string, string | undefined>,
   source: undefined as string | undefined, // accountInfo's apiKeySource
   plan: 'pro' as string | undefined,
-  options: {} as { settings?: unknown; persistSession?: boolean },
+  options: {} as {
+    settings?: unknown
+    persistSession?: boolean
+    allowedTools?: string[]
+    hooks?: { PreToolUse: { hooks: ((input: unknown) => Promise<unknown>)[] }[] }
+  },
   flags: vi.fn(),
   setModel: vi.fn<(model?: string) => Promise<void>>(async () => undefined),
   models: vi.fn(),
   usage: vi.fn(),
+  request: undefined as ReturnType<typeof vi.fn> | undefined, // the SDK's own control request
   close: vi.fn(),
+  slowExit: false, // a closed query goes on until its finish()
+  queries: [] as { resume?: string; finish: () => void }[],
   messages: [] as unknown[], // yielded before the query waits
   prompt: null as AsyncIterable<{ uuid: string }> | null,
   history: vi.fn(),
   fork: vi.fn(),
   tag: vi.fn(),
   setPermissionMode: vi.fn(),
-  interrupt: vi.fn(async () => {}),
+  interrupt: vi.fn(async (): Promise<unknown> => undefined),
   wake: (): void => {}, // yields what was added to messages since
   fail: (error: Error): void => {
     throw error
@@ -53,6 +61,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
     options: {
       canUseTool: CanUseTool
       env: Record<string, string | undefined>
+      resume?: string
     } & typeof sdk.options
   }) => {
     sdk.canUseTool = options.canUseTool
@@ -60,6 +69,9 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
     sdk.options = options
     sdk.prompt = prompt
     sdk.wake = () => {} // an earlier, closed session must not take this one's messages
+    let finish!: () => void
+    const exit = new Promise<true>((resolve) => (finish = () => resolve(true)))
+    sdk.queries.push({ resume: options.resume, finish })
     return {
       accountInfo: async () => ({
         apiKeySource: sdk.source,
@@ -69,21 +81,26 @@ vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
       async *[Symbol.asyncIterator]() {
         for (;;) {
           yield* sdk.messages.splice(0)
-          await new Promise<void>((resolve, reject) => {
+          const woken = new Promise<void>((resolve, reject) => {
             sdk.wake = resolve
             sdk.fail = reject
             if (sdk.messages.length) resolve()
           })
+          if (await Promise.race([woken, exit])) return
         }
       },
       getContextUsage: async () => null,
       interrupt: sdk.interrupt,
-      close: sdk.close,
+      close: () => {
+        sdk.close()
+        if (!sdk.slowExit) finish()
+      },
       setPermissionMode: sdk.setPermissionMode,
       setModel: sdk.setModel,
       applyFlagSettings: sdk.flags,
       supportedModels: sdk.models,
-      usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: sdk.usage
+      usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: sdk.usage,
+      request: sdk.request
     }
   }
 }))
@@ -99,9 +116,12 @@ const turn = {
   model: null,
   effort: null
 }
-const planner = (tools: AgentDeps['tools'] = {} as never): AgentService =>
+const planner = (
+  tools: AgentDeps['tools'] = {} as never,
+  agentAllow: Record<string, string[]> = {}
+): AgentService =>
   new AgentService({
-    settings: () => SettingsSchema.parse({ workspace: 'workspace' }),
+    settings: () => SettingsSchema.parse({ workspace: 'workspace', agentAllow }),
     emit: vi.fn(),
     addRule: vi.fn(),
     tools
@@ -322,6 +342,7 @@ const steering = async (
   first: string
   seen: unknown[]
   ended: string[]
+  notes: string[]
   checkpoint: ReturnType<typeof vi.fn>
   steer: (id: string) => Promise<void>
   feed: (m: Record<string, unknown>) => Promise<void>
@@ -329,6 +350,7 @@ const steering = async (
 }> => {
   const seen: unknown[] = []
   const ended: string[] = []
+  const notes: string[] = []
   const checkpoint = vi.fn(async () => {})
   const agent = new AgentService({
     settings: () => SettingsSchema.parse({ workspace: 'workspace' }),
@@ -336,6 +358,7 @@ const steering = async (
       const m = data as { type?: string; text: string }
       if (m.type === 'steer') seen.push(m)
       if (m.type === 'turn-end') ended.push(m.text)
+      if (m.type === 'note') notes.push(m.text)
     },
     addRule: vi.fn(),
     tools,
@@ -355,6 +378,7 @@ const steering = async (
     first,
     seen,
     ended,
+    notes,
     checkpoint,
     feed,
     steer: (id) => agent.steer({ ...turn, text: 'use spruce', steer: id }),
@@ -433,6 +457,69 @@ it('drops unread steers on Stop and on a refusal, so none runs afterwards', asyn
     await t.result(t.first)
     expect(t.agent.state.status).toBe('idle')
   } finally {
+    t.agent.close()
+  }
+})
+
+it('does not send a steer when Stop is pressed while its model is set', async () => {
+  const t = await steering()
+  let switched = (): void => {}
+  sdk.setModel.mockImplementationOnce(() => new Promise<void>((resolve) => (switched = resolve)))
+  try {
+    const sent = sdk.prompt![Symbol.asyncIterator]()
+    await sent.next()
+    const steer = t.agent.steer({ ...turn, model: 'opus', steer: STEER })
+    await vi.waitFor(() => expect(sdk.setModel).toHaveBeenCalledWith('opus'))
+    await t.agent.interrupt()
+    switched()
+    await expect(steer).rejects.toThrow('No turn is running.')
+    // a steer typed after Stop still goes out, as a turn of its own
+    await t.steer(STEER2)
+    expect((await sent.next()).value).toMatchObject({ uuid: STEER2 })
+  } finally {
+    t.agent.close()
+  }
+})
+
+it('lets Claude Code say which steers a Stop still cancels once their turn may have begun', async () => {
+  const t = await steering()
+  const receipt = (...cancelled: string[]): void =>
+    void sdk.interrupt.mockResolvedValueOnce({ still_queued: [], cancelled })
+  try {
+    // Claude starts the next turn while the ended one's files are still being recorded
+    let saved = (): void => {}
+    t.checkpoint.mockImplementationOnce(() => new Promise<void>((resolve) => (saved = resolve)))
+    await t.steer(STEER)
+    await t.feed(session('running'))
+    await t.result(t.first)
+    await t.feed(lifecycle(STEER, 'started'))
+    receipt()
+    await t.agent.interrupt()
+    expect(t.seen).toEqual([])
+    saved()
+    await t.feed({
+      type: 'result',
+      subtype: 'error_during_execution',
+      usage: {},
+      total_cost_usd: 1
+    })
+    await t.feed(session('idle'))
+    expect(t.seen).toEqual([{ type: 'steer', id: STEER, state: 'turn', point: STEER }])
+    expect(t.ended.at(-1)).toBe('Stopped')
+    expect(t.agent.state.status).toBe('idle')
+
+    await t.agent.send(turn)
+    await t.steer(STEER2)
+    await t.result()
+    vi.useFakeTimers()
+    receipt(STEER2)
+    await t.agent.interrupt()
+    expect(t.seen.at(-1)).toEqual({ type: 'steer', id: STEER2, state: 'dropped' })
+    expect(t.agent.state.status).toBe('idle')
+    vi.advanceTimersByTime(20_000)
+    expect(t.agent.state.status).toBe('idle') // the Stop is over, so its timeout closes nothing
+  } finally {
+    vi.useRealTimers()
     t.agent.close()
   }
 })
@@ -540,6 +627,54 @@ it('is idle while only a background command runs and works again when its end wa
   }
 })
 
+it('asks for a checkpoint of a steer that a turn Claude started by itself did not read', async () => {
+  const t = await steering()
+  try {
+    await t.feed(session('running'))
+    await t.result(t.first)
+    await t.feed(session('idle'))
+    await t.feed(session('running'))
+    await t.feed(INIT)
+    await t.steer(STEER)
+    await t.result()
+    await t.feed(lifecycle(STEER, 'started'))
+    await t.feed({ type: 'assistant', message: { content: [] } })
+    await t.result(STEER)
+    await t.feed(session('idle'))
+    expect(t.checkpoint.mock.calls).toEqual([
+      ['session', t.first, false],
+      ['session', undefined, true],
+      ['session', STEER, false]
+    ])
+  } finally {
+    t.agent.close()
+  }
+})
+
+it.each(['close', 'failure'] as const)(
+  'keeps the checkpoint of an ended turn on %s while only its subagents run',
+  async (end) => {
+    const t = await steering()
+    const stop = async (): Promise<void> => {
+      if (end === 'close') t.agent.close()
+      else sdk.fail(new Error('provider disconnected'))
+      await vi.waitFor(() => expect(t.agent.state.status).toBe('off'))
+    }
+    try {
+      await t.feed(session('running'))
+      await t.result(t.first)
+      expect(t.checkpoint).not.toHaveBeenCalled()
+      await stop()
+      expect(t.checkpoint.mock.calls).toEqual([['session', t.first]])
+    } finally {
+      t.agent.close()
+    }
+    const cut = await steering()
+    cut.agent.close()
+    expect(cut.checkpoint).not.toHaveBeenCalled() // cut off mid-turn
+  }
+)
+
 it.each(['close', 'failure'] as const)(
   'knows whether background work is live, and forgets it on %s',
   async (end) => {
@@ -550,20 +685,23 @@ it.each(['close', 'failure'] as const)(
       tasks: list
     })
     try {
-      expect(t.agent.backgroundWork).toBe(false)
+      expect(t.agent.state.background).toBe(false)
       await t.feed(tasks({ task_id: 'build' }, { task_id: 'watch', ambient: true }))
       await t.result(t.first)
       expect(t.agent.state.status).toBe('idle')
-      expect(t.agent.backgroundWork).toBe(true)
+      expect(t.agent.state.background).toBe(true)
       await t.feed(tasks({ task_id: 'watch', ambient: true }))
-      expect(t.agent.backgroundWork).toBe(false)
+      expect(t.agent.state.background).toBe(false)
 
       await t.feed(tasks({ task_id: 'build' }))
-      expect(t.agent.backgroundWork).toBe(true)
+      expect(t.agent.state.background).toBe(true)
+      const notes = (): string[] => t.notes.filter((n) => n.startsWith('Background work was ended'))
       if (end === 'close') t.agent.close()
       else sdk.fail(new Error('provider disconnected'))
       await vi.waitFor(() => expect(t.agent.state.status).toBe('off'))
-      expect(t.agent.backgroundWork).toBe(false)
+      expect(t.agent.state.background).toBe(false)
+      t.agent.close() // nothing left to end
+      expect(notes()).toHaveLength(end === 'close' ? 1 : 0)
     } finally {
       t.agent.close()
     }
@@ -637,6 +775,23 @@ it('tags a new session before its first turn ends, so a crash cannot hide the th
   } finally {
     logged.mockRestore()
     agent.close()
+  }
+})
+
+it('tags the session again before each turn end, which a long transcript needs to stay listed', async () => {
+  const t = await steering()
+  sdk.tag.mockClear()
+  let listed = -1
+  sdk.tag.mockImplementation(async () => void (listed = t.ended.length))
+  try {
+    await t.feed({ type: 'assistant', message: { content: [] } })
+    expect(sdk.tag).not.toHaveBeenCalled()
+    await t.result(t.first)
+    expect(sdk.tag.mock.calls).toEqual([['session', 'tower', { dir: 'workspace' }]])
+    expect([listed, t.ended.length]).toEqual([0, 1])
+  } finally {
+    sdk.tag.mockReset().mockResolvedValue(undefined)
+    t.agent.close()
   }
 })
 
@@ -721,8 +876,28 @@ it('reads plan limits without a session and passes a failure on', async () => {
   expect(sdk.close).toHaveBeenCalledOnce()
   sdk.usage.mockResolvedValueOnce({ subscription_type: null, rate_limits: null })
   await expect(agent.limits()).resolves.toEqual({ plan: null, limits: [] })
+  // how Claude Code answers when it is offline or gets a 429
+  sdk.usage.mockResolvedValueOnce({
+    subscription_type: 'max',
+    rate_limits_available: true,
+    rate_limits: null
+  })
+  await expect(agent.limits()).rejects.toThrow('Claude didn’t answer')
   sdk.usage.mockRejectedValueOnce(new Error('unknown request'))
   await expect(agent.limits()).rejects.toThrow('unknown request')
+
+  // detached, so a message or Stop sent to a live chat meanwhile does not wait for it
+  sdk.request = vi.fn(async () => ({ response: { subscription_type: 'pro', rate_limits: null } }))
+  try {
+    await expect(agent.limits()).resolves.toEqual({ plan: 'Pro', limits: [] })
+    expect(sdk.request).toHaveBeenCalledWith({
+      subtype: 'get_usage',
+      skip_behaviors: true,
+      detached: true
+    })
+  } finally {
+    sdk.request = undefined
+  }
 })
 
 it('asks Claude Code for its models without a session, and falls back when it cannot', async () => {
@@ -872,6 +1047,77 @@ it.each([
   }
 })
 
+const OUTSIDE = '\\\\nas\\share\\a.png'
+const WEB = 'https://example.com/a.png?q=1'
+it.each([
+  ['default', 'add_ref', { image: WEB }, true],
+  ['acceptEdits', 'add_ref', { image: WEB }, true],
+  ['plan', 'add_ref', { image: WEB }, true],
+  ['auto', 'add_ref', { image: WEB }, false],
+  ['default', 'add_ref', { image: OUTSIDE }, true],
+  ['acceptEdits', 'add_ref', { image: OUTSIDE }, true],
+  ['plan', 'add_ref', { image: OUTSIDE }, true],
+  ['auto', 'add_ref', { image: OUTSIDE }, true],
+  ['auto', 'add_ref', { image: '../a.png' }, true],
+  ['default', 'write_brief', { brief: 'x' }, true],
+  ['plan', 'write_brief', { brief: 'x' }, true],
+  ['acceptEdits', 'write_brief', { brief: 'x' }, false],
+  ['auto', 'write_brief', { brief: 'x' }, false],
+  ['default', 'write_brief', { brief: 'x', build: 'new' }, false],
+  ['plan', 'write_brief', { brief: 'x', build: 'new' }, false]
+] as const)('%s: %s %j asks: %s', async (mode, name, args, asks) => {
+  const readDesign = async (build: string): Promise<string> =>
+    build === 'tower' ? '## 1. Brief (2026-09-01)\n\nA tower.\n' : ''
+  const agent = planner({ build: { design: { readDesign } } } as never)
+  const tool = `mcp__studio__${name}`
+  const input = { build: 'tower', ...args }
+  try {
+    await agent.send({ ...turn, mode })
+    // the CLI has to come to canUseTool: not pre-allowed, or sent there by the hook
+    const hooked = await sdk.options.hooks!.PreToolUse[0].hooks[0]({
+      hook_event_name: 'PreToolUse',
+      tool_name: tool,
+      tool_input: input
+    })
+    if (name === 'add_ref')
+      expect(hooked).toMatchObject({ hookSpecificOutput: { permissionDecision: 'ask' } })
+    else expect(sdk.options.allowedTools).not.toContain(tool)
+    const result = callTool(tool, input, 'call')
+    if (asks) {
+      await vi.waitFor(() => expect(agent.pending()).toHaveLength(1))
+      expect(agent.pending()[0]).toMatchObject({
+        input,
+        rule: name === 'write_brief' ? tool : null,
+        guard:
+          name === 'write_brief'
+            ? null
+            : expect.stringContaining(args.image === WEB ? WEB : 'outside the workspace')
+      })
+      agent.permit({ id: 'call', decision: 'deny' })
+    }
+    expect(await result).toMatchObject({ behavior: asks ? 'deny' : 'allow' })
+  } finally {
+    agent.close()
+  }
+})
+
+it.each(['save_location', 'remove_ref'])('keeps Always for %s to its own build', async (name) => {
+  const tool = `mcp__studio__${name}`
+  const agent = planner(undefined, { tower: [tool] })
+  const call = (build: string): ReturnType<CanUseTool> => callTool(tool, { build }, build)
+  try {
+    await agent.send(turn)
+    expect(await call('tower')).toMatchObject({ behavior: 'allow' })
+    const other = call('castle')
+    await vi.waitFor(() => expect(agent.pending()).toHaveLength(1))
+    expect(agent.pending()[0].rule).toBeNull() // it would be stored for tower
+    agent.permit({ id: 'castle', decision: 'deny' })
+    expect(await other).toMatchObject({ behavior: 'deny' })
+  } finally {
+    agent.close()
+  }
+})
+
 it('waits for the chat quiz even in Auto and ends an outstanding quiz on Stop', async () => {
   const agent = planner()
   try {
@@ -967,4 +1213,68 @@ it('handles AskUserQuestion interactively even in auto mode, returning answers a
   } finally {
     agent.close()
   }
+})
+
+/** Two agents on session `id`: the first closed while its Claude Code is still exiting, the second resuming it. */
+async function resumeWhileExiting(id: string): Promise<{
+  next: AgentService
+  resuming: Promise<string>
+  finish(): void
+}> {
+  sdk.queries.length = 0
+  sdk.slowExit = true
+  const resume = { provider: 'claude' as const, id }
+  const first = planner()
+  await first.send({ ...turn, resume })
+  first.close()
+  sdk.slowExit = false
+  const next = planner()
+  const resuming = next.send({ ...turn, resume })
+  resuming.catch(() => undefined)
+  await vi.waitFor(() => expect(next.state).toMatchObject({ status: 'starting', sessionId: id }))
+  expect(sdk.queries).toHaveLength(1)
+  return { next, resuming, finish: sdk.queries[0].finish }
+}
+
+it('resumes a session only after its earlier Claude Code exited, and others at once', async () => {
+  const { next, resuming, finish } = await resumeWhileExiting('exiting')
+  const other = planner()
+  try {
+    await expect(next.send(turn)).rejects.toThrow(/finish starting/)
+    await other.send({ ...turn, resume: { provider: 'claude', id: 'other' } })
+    expect(sdk.queries.map((q) => q.resume)).toEqual(['exiting', 'other'])
+    finish()
+    await resuming
+    expect(sdk.queries.map((q) => q.resume)).toEqual(['exiting', 'other', 'exiting'])
+    expect(next.state.status).toBe('running')
+  } finally {
+    next.close()
+    other.close()
+  }
+})
+
+it('does not wait for ever for a Claude Code that hangs', async () => {
+  vi.useFakeTimers()
+  const { next, resuming, finish } = await resumeWhileExiting('hung')
+  try {
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(sdk.queries).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await resuming
+    expect(sdk.queries).toHaveLength(2)
+  } finally {
+    finish()
+    next.close()
+    vi.useRealTimers()
+  }
+})
+
+it.each(['close', 'interrupt'] as const)('stops waiting for that exit on %s', async (action) => {
+  const { next, resuming, finish } = await resumeWhileExiting(`cancelled-${action}`)
+  await next[action]()
+  await expect(resuming).rejects.toThrow(/canceled/)
+  expect(next.state.status).toBe('off')
+  finish()
+  await Promise.resolve()
+  expect(sdk.queries).toHaveLength(1)
 })

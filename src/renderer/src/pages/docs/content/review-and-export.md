@@ -57,28 +57,25 @@ The schema is `ReviewRoundSchema` in `src/shared/api.ts`.
 
 ## Export
 
-**Export** (`Ctrl 7`, `/build/<name>/ship`, internally _ship_) sits at the end of the build tabs and
-runs the full export automatically from a single **Export build** button.
+**Export** (`Ctrl 7`, `/build/<name>/ship`, internally _ship_) sits at the end of the build tabs.
+Click **Export build**: the app builds the schematic, saves it to your folder, adds the export to
+`DESIGN.md` and, when Git is set up, commits `builds/<name>` locally. **Stop** cancels the build
+before anything is saved. If the build fails, the error and its log appear on the screen and nothing
+is saved to your folder.
 
-Before exporting, you can choose:
+The defaults suit most builds. Open **Options** to change:
 
 - **Export format:** adapts to the build's target Minecraft version — `.litematic` (Litematica,
   1.14+), `.schem` (Sponge / WorldEdit / Axiom, 1.13+), `.nbt` (Minecraft Structure Block, 1.13+),
   or `.schematic` (Legacy MCEdit / WorldEdit, 1.12.x).
+- **Split into subregions** (`.litematic` only): saves each group of parts as its own Litematica
+  subregion, so you can turn them on and off in game. Parts are grouped by name: `left: base` and
+  `left: roof` go to `left`, `cane hall walls` and `cane hall roof` to `cane hall`, and blocks outside
+  any part to `Other`. To change the groups, select subregions or parts from the newest draft, enter a
+  name and click **Move**. An existing name merges them. **Reset to automatic** undoes your changes.
+  The groups are remembered for each build.
 - **Destination folder:** defaults to **Exported schematics folder** in **Settings → Minecraft**,
   with a **Change…** button to export to another folder for the session (and **Reset to default** to
   restore it).
-
-Clicking **Export build** runs six automatic stages in order; click any stage to inspect its logs or
-details:
-
-| Stage                     | What happens                                                                                            |
-| ------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Check setup               | Verifies the engine runtime and destination folder                                                      |
-| Lint check (advisory)     | Runs enabled lint rules as non-blocking suggestions; warnings never stop export                         |
-| Build schematic           | Runs the full build and packages the chosen format into a temporary staging folder                      |
-| Verify export             | Reads the packaged schematic back through the engine bridge to confirm block count and dimensions       |
-| Save to folder            | Copies the verified schematic into the chosen destination folder                                        |
-| Update DESIGN.md & commit | Appends the export summary table to `DESIGN.md` and commits `builds/<name>` locally if anything changed |
 
 Once finished, **Show in folder** opens the exported file in your file manager.

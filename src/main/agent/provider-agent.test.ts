@@ -5,17 +5,22 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   CAPABILITIES,
   SettingsSchema,
+  type AgentMsg,
+  type AgentSend,
   type AgentState,
+  type HistoryPage,
   type Provider,
   type ThreadEvent
 } from '@shared/api'
 import type { AgentDeps } from './agent'
+import { CodexAgent } from './codex-agent'
 
 vi.mock('../app/settings', () => ({ pythonEnv: () => ({}) }))
 const fake = vi.hoisted(() => ({
   made: [] as {
     state: { status: string; sessionId: string | null; build: string | null }
-    completeTurn?: (turn: string, more?: boolean) => Promise<void>
+    completeTurn?: (turn: string | undefined, more?: boolean) => Promise<void>
+    keepOnClose?: string
   }[],
   steer: vi.fn(async () => undefined),
   fork: vi.fn<(id: string, tag: string, point?: string) => Promise<string>>(
@@ -26,7 +31,9 @@ const fake = vi.hoisted(() => ({
     async () => null
   ),
   sessions: vi.fn<(build: string) => Promise<{ id: string }[]>>(async () => []),
-  remove: vi.fn<(id: string) => Promise<void>>(async () => undefined)
+  remove: vi.fn<(id: string) => Promise<void>>(async () => undefined),
+  sent: vi.fn<(a: AgentSend) => Promise<void>>(async () => undefined),
+  history: vi.fn<(id: string) => Promise<AgentMsg[]>>(async () => [])
 }))
 vi.mock('./agent', () => ({
   AgentService: class {
@@ -42,17 +49,18 @@ vi.mock('./agent', () => ({
     constructor(
       private d: {
         emit(ch: string, p: unknown): void
-        checkpoint?(session: string, turn: string, more?: boolean): void | Promise<void>
+        checkpoint?(session: string, turn: string | undefined, more?: boolean): void | Promise<void>
       }
     ) {
       fake.made.push(this)
     }
-    async completeTurn(turn: string, more = false): Promise<void> {
+    keepOnClose?: string // a complete turn whose subagents still run
+    async completeTurn(turn: string | undefined, more = false): Promise<void> {
       if (this.state.sessionId) await this.d.checkpoint?.(this.state.sessionId, turn, more)
       this.state = { ...this.state, status: more ? 'running' : 'idle' }
       this.d.emit('agent:state', this.state)
     }
-    async send(a: { build: string; resume: { id: string } | null }): Promise<string> {
+    async send(a: AgentSend): Promise<string> {
       this.state = {
         provider: 'claude',
         status: 'running',
@@ -62,9 +70,15 @@ vi.mock('./agent', () => ({
         cost: 0
       }
       this.d.emit('agent:state', this.state)
+      await fake.sent(a)
       return 'turn-1'
     }
+    history = fake.history
+    async historyPage(id: string): Promise<HistoryPage> {
+      return { messages: await fake.history(id), cursor: null, hasMore: false }
+    }
     steer = fake.steer
+    interrupt = vi.fn(async () => undefined)
     fork(id: string, tag: string, point?: string): Promise<string> {
       return fake.fork(id, tag, point)
     }
@@ -83,6 +97,7 @@ vi.mock('./agent', () => ({
     setMode = vi.fn(async () => undefined)
     configure = vi.fn(async () => undefined)
     close(): void {
+      if (this.keepOnClose) void this.d.checkpoint?.(this.state.sessionId!, this.keepOnClose)
       this.state = {
         provider: 'claude',
         status: 'off',
@@ -174,13 +189,11 @@ it('keeps an idle session open while its background work runs', async () => {
   const idle = ['t1', 't2', 't3', 't4', 't5']
   for (const t of idle) await send(t)
   const threads = agent.state().threads
-  const service = (t: string): object => fake.made.find((m) => m.state === threads[t])!
-  const t1 = service('t1')
   for (const t of idle) threads[t].status = 'idle'
-  Object.assign(t1, { backgroundWork: true })
+  threads.t1.background = true
   await send('t6')
   expect(Object.keys(agent.state().threads)).toEqual([...idle, 't6'])
-  Object.assign(t1, { backgroundWork: false })
+  threads.t1.background = false
   await send('t7')
   expect(Object.keys(agent.state().threads)).toEqual(['t2', 't3', 't4', 't5', 't6', 't7'])
   agent.closeAll()
@@ -403,6 +416,41 @@ it('steers a running turn, starts one when it just ended, and checkpoints a foll
     channel: 'agent:msg',
     payload: { thread: 't1', data: { type: 'steer', id: S1, state: 'turn' } }
   })
+
+  // Stop, then the turn's result, both while the steer still waits: nothing may start again
+  fake.steer.mockImplementationOnce(async () => {
+    await agent.interrupt('t1')
+    svc.state = { ...svc.state, status: 'idle' }
+    throw new Error('No turn is running.')
+  })
+  await expect(steer()).rejects.toThrow('No turn is running.')
+})
+
+it('checkpoints a message a self-started turn left unread, and a complete turn whose chat closes', async () => {
+  const { agent, send } = await pool()
+  mkdirSync(join(root, 'builds', 'tower'), { recursive: true })
+  const file = join(root, 'builds', 'tower', 'build.py')
+  writeFileSync(file, 'v0')
+  await send('t1', S1)
+  const svc = fake.made.find((m) => m.state === agent.state().threads.t1)!
+  writeFileSync(file, 'v1')
+  await svc.completeTurn!('u1')
+
+  // Claude goes on by itself, so nothing was captured; a second request keeps the first capture
+  await svc.completeTurn!(undefined, true)
+  await svc.completeTurn!(undefined, true)
+  writeFileSync(file, 'v2')
+  svc.keepOnClose = 'u2'
+  agent.close('t1')
+
+  const points = [
+    { id: 'u1', text: 'go' },
+    { id: 'u2', text: 'use spruce' }
+  ]
+  fake.rewindPoints.mockResolvedValueOnce(points)
+  await expect(agent.rewindPreview({ provider: 'claude', id: S1 }, 'tower', 'u1')).resolves.toEqual(
+    { files: ['build.py'], unavailable: null }
+  )
 })
 
 it('persists turn checkpoints across ProviderAgent restarts and coordinates rewind aliasing', async () => {
@@ -488,4 +536,113 @@ it('persists turn checkpoints across ProviderAgent restarts and coordinates rewi
   await restarted.remove({ provider: 'claude', id: S1 })
   const afterRemove = await restarted.rewindPoints({ provider: 'claude', id: S1 }, 'tower')
   expect(afterRemove[0].checkpoint?.status).toBe('unavailable')
+})
+
+it('hands a chat over to another provider and still shows it as one', async () => {
+  const codexRef = { provider: 'codex' as const, id: '00000000-0000-4000-8000-0000000000c0' }
+  const codexMsgs: AgentMsg[] = [
+    { type: 'user', id: 'u1', text: 'Build a keep', point: 'p1' },
+    { type: 'text', id: 'a1', parent: null, text: 'Keep built.' }
+  ]
+  const codexSession = { ...codexRef, title: 'Keep', tag: 'tower', modified: 1 }
+  const codex = {
+    sessions: vi.spyOn(CodexAgent.prototype, 'sessions').mockImplementation(async function (
+      this: CodexAgent
+    ) {
+      return this.state.provider === 'codex' ? [codexSession] : [] // Ollama runs on the same class
+    }),
+    history: vi.spyOn(CodexAgent.prototype, 'history').mockResolvedValue(codexMsgs),
+    page: vi
+      .spyOn(CodexAgent.prototype, 'historyPage')
+      .mockResolvedValue({ messages: codexMsgs, cursor: null, hasMore: false }),
+    remove: vi.spyOn(CodexAgent.prototype, 'remove').mockResolvedValue(undefined)
+  }
+  fake.sessions.mockReset().mockResolvedValue([])
+  fake.sent.mockClear()
+  const { agent, emitted } = await pool()
+  const send = (thread: string, more: Partial<AgentSend>): Promise<string | undefined> =>
+    agent.send(thread, {
+      provider: 'claude',
+      build: 'tower',
+      text: 'Add a door',
+      resume: null,
+      model: null,
+      effort: null,
+      ...more
+    })
+
+  await expect(send('t1', { handoff: codexRef, text: '/compact' })).rejects.toThrow(/compact yet/)
+  const foreign = { ...codexRef, id: S1 }
+  await expect(send('t1', { handoff: foreign })).rejects.toThrow(/does not belong/)
+
+  // a message that never went out leaves the Codex session as the end of the chat
+  fake.sent.mockRejectedValueOnce(new Error('offline'))
+  await expect(send('t1', { handoff: codexRef })).rejects.toThrow('offline')
+  expect(agent.state().threads).toEqual({})
+  const states = emitted.filter((e) => e.channel === 'agent:state').map((e) => e.payload.data)
+  const lost = states.findLast((s) => s.sessionId)!.sessionId!
+  fake.sessions.mockResolvedValue([{ id: lost }])
+  expect((await agent.sessions('tower')).map((s) => s.id).sort()).toEqual(
+    [codexRef.id, lost].sort()
+  )
+
+  await send('t1', { handoff: codexRef })
+  const sent = fake.sent.mock.lastCall![0]
+  expect(sent).toMatchObject({ resume: null, title: 'Keep' })
+  expect(sent.text).toMatch(/Build a keep[^]*Keep built\.[^]*Add a door$/)
+  const claudeRef = { provider: 'claude' as const, id: agent.state().threads.t1.sessionId! }
+
+  // the list has the chat once; its history goes on in Codex, where turns cannot be rewound from here
+  fake.sessions.mockResolvedValue([{ id: claudeRef.id }])
+  expect((await agent.sessions('tower')).map((s) => s.id)).toEqual([claudeRef.id])
+  fake.history.mockResolvedValue([{ type: 'user', id: 'u2', text: sent.text, point: 'p2' }])
+  const page = await agent.historyPage(claudeRef)
+  expect(page.messages).toMatchObject([
+    { type: 'note', text: 'Switched to Claude' },
+    { text: 'Add a door', point: 'p2' }
+  ])
+  const older = await agent.historyPage(claudeRef, { cursor: page.cursor })
+  expect(older).toMatchObject({ cursor: null, hasMore: false })
+  expect(older.messages.map((m) => ('text' in m ? m.text : ''))).toEqual([
+    'Build a keep',
+    'Keep built.'
+  ])
+  expect(older.messages[0]).toMatchObject({ point: undefined })
+  codex.page.mockRejectedValueOnce(new Error('gone'))
+  await expect(agent.historyPage(claudeRef, { cursor: page.cursor })).resolves.toMatchObject({
+    messages: [{ type: 'note', text: 'Earlier messages could not be loaded: gone' }],
+    hasMore: false
+  })
+
+  // before the first turn after the switch comes the Codex session
+  agent.close('t1')
+  fake.rewind.mockResolvedValueOnce(null)
+  await expect(agent.rewind(claudeRef, 'tower', 'p2', null, () => {})).resolves.toEqual(codexRef)
+
+  // a session that another one continues is never written to again: the next message starts a new one
+  fake.sessions.mockResolvedValue([{ id: claudeRef.id }])
+  await send('t2', { handoff: claudeRef })
+  const third = agent.state().threads.t2.sessionId!
+  expect(fake.sent.mock.lastCall![0].text).toMatch(/Build a keep[^]*Add a door[^]*Add a door$/)
+  await send('t3', { resume: claudeRef })
+  const fourth = agent.state().threads.t3.sessionId!
+  expect(fourth).not.toBe(claudeRef.id)
+  agent.closeAll()
+
+  // removing one end keeps what the other still shows, removing the last takes the rest along
+  fake.remove.mockClear()
+  const { ProviderAgent } = await import('./provider-agent')
+  const restarted = new ProviderAgent(agent['d'], root, async () => {})
+  await restarted.remove({ provider: 'claude', id: third })
+  expect(fake.remove.mock.calls).toEqual([[third]])
+  await restarted.remove({ provider: 'claude', id: fourth })
+  expect(fake.remove.mock.calls).toEqual([[third], [fourth], [claudeRef.id]])
+  // the rewind opened the Codex session again, so it stays, also after a restart, until a chat that goes on from it is removed
+  expect(codex.remove).not.toHaveBeenCalled()
+  await send('t4', { handoff: codexRef })
+  const fifth = agent.state().threads.t4.sessionId!
+  agent.closeAll()
+  await agent.remove({ provider: 'claude', id: fifth })
+  expect(codex.remove).toHaveBeenCalledWith(codexRef.id)
+  vi.restoreAllMocks()
 })

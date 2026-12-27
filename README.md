@@ -41,7 +41,7 @@ You can write and edit the script yourself, collaborate with an AI assistant dir
 
 ### 🧱 Live 3D view and hand editor
 
-Inspect every version in a live Three.js 3D viewport rendered with your own Minecraft textures, complete with an interactive axis gizmo, a vertical Y-level clip slider to see inside, and preview render sheets. Switch to the **Editor** panel to modify blocks directly by hand — place, erase, pick, brush, paint, fill, stamp shapes, sculpt terrain, transform selections, measure with the ruler, and undo or redo every edit. Compare any two versions side by side or highlight added, removed, and changed blocks in 3D. Open **Render Studio** (`Ctrl+Shift+E`) to craft showcase renders with lighting presets, aspect framing, multi-angle sheets and up to 4K export.
+Inspect every version in a live Three.js 3D viewport rendered with your own Minecraft textures, complete with an interactive axis gizmo, a vertical Y-level clip slider to see inside, and preview render sheets. Switch to the **Editor** panel to modify blocks directly by hand — place, erase, pick, brush, paint, fill, stamp shapes, sculpt terrain, transform selections, measure with the ruler, and undo or redo every edit. Compare any two versions side by side or highlight added, removed, and changed blocks in 3D. Open **Render Studio** (`Ctrl+Shift+E`) to craft showcase renders with lighting and dimension presets, your own Iris or OptiFine shader packs, aspect framing, multi-angle sheets and up to 4K export.
 
 ### 🤖 Built-in AI assistant (optional)
 
@@ -69,7 +69,7 @@ Keep a per-build reference board (paste screenshots, drop images, save links and
 
 ### 🚀 One-click automatic export
 
-**Export** (`Ctrl+7`, at the end of the build tabs) runs the full release flow from one button: verifies your setup and destination folder, runs enabled lint rules as non-blocking suggestions, builds and verifies the schematic in your chosen version-aware format (`.litematic`, `.schem`, `.nbt`, or `.schematic`), saves it to your schematics folder (or a per-session override), updates `DESIGN.md`, and commits `builds/<name>` locally.
+**Export** (`Ctrl+7`, at the end of the build tabs) builds the schematic and saves it to your schematics folder from one button, then updates `DESIGN.md` and commits `builds/<name>` locally. Open **Options** to change the format (`.litematic`, `.schem`, `.nbt`, or `.schematic`) or the folder.
 
 ### 📜 Plain files, Git history, and external agents (MCP)
 
@@ -146,13 +146,13 @@ npm run dev
 | `npm run build`              | Typecheck and compile main, preload, and renderer bundles                      |
 | `npm run build:renderer-lib` | Build the standalone Three.js renderer ES module (`out/bs-renderer/`)          |
 
-To run against an isolated Electron profile without modifying your real profile, point `BS_USER_DATA` at a throwaway folder under `out/` and delete it afterwards. In development (including linked git worktrees), an empty `BS_USER_DATA` profile automatically inherits your local `%APPDATA%\builder-studio\settings.json` and `.env*` overrides so engine and Minecraft paths work immediately:
+To run against an isolated Electron profile without modifying your real profile, point `BS_USER_DATA` at a throwaway folder under `out/` and delete it afterwards. In development (including linked git worktrees), an empty `BS_USER_DATA` profile automatically inherits your local `%APPDATA%\builder-studio\settings.json` and `.env*` overrides so engine and Minecraft paths work immediately. **It opens your real workspace too:** set `BS_WORKSPACE` to a separate copy, and `BS_SCHEMATICS` to a separate export folder, before you change or export builds:
 
 ```powershell
 $env:BS_USER_DATA = 'out/test-profile'; npx electron-vite dev -- --remote-debugging-port=9223
 ```
 
-Add `$env:BS_CLEAN_PROFILE = '1'` when you want a completely unconfigured first-run profile. To override specific paths or settings across all worktrees (such as pointing `BS_WORKSPACE` at a separate dev workspace), copy [`.env.example`](.env.example) to `.env` (gitignored) in the primary checkout. Development `.env*` files are loaded only when running unpackaged (`npm run dev` / `npm start`) and never in packaged releases or unit tests.
+Add `$env:BS_CLEAN_PROFILE = '1'` when you want a completely unconfigured first-run profile; only `BS_USER_DATA` is then read from `.env*`. To override specific paths or settings across all worktrees (such as pointing `BS_WORKSPACE` at a separate dev workspace), copy [`.env.example`](.env.example) to `.env` (gitignored) in the primary checkout. Development `.env*` files are loaded only when running unpackaged (`npm run dev` / `npm start`) and never in packaged releases or unit tests.
 
 ### Assembling a runtime and packaging (maintainers)
 

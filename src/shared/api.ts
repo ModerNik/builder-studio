@@ -314,6 +314,8 @@ export const JobSpecSchema = z
       .optional(),
     look: z.enum(['game', 'sun', 'flat']).optional(),
     format: z.enum(EXPORT_FORMATS).optional(), // full only
+    // full .litematic: one subregion per group of parts; {part: subregion} moves parts out of their automatic group
+    subregions: z.record(z.string(), z.string().trim().min(1)).optional(),
     ship: z.boolean().optional(), // full: finalize into a staging folder, not the game's (ship:finalize copies it)
     noRender: z.boolean().optional()
   })
@@ -617,6 +619,7 @@ export interface PartInfo {
   blocks: number
   box: [[number, number, number], [number, number, number]]
   sources: [string, number, string][] // [workspace-relative file, line, function]
+  group?: string // the subregion an export puts it in by default; absent from engines that can't split
 }
 /** mcb.palette.check: lightness per block, value range, hue swing in degrees, texture busyness, problems. */
 export type PaletteCheck = {
@@ -755,6 +758,7 @@ export const AgentSendSchema = z.object({
   build: z.string().min(1),
   text: z.string().min(1),
   resume: SessionRefSchema.nullable(),
+  handoff: SessionRefSchema.optional(), // the session, usually another provider's, that a new one takes over from
   model: z.string().nullable(), // null = the CLI's default
   effort: z.enum(EFFORTS).nullable(),
   speed: SpeedSchema,
@@ -817,6 +821,7 @@ export interface AgentState {
   build: string | null
   sessionId: string | null
   status: 'off' | 'starting' | 'idle' | 'running'
+  background: boolean // a background task still runs; its end can wake an idle session. Only Claude reports it
   mode: AgentMode
   model: string | null
   effort: Effort | null
@@ -1046,6 +1051,19 @@ export type RenderImageFormat = z.infer<typeof RenderImageFormatSchema>
 
 const NonEmptyBytes = z.instanceof(Uint8Array).refine((b) => b.byteLength > 0, 'Empty image data')
 
+export interface ShaderPackInfo {
+  name: string
+  path: string
+}
+
+/** A shader pack's files as main reads them: the zip itself, or the files of a folder by path in it. */
+export interface ShaderPackFiles {
+  zip?: Uint8Array
+  files?: Record<string, Uint8Array>
+  /** The player's saved choices for the pack: the text of `<pack>.txt`, or ''. */
+  options: string
+}
+
 export const RenderCopyImageSchema = z.object({
   data: NonEmptyBytes
 })
@@ -1196,6 +1214,9 @@ export interface StudioApi {
     ): Promise<string>
     views(path: string): Promise<string[]> // the single views of a sheet.png, then the sheet itself
     reveal(path: string): Promise<void>
+    shaderPacks(): Promise<ShaderPackInfo[]> // the packs in the player's launchers, and those added here
+    readShaderPack(path: string): Promise<ShaderPackFiles>
+    addShaderPack(): Promise<ShaderPackInfo | null> // asks for a .zip; null when canceled
   }
   app: {
     report(s: AppState): void
@@ -1412,6 +1433,9 @@ export type Channel =
   | 'render:saveBuildPreview'
   | 'render:views'
   | 'render:reveal'
+  | 'render:shaderPacks'
+  | 'render:readShaderPack'
+  | 'render:addShaderPack'
   | 'app:report'
   | 'updater:get'
   | 'updater:check'

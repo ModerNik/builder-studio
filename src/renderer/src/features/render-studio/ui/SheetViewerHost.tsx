@@ -20,7 +20,7 @@ export function SheetViewerHost(): ReactElement | null {
     <Lightbox
       items={paths.map((path) => ({
         src: buildUrl(path, item.mtime ?? 0),
-        name: `${item.build} · ${item.labels?.[path] ?? renderLabel(path)}`,
+        name: `${path.startsWith(`builds/${item.build}/`) ? `${item.build} · ` : ''}${item.labels?.[path] ?? renderLabel(path)}`,
         meta: path.split('/out/').pop()
       }))}
       index={

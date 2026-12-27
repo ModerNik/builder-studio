@@ -1,3 +1,6 @@
+import type { Thread } from '@/features/agent-chat/model/agent'
+import { isShowRenders } from '@/features/agent-chat/model/steps'
+
 /** Set `chat: false` on any tab to hide the Chat dock, its toggle and its Ctrl+J shortcut on that tab. */
 export const BUILD_SCREENS = [
   { id: 'workspace', label: 'Workspace', group: 'core', chat: true },
@@ -20,6 +23,25 @@ export interface BuildScreen {
 }
 
 export const BUILD_ROUTE = /^\/build\/(.+?)(?:\/(review|log|ship|site|refs|variants))?$/
+
+/** The open build's name, or null on an app page. */
+export function routeBuild(pathname: string): string | null {
+  const name = BUILD_ROUTE.exec(pathname)?.[1]
+  return name ? decodeURIComponent(name) : null
+}
+
+/** The open build's own chat is about to show the renders an agent sent, as a card. */
+export const rendersInChat = (
+  pathname: string,
+  build: string,
+  threads: readonly Pick<Thread, 'build' | 'items'>[]
+): boolean =>
+  routeBuild(pathname) === build &&
+  threads.some(
+    (t) =>
+      t.build === build &&
+      t.items.some((i) => i.kind === 'tool' && i.result === undefined && isShowRenders(i.name))
+  )
 
 export function hasChatDock(
   currentBuild: string | null,

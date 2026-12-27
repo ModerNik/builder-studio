@@ -7,7 +7,7 @@ import type { CommandScope } from '@/shared/lib/commands'
 import { useWorkbench } from '../model/context'
 import { IconButton, type TabBadgeTone } from '@/shared/ui/common/parts'
 import { focusRing } from '@/shared/ui/common/styles'
-import { useModalFocus } from '@/shared/lib/focus'
+import { keepOpenForToast, useModalFocus } from '@/shared/lib/focus'
 
 export interface WorkbenchPanel extends DockPanelSpec {
   title: string
@@ -84,6 +84,7 @@ export function PanelSheet({
         <Dialog.Overlay className="workbench-scrim absolute inset-0 z-overlay bg-surface-scrim" />
         <Dialog.Content
           aria-describedby={undefined}
+          onInteractOutside={keepOpenForToast}
           {...modalFocus}
           className={cn(
             'workbench-sheet absolute inset-x-0 bottom-0 z-modal flex flex-col overflow-hidden border-t border-border-default bg-surface-panel shadow-lg outline-none',

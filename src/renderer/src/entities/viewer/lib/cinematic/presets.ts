@@ -1,7 +1,29 @@
 import type { RenderImageFormat } from '@shared/api'
+import type { PackDimension } from '../shaderpack/pack'
 
 export type PresetId =
-  'vanilla' | 'golden-hour' | 'midday' | 'twilight' | 'architectural' | 'cutout' | 'custom'
+  | 'golden-hour'
+  | 'midday'
+  | 'dawn'
+  | 'twilight'
+  | 'desert'
+  | 'frost'
+  | 'overcast'
+  | 'vanilla'
+  | 'architectural'
+  | 'pastel'
+  | 'neon'
+  | 'noir'
+  | 'blueprint'
+  | 'cutout'
+  | 'overworld'
+  | 'nether'
+  | 'end'
+  | 'custom'
+export type PresetGroup = 'daylight' | 'styled' | 'dimension'
+
+/** Which world the build stands in: picks the sky and light, and the folder a shader pack is read from. */
+export type Dimension = PackDimension
 
 export type BackdropMode = 'sky' | 'studio' | 'solid' | 'transparent'
 export type DofMode = 'off' | 'tilt-shift' | 'focus'
@@ -83,6 +105,7 @@ export const DEFAULT_SHEET_VIEWS: StudioCameraPreset[] = [
 ]
 
 export interface LookPresetSettings {
+  dimension: Dimension
   lightingMode: 'game' | 'sun' | 'flat'
   sunAzimuth: number
   sunElevation: number
@@ -116,6 +139,8 @@ export interface LookPresetSettings {
 
 export interface StudioSettings extends LookPresetSettings {
   preset: PresetId
+  /** Path of the shader pack that draws the scene instead of the studio's own look. */
+  shaderPack: string | null
   shotMode: ShotMode
   projection: 'isometric' | 'perspective'
   fov: number
@@ -135,12 +160,14 @@ export interface RenderPresetDefinition {
   id: Exclude<PresetId, 'custom'>
   name: string
   description: string
+  group: PresetGroup
   /** CSS gradient tokens for the preset swatch card (kept out of JSX hex literals). */
   swatch: string
   look: LookPresetSettings
 }
 
 const BASE_LOOK: LookPresetSettings = {
+  dimension: 'overworld',
   lightingMode: 'sun',
   sunAzimuth: 135,
   sunElevation: 45,
@@ -180,6 +207,7 @@ const makeLook = (overrides: Partial<LookPresetSettings>): LookPresetSettings =>
 export const RENDER_PRESETS: readonly RenderPresetDefinition[] = [
   {
     id: 'golden-hour',
+    group: 'daylight',
     name: 'Golden Hour',
     description: 'Low warm sun, long soft shadows, glowing lanterns & ACES filmic grade',
     swatch: 'linear-gradient(155deg, #273766 0%, #c86d4d 55%, #f4b170 100%)',
@@ -198,13 +226,14 @@ export const RENDER_PRESETS: readonly RenderPresetDefinition[] = [
       dofAperture: 0.35,
       exposure: 1.06,
       contrast: 0.08,
-      saturation: 0.1,
-      temperature: 0.14,
+      saturation: 0.24,
+      temperature: 0.3,
       vignette: 0.22
     })
   },
   {
     id: 'midday',
+    group: 'daylight',
     name: 'Midday Shaders',
     description: 'Crisp overhead sunlight, vivid sky dome, reflective water & rich AO',
     swatch: 'linear-gradient(155deg, #2b6fe8 0%, #7cb8ff 60%, #dceeff 100%)',
@@ -225,6 +254,7 @@ export const RENDER_PRESETS: readonly RenderPresetDefinition[] = [
   },
   {
     id: 'twilight',
+    group: 'daylight',
     name: 'Twilight Night',
     description: 'Starlit indigo sky, cool moonlight & warm glowing lanterns with bloom',
     swatch: 'linear-gradient(155deg, #070d20 0%, #1a2d5c 62%, #e89b48 100%)',
@@ -252,6 +282,7 @@ export const RENDER_PRESETS: readonly RenderPresetDefinition[] = [
   },
   {
     id: 'vanilla',
+    group: 'styled',
     name: 'Vanilla Game',
     description: 'Authentic Minecraft per-face shading and plains sky without cast shadows',
     swatch: 'linear-gradient(155deg, #6298ff 0%, #78a7ff 60%, #a9cbff 100%)',
@@ -276,6 +307,7 @@ export const RENDER_PRESETS: readonly RenderPresetDefinition[] = [
   },
   {
     id: 'architectural',
+    group: 'styled',
     name: 'Architectural',
     description: 'Clean studio backdrop, soft sculpted sun & subtle diorama Tilt-Shift',
     swatch: 'linear-gradient(155deg, #323743 0%, #22262f 55%, #16181f 100%)',
@@ -302,6 +334,7 @@ export const RENDER_PRESETS: readonly RenderPresetDefinition[] = [
   },
   {
     id: 'cutout',
+    group: 'styled',
     name: 'Studio Cutout',
     description: 'Transparent PNG with soft grounded drop shadow, ready for docs & sharing',
     swatch: 'repeating-conic-gradient(#3b3f4a 0% 25%, #272a33 0% 50%) 50% / 12px 12px',
@@ -316,8 +349,275 @@ export const RENDER_PRESETS: readonly RenderPresetDefinition[] = [
       contrast: 0.04,
       saturation: 0.04
     })
+  },
+  {
+    id: 'dawn',
+    group: 'daylight',
+    name: 'Misty Dawn',
+    description: 'First light through thick morning haze, long shadows & a soft cool grade',
+    swatch: 'linear-gradient(155deg, #5a6a92 0%, #d9a08c 60%, #f3d3b4 100%)',
+    look: makeLook({
+      sunAzimuth: 95,
+      sunElevation: 8,
+      sunIntensity: 1.05,
+      aoStrength: 1,
+      fog: true,
+      fogDensity: 0.75,
+      emissiveGlow: 1.2,
+      emissiveLights: true,
+      bloomStrength: 0.5,
+      bloomRadius: 0.75,
+      exposure: 1.08,
+      contrast: -0.04,
+      saturation: -0.04,
+      temperature: -0.04,
+      vignette: 0.14
+    })
+  },
+  {
+    id: 'desert',
+    group: 'daylight',
+    name: 'Desert Heat',
+    description: 'Scorching high sun, hard shadows, sandy haze & a sun-bleached warm grade',
+    swatch: 'linear-gradient(155deg, #4d8fd6 0%, #e9c98d 62%, #d99a4e 100%)',
+    look: makeLook({
+      sunAzimuth: 165,
+      sunElevation: 40,
+      sunIntensity: 1.15,
+      aoStrength: 1.3,
+      backdrop: 'studio',
+      bgColor: '#d6b483',
+      groundShadowOpacity: 0.42,
+      fog: true,
+      fogDensity: 0.4,
+      emissiveGlow: 0.4,
+      exposure: 1.08,
+      contrast: 0.1,
+      saturation: 0.02,
+      temperature: 0.26,
+      vignette: 0.14
+    })
+  },
+  {
+    id: 'frost',
+    group: 'daylight',
+    name: 'Winter Frost',
+    description: 'Low pale sun, icy blue shadows & a crisp desaturated grade',
+    swatch: 'linear-gradient(155deg, #6f95c4 0%, #c9dcef 62%, #f4f9ff 100%)',
+    look: makeLook({
+      sunAzimuth: 200,
+      sunElevation: 26,
+      sunIntensity: 0.95,
+      aoStrength: 1,
+      fog: true,
+      fogDensity: 0.5,
+      emissiveGlow: 1.1,
+      bloomStrength: 0.3,
+      exposure: 1.12,
+      contrast: 0.04,
+      saturation: -0.14,
+      temperature: -0.3,
+      vignette: 0.1
+    })
+  },
+  {
+    id: 'overcast',
+    group: 'daylight',
+    name: 'Overcast',
+    description: 'Even light under a gray sky: soft shadows that show form and texture',
+    swatch: 'linear-gradient(155deg, #7d8894 0%, #aab3bd 60%, #c9d0d6 100%)',
+    look: makeLook({
+      sunAzimuth: 150,
+      sunElevation: 62,
+      sunIntensity: 0.6,
+      aoStrength: 1.5,
+      aoRadius: 0.9,
+      backdrop: 'solid',
+      bgColor: '#aab3bd',
+      groundShadowOpacity: 0.16,
+      fog: true,
+      fogDensity: 0.45,
+      emissiveGlow: 1.2,
+      exposure: 1.08,
+      contrast: -0.02,
+      saturation: -0.12,
+      temperature: -0.05,
+      vignette: 0.12
+    })
+  },
+  {
+    id: 'pastel',
+    group: 'styled',
+    name: 'Pastel Diorama',
+    description: 'Toy-like miniature on a warm paper backdrop with Tilt-Shift blur',
+    swatch: 'linear-gradient(155deg, #f3e6dc 0%, #e5cfc4 55%, #cfd8e6 100%)',
+    look: makeLook({
+      sunAzimuth: 125,
+      sunElevation: 50,
+      sunIntensity: 1,
+      aoStrength: 0.9,
+      backdrop: 'studio',
+      bgColor: '#dcc9bd',
+      groundShadowOpacity: 0.2,
+      waterSheen: 0.4,
+      emissiveGlow: 0.7,
+      dofMode: 'tilt-shift',
+      dofAperture: 0.45,
+      exposure: 1.2,
+      contrast: -0.16,
+      saturation: 0.06,
+      temperature: 0.05
+    })
+  },
+  {
+    id: 'neon',
+    group: 'styled',
+    name: 'Neon Night',
+    description: 'Near-black night where every light block blooms, with punchy color',
+    swatch: 'linear-gradient(155deg, #05040d 0%, #3a1366 55%, #ff4fa3 100%)',
+    look: makeLook({
+      sunAzimuth: 240,
+      sunElevation: -12,
+      sunIntensity: 0.4,
+      aoStrength: 1.4,
+      backdrop: 'studio',
+      bgColor: '#120b22',
+      groundShadowOpacity: 0.5,
+      waterSheen: 1,
+      emissiveGlow: 2.5,
+      emissiveLights: true,
+      bloomStrength: 1.1,
+      bloomRadius: 0.85,
+      exposure: 1.1,
+      contrast: 0.2,
+      saturation: 0.34,
+      temperature: -0.12,
+      vignette: 0.36
+    })
+  },
+  {
+    id: 'noir',
+    group: 'styled',
+    name: 'Noir',
+    description: 'Black and white with a hard side light, deep contrast & a heavy vignette',
+    swatch: 'linear-gradient(155deg, #0c0c0d 0%, #6d6d70 58%, #e9e9ea 100%)',
+    look: makeLook({
+      sunAzimuth: 80,
+      sunElevation: 24,
+      sunIntensity: 1.5,
+      aoStrength: 1.6,
+      backdrop: 'studio',
+      bgColor: '#2a2a2c',
+      groundShadowOpacity: 0.6,
+      emissiveGlow: 1.2,
+      bloomStrength: 0.3,
+      contrast: 0.32,
+      saturation: -1,
+      vignette: 0.42
+    })
+  },
+  {
+    id: 'blueprint',
+    group: 'styled',
+    name: 'Blueprint',
+    description: 'Flat unlit blocks on drafting blue, for plans, elevations & contact sheets',
+    swatch: 'linear-gradient(155deg, #123a78 0%, #1d4f9c 60%, #2f68bd 100%)',
+    look: makeLook({
+      lightingMode: 'flat',
+      shadowMapSize: 2048,
+      aoStrength: 1.6,
+      aoRadius: 0.5,
+      backdrop: 'solid',
+      bgColor: '#1d4f9c',
+      groundShadow: false,
+      waterSheen: 0,
+      emissiveGlow: 0,
+      bloomStrength: 0,
+      toneMapping: 'linear',
+      exposure: 1,
+      contrast: 0.02,
+      saturation: -0.35,
+      temperature: -0.2
+    })
+  },
+  {
+    id: 'overworld',
+    group: 'dimension',
+    name: 'Overworld',
+    description: 'Clear morning on the surface: blue sky, warm sun & light haze',
+    swatch: 'linear-gradient(155deg, #3f7fe6 0%, #a9d0ff 58%, #6d9c4a 100%)',
+    look: makeLook({
+      sunAzimuth: 130,
+      sunElevation: 36,
+      sunIntensity: 1.15,
+      fog: true,
+      fogDensity: 0.3,
+      emissiveGlow: 0.8,
+      temperature: 0.05,
+      vignette: 0.1
+    })
+  },
+  {
+    id: 'nether',
+    group: 'dimension',
+    name: 'The Nether',
+    description: 'Lava light from below, thick red haze & glowing blocks under a dark ceiling',
+    swatch: 'linear-gradient(155deg, #1d0504 0%, #7a1f0d 58%, #ff7a2a 100%)',
+    look: makeLook({
+      dimension: 'nether',
+      sunAzimuth: 140,
+      sunElevation: 58,
+      sunIntensity: 0.8,
+      aoStrength: 1.4,
+      aoRadius: 0.8,
+      groundShadowOpacity: 0.4,
+      fog: true,
+      fogDensity: 0.7,
+      emissiveGlow: 2.1,
+      emissiveLights: true,
+      bloomStrength: 0.7,
+      bloomRadius: 0.7,
+      exposure: 1.12,
+      contrast: 0.1,
+      saturation: 0.08,
+      temperature: 0.12,
+      vignette: 0.32
+    })
+  },
+  {
+    id: 'end',
+    group: 'dimension',
+    name: 'The End',
+    description: 'Pale light in a violet void with faint stars all around',
+    swatch: 'linear-gradient(155deg, #07050d 0%, #33264a 60%, #d9dba0 100%)',
+    look: makeLook({
+      dimension: 'end',
+      sunAzimuth: 150,
+      sunElevation: 52,
+      sunIntensity: 0.95,
+      aoStrength: 1.3,
+      aoRadius: 0.8,
+      groundShadow: false,
+      fog: true,
+      fogDensity: 0.4,
+      emissiveGlow: 1.8,
+      emissiveLights: true,
+      bloomStrength: 0.55,
+      bloomRadius: 0.6,
+      exposure: 1.1,
+      contrast: 0.1,
+      saturation: -0.04,
+      temperature: -0.06,
+      vignette: 0.3
+    })
   }
 ] as const
+
+export const PRESET_GROUPS: readonly (readonly [PresetGroup, string])[] = [
+  ['daylight', 'Daylight'],
+  ['styled', 'Styled'],
+  ['dimension', 'Dimensions']
+]
 
 export function getPreset(id: Exclude<PresetId, 'custom'>): RenderPresetDefinition {
   return RENDER_PRESETS.find((p) => p.id === id) ?? RENDER_PRESETS[0]
@@ -326,6 +626,7 @@ export function getPreset(id: Exclude<PresetId, 'custom'>): RenderPresetDefiniti
 export function defaultStudioSettings(): StudioSettings {
   return {
     preset: 'golden-hour',
+    shaderPack: null,
     ...RENDER_PRESETS[0].look,
     shotMode: 'single',
     projection: 'isometric',

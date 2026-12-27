@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('electron', () => ({
+  app: { getPath: (name: string) => join(mocks.workspace, name) },
   clipboard: { write: mocks.clipboardWrite },
   ClipboardItem: class {
     constructor(public items: Record<string, unknown>) {
@@ -50,7 +51,7 @@ vi.mock('electron', () => ({
 }))
 
 vi.mock('../app/settings', () => ({
-  resolved: () => ({ workspace: mocks.workspace })
+  resolved: () => ({ workspace: mocks.workspace, schematics: '' })
 }))
 
 import { registerRender } from './render'
@@ -236,5 +237,51 @@ describe('render IPC handlers', () => {
     // a sheet saved later from Render Studio has no single views
     at('sheet.png', 20_000)
     expect(await views(`${rel}/sheet.png`)).toEqual([`${rel}/sheet.png`])
+  })
+
+  it('lists the packs of the launchers and reads only those', async () => {
+    const packs = join(root, 'appData', '.minecraft', 'shaderpacks')
+    const profile = join(root, 'appData', 'ModrinthApp', 'profiles', 'main', 'shaderpacks')
+    mkdirSync(join(packs, 'Folder', 'shaders', 'lib'), { recursive: true })
+    mkdirSync(join(packs, 'Not a pack'))
+    mkdirSync(profile, { recursive: true })
+    writeFileSync(join(packs, 'Folder', 'shaders', 'lib', 'a.glsl'), 'a')
+    writeFileSync(join(packs, 'Folder', 'secret.txt'), 'outside shaders/')
+    writeFileSync(join(packs, 'Zipped.zip'), 'old')
+    utimesSync(join(packs, 'Zipped.zip'), 1, 1)
+    writeFileSync(join(profile, 'Zipped.zip'), 'new')
+    writeFileSync(join(profile, 'Zipped.zip.txt'), 'BLOOM=false')
+    writeFileSync(join(root, 'other.zip'), 'elsewhere')
+
+    const list = (await handlers.get('render:shaderPacks')!(undefined)) as { path: string }[]
+    expect(list.filter((p) => p.path.startsWith(root))).toEqual([
+      { name: 'Folder', path: join(packs, 'Folder') },
+      { name: 'Zipped', path: join(profile, 'Zipped.zip') }
+    ])
+
+    const read = handlers.get('render:readShaderPack')!
+    const zip = (await read(join(profile, 'Zipped.zip'))) as { zip: Uint8Array; options: string }
+    expect([Buffer.from(zip.zip).toString(), zip.options]).toEqual(['new', 'BLOOM=false'])
+    const folder = (await read(join(packs, 'Folder'))) as { files: Record<string, Uint8Array> }
+    expect(Object.keys(folder.files)).toEqual(['shaders/lib/a.glsl'])
+    await expect(read(join(root, 'other.zip'))).rejects.toThrow('no longer there')
+  })
+
+  it('adds a pack that is then the one listed under its name', async () => {
+    const packs = join(root, 'appData', '.minecraft', 'shaderpacks')
+    mkdirSync(packs, { recursive: true })
+    writeFileSync(join(packs, 'Mine.zip'), 'launcher')
+    const from = join(root, 'Mine.zip')
+    writeFileSync(from, 'added')
+    utimesSync(from, 1, 1)
+    utimesSync(join(packs, 'Mine.zip'), 2, 2)
+    mocks.showOpenDialog.mockResolvedValue({ canceled: false, filePaths: [from] })
+
+    const added = (await handlers.get('render:addShaderPack')!(undefined)) as { path: string }
+    expect(added).toEqual({ name: 'Mine', path: join(root, 'userData', 'shaderpacks', 'Mine.zip') })
+    const { zip } = (await handlers.get('render:readShaderPack')!(added.path)) as {
+      zip: Uint8Array
+    }
+    expect(Buffer.from(zip).toString()).toBe('added')
   })
 })

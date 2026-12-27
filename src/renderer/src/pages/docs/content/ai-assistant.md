@@ -66,9 +66,18 @@ The model button in the message box (or `/model`) opens one picker for all of th
 You can change them while the assistant works. With Claude, **Reasoning** and **Speed** apply to the
 running turn right away, and another model takes over with your next message, even one that steers the turn. With the
 other providers changes apply from the next turn. Each provider remembers its last choice.
-A thread stays with the provider it started on: picking another one opens a new thread and takes your
-unsent message along. The earlier thread stays in the thread picker. Ollama has no reasoning or speed
-setting and uses the model chosen in Settings.
+Ollama has no reasoning or speed setting and uses the model chosen in Settings.
+
+You can also pick a model of another provider in a running thread. The thread stays the same, and the new
+model takes over with your next message:
+
+- It gets the conversation so far: your messages, the replies, plans, answered questions and short notes on
+  the tool work. A long conversation is shortened, keeping your first request and the newest messages.
+- Attached images, reasoning and full tool output are not handed over. The build's files are, because every
+  provider works in the same folder.
+- Wait for the turn to finish, or stop it, before you switch.
+- Rewind, fork and edit work for the messages since the last switch. Rewind to the first of them to get back to
+  the conversation as it was before the switch.
 
 ### Questions in chat
 
@@ -81,28 +90,43 @@ The assistant waits for your response even in **Auto**.
 
 ### Permission modes
 
-| Mode             | Behavior                                                                                                                    |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| **Manual**       | Asks before each edit and command                                                                                           |
-| **Accept edits** | Runs edits and commands without asking                                                                                      |
-| **Auto**         | Claude may ask before risky calls. Codex and Ollama run commands and edits within the sandbox without approval prompts      |
-| **Plan**         | Plans first and asks before it edits. **Implement plan** switches the thread to **Auto** and starts the work                |
+| Mode             | Behavior                                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------------------ |
+| **Manual**       | Asks before each edit and command                                                                            |
+| **Accept edits** | Runs edits and commands without asking                                                                       |
+| **Auto**         | Runs edits and commands without asking. Codex and Ollama stay inside their sandbox                           |
+| **Plan**         | Plans first and asks before it edits. **Implement plan** switches the thread to **Auto** and starts the work |
 
 **Shift Tab** in the input cycles modes.
 
 ### Permission cards
 
-In **Manual** mode the assistant asks before every tool call except reads and the
-[studio tools](#studio-tools) not marked "asks first". Each ask is a card:
+A card asks you before a call runs. This is when one appears:
 
-- **Allow**: this call only.
-- **Always**: stores a rule such as `Bash(python builds/x/build.py check)` under `agentAllow.<build>` in
+| Call                                                                                 | Manual | Accept edits | Auto | Plan |
+| ------------------------------------------------------------------------------------ | ------ | ------------ | ---- | ---- |
+| Claude: an edit, a command or another tool, except reads                             | Card   | No           | No   | Card |
+| Claude: `git push`, a delete outside `builds/*/out/` or a path outside the workspace | Card   | No           | No   | Card |
+| Codex and Ollama: a command or edit that Codex wants approved                        | Card   | n/a          | No   | No   |
+| Codex and Ollama: a request from one of your MCP servers                             | Card   | n/a          | Card | Card |
+| A [studio tool](#studio-tools) marked "asks first"                                   | Card   | No           | No   | Card |
+| `add_ref` with the web address of an image; the card shows the full address          | Card   | Card         | No   | Card |
+| `add_ref` with an image file from outside the workspace or on a network share        | Card   | Card         | Card | Card |
+
+The other studio tools run without a card. Plans and [questions](#questions-in-chat) wait for you in every mode.
+Calls that your own Claude settings allow run without a card, except those in the second row and `add_ref`.
+Antigravity decides for itself when to ask, also for the studio tools; its requests show here as cards too.
+
+- **Allow once**: this call only.
+- **Allow and switch to Auto** (Claude only): this call, then the thread goes on in **Auto**.
+- **Always** (Claude only): stores a rule such as `Bash(python builds/x/build.py check)` under `agentAllow.<build>` in
   `settings.json`. Bash rules match a command prefix and never a chained command (`;`, `&`, `|`, `<`,
-  `>`, backticks, `$(` or a newline end the match).
+  `>`, backticks, `$(` or a newline end the match). A rule for a studio tool covers only this build:
+  the same tool on another build asks again.
 - **Deny**.
 
-Some calls ask every time and never offer **Always**: `git push`, deletes outside `builds/*/out/`, and
-any path outside the workspace. Your own `~/.claude/settings.json` deny rules still apply. Changing
+`git push`, deletes outside `builds/*/out/`, any path outside the workspace and `add_ref` with a web address
+never offer **Always**. Your own `~/.claude/settings.json` deny rules still apply. Changing
 the workspace clears all Always rules.
 
 ### Transcript
@@ -116,6 +140,8 @@ show a diff. A subagent has its own row with its steps inside.
   see the work again.
 - Renders appear inside the answer, next to the text about them. Click one to page through all of the
   answer's pictures full size.
+- Images the assistant looks at while it works show as thumbnails under its steps. Click one to open it
+  full size.
 - Every `build.py` run gets a **job card**: version, seconds, lint, block changes, and the **3D view**,
   **Compare**, **Review** and **Sheet** buttons.
 
@@ -125,11 +151,19 @@ show a diff. A subagent has its own row with its steps inside.
   other builds while they run; when a build you don't have open wants to show a version or needs a
   review, a notification offers to open it. Your AI plan's limits still apply.
 - Up to 4 idle threads keep a live session; starting another thread closes the oldest beyond that, and it resumes when you
-  write to it. A warning appears when two threads work on the same
+  write to it. A thread whose background work still runs stays open.
+- Changing a Minecraft setting, a tool, or a program or folder location in Settings closes every idle session.
+  If that ends background work, a note in the chat or variant says so.
+- A warning appears when two threads work on the same
   build, since their edits can collide.
-- The thread picker lists this build's stored **sessions** from every provider. Open one to read and continue it,
-  **Fork** it to try another direction, **Rename** it, or **Close** a thread (the session stays in the
-  list). **+** starts a new thread.
+- The thread picker lists this build's threads from every provider. Open one to read and continue it. Its **⋯**
+  menu has **Rename**, **Fork** (a copy to try another direction) and **Delete** or **Archive**. **+** starts a new
+  thread, and **All projects** shows the threads of every build.
+- Each thread shows its status: **Approval** or **Input** (it needs you), **Working**, **Waiting** (the turn ended but
+  a background task still runs), **Failed**, or **Done** until you look at the result. Otherwise it shows the time of
+  its last activity.
+- The check mark **settles** a thread you are done with: it moves to the **Settled** section, and nothing is deleted.
+  Write to it again to bring it back. Threads never settle on their own.
 
 ### Context usage
 
@@ -138,9 +172,10 @@ red from 90%, and “–” until the provider reports it. Click it for the deta
 
 ### Usage limits
 
-The gauge button next to **Chat** shows how much of your plans you have left, for every connected
+The bar chart button next to **Chat** shows how much of your plans you have left, for every connected
 provider, and when each limit resets. It appears once a provider is connected and gets an amber dot
 when a limit has 25% left and a red one at 10%. Claude and Codex report limits; Antigravity and Ollama do not.
+If a provider does not answer, its last numbers stay with a note that they could not be refreshed.
 
 ### Chat commands
 
@@ -198,9 +233,9 @@ The embedded assistant gets an MCP server named `studio`. Ask in plain words, an
 | `ask_questions(questions)`    | Opens a quiz in the current chat and waits for your answers                                                             |
 | `request_review(...)`         | Opens Review and waits; returns the saved round when you send it                                                        |
 | `log_round(build, markdown)`  | Appends a `### Round N` gist to DESIGN.md (asks first)                                                                  |
-| `write_brief(build, brief)`   | Replaces the brief in DESIGN.md and goes on in the same thread                                                          |
+| `write_brief(build, brief)`   | Replaces the brief in DESIGN.md and goes on in the same thread (asks first if there is a brief already)                 |
 | `list_refs(build)`            | Lists the References board                                                                                              |
-| `add_ref(build, ...)`         | Adds an image (a local file or a public web address, up to 25 MB), a link or a note                                     |
+| `add_ref(build, ...)`         | Adds an image (a local file or a public web address, up to 25 MB; [may ask](#permission-cards)), a link or a note       |
 | `update_ref(build, id, ...)`  | Changes an item's note, link address or image title                                                                     |
 | `remove_ref(build, id)`       | Removes an item; its image goes to the Recycle Bin (asks first)                                                         |
 | `list_worlds()`               | Lists your Minecraft worlds                                                                                             |
@@ -211,7 +246,7 @@ The embedded assistant gets an MCP server named `studio`. Ask in plain words, an
 | `message_variant(build, ...)` | Sends a follow-up to a variant that is not running (asks first)                                                         |
 | `stop_variants(build, ...)`   | Stops one variant or all of them                                                                                        |
 
-"Asks first" means a [permission card](#permission-cards) in **Manual** mode. **Auto** and **Accept edits** run
+"Asks first" means a [permission card](#permission-cards) in **Manual** and **Plan** mode. **Auto** and **Accept edits** run
 the tool without a card.
 
 Antigravity gets its tools through the localhost companion server for

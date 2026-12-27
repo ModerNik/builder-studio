@@ -25,6 +25,11 @@ export function quietOpeningFocus(doc: Document): void {
   doc.addEventListener('keydown', (e) => e.key === 'Tab' && clear(), true)
 }
 
+/** A modal's onInteractOutside: a toast is often about what the modal just did, so using it does not leave the modal. */
+export function keepOpenForToast(e: Event): void {
+  if ((e.target as Element).closest('[data-sonner-toaster]')) e.preventDefault()
+}
+
 type AutoFocus = {
   onOpenAutoFocus?: (e: Event) => void
   onCloseAutoFocus?: (e: Event) => void

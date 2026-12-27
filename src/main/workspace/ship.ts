@@ -1,5 +1,5 @@
 // A ship job's `full` finalizes into a staging folder (MCB_SCHEMATICS) so nothing reaches the destination
-// until verify passes and finalizeStaged copies it.
+// until the job succeeds and finalizeStaged copies it.
 import { execFile } from 'child_process'
 import { constants, copyFileSync, existsSync, mkdirSync } from 'fs'
 import { access, stat } from 'fs/promises'

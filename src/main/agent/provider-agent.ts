@@ -1,4 +1,6 @@
 import { join } from 'path'
+import { z } from 'zod'
+import { SessionRefSchema } from '@shared/api'
 import type {
   AgentCapabilities,
   AgentCommand,
@@ -27,15 +29,20 @@ import { claudePrerequisites, ollamaModels, providerExecutable } from './provide
 import { CliLogin, signedIn } from './provider-setup'
 import { findAntigravity, findCodex, findGitBash } from '../runtime/detect'
 import { AntigravityAgent } from './antigravity-agent'
-import { CAPABILITIES, PROVIDERS } from '@shared/constants'
+import { CAPABILITIES, PROVIDERS, switchNote } from '@shared/constants'
 import { AgentCheckpoints, type CheckpointPlan } from './agent-checkpoints'
 import { ToolOutputStore } from './tool-output'
+import { ChatLinks, stripHandoff, withHandoff } from './handoff'
 
 const MAX_IDLE = 4 // idle sessions kept live; working ones are never limited
 export type Service = AgentService | CodexAgent | AntigravityAgent
 const working = (s: AgentState): boolean => s.status === 'running' || s.status === 'starting'
+const typed = <M extends AgentMsg | AgentRewindPoint>(m: M): M =>
+  'text' in m && (!('type' in m) || m.type === 'user') ? { ...m, text: stripHandoff(m.text!) } : m
+/** Where the next older page starts; a chat that changed provider goes on in the session before it. */
+const PageCursor = z.object({ ref: SessionRefSchema, cursor: z.string().nullable() })
 
-/** Every thread runs on the provider it started with, whichever one is selected for new threads. */
+/** A thread runs on its own provider, whichever one is selected for new threads, until a send hands it over. */
 export class ProviderAgent {
   private cliLogin = new CliLogin()
   // one per provider, made when first needed. They never send: they own Codex sign-in, stored sessions and models
@@ -44,7 +51,11 @@ export class ProviderAgent {
   private threads = new Map<string, Service>()
   private checkpoints: AgentCheckpoints
   private rewinding = new Set<string>()
+  private stopped = new Set<string>() // threads where the user pressed Stop since their last steer began
   private toolOutputs: ToolOutputStore
+  private links: ChatLinks
+  // per thread, the session its new one takes over from, and the new one once it has an id
+  private handoffs = new Map<string, { from: SessionRef; id?: string }>()
 
   constructor(
     private d: AgentDeps,
@@ -52,6 +63,7 @@ export class ProviderAgent {
     private openAuth: (url: string) => Promise<void>
   ) {
     this.checkpoints = new AgentCheckpoints({ storeDir: join(home, 'checkpoints') })
+    this.links = new ChatLinks(join(home, 'chat-links.json'))
     void this.checkpoints.recoverInterruptedRestores().catch(() => undefined)
     this.toolOutputs = new ToolOutputStore({
       spillDir: join(home, 'tool-outputs'),
@@ -111,6 +123,11 @@ export class ProviderAgent {
           // a turn that ended normally has already finished its capture
           if (wasWorking && !working(state)) this.checkpoints.cancel(thread)
           wasWorking = working(state)
+          const handoff = this.handoffs.get(thread)
+          if (handoff && !handoff.id && state.sessionId) {
+            handoff.id = state.sessionId
+            this.links.set(state.sessionId, handoff.from)
+          }
         }
         const out =
           ch === 'agent:msg'
@@ -126,8 +143,9 @@ export class ProviderAgent {
       null,
       thread
         ? async (session, turn, more) => {
-            await this.checkpoints.finish(thread, session, turn)
-            if (more && service.state.build) await this.capture(thread, service.state.build)
+            if (turn) await this.checkpoints.finish(thread, session, turn)
+            if (more && service.state.build && !this.checkpoints.capturing(thread))
+              await this.capture(thread, service.state.build)
           }
         : undefined
     )
@@ -226,6 +244,16 @@ export class ProviderAgent {
     const holder = a.resume && this.liveIn(a.resume.id)
     if (holder && holder !== thread)
       throw new Error('This session is already open in another thread. Switch to that thread.')
+    const from = a.handoff ?? (a.resume && this.links.continued(a.resume.id) ? a.resume : undefined)
+    if (from) {
+      if (isCompact) throw new Error('Send a message first: this model has nothing to compact yet.')
+      a = await this.handOver(from, a)
+      const live = this.threads.get(thread)
+      if (live && working(live.state))
+        throw new Error('Wait for the current turn to finish before switching the provider.')
+      this.close(thread)
+      this.handoffs.set(thread, { from })
+    }
     let s = this.threads.get(thread)
     if (s && s.state.provider !== a.provider) {
       if (s.state.sessionId) throw new Error('This thread belongs to another provider.')
@@ -234,12 +262,13 @@ export class ProviderAgent {
     }
     if (s && a.steer && working(s.state)) {
       if (isCompact) throw new Error('Wait for the current turn to finish before compacting.')
+      this.stopped.delete(thread)
       try {
         await s.steer({ ...a, steer: a.steer })
         return undefined
       } catch (e) {
-        // the turn ended first: the message starts the next one
-        if (s.state.status !== 'idle') throw e
+        // the turn ended first: the message starts the next one, unless the user pressed Stop
+        if (s.state.status !== 'idle' || this.stopped.has(thread)) throw e
       }
     }
     if (s && working(s.state)) {
@@ -263,8 +292,34 @@ export class ProviderAgent {
       return await s.send(a)
     } catch (e) {
       this.checkpoints.cancel(thread)
+      if (from) {
+        const undelivered = this.handoffs.get(thread)?.id
+        if (undelivered) this.links.set(undelivered, undefined)
+        this.close(thread) // left open, its later state events would move the chat to that session
+      }
       throw e
     }
+  }
+  /** The first message of a new session that takes over from `from`, with the conversation in it. */
+  private async handOver(from: SessionRef, a: AgentSend): Promise<AgentSend> {
+    this.assertIdleSession(from, 'switching the provider')
+    const source = (await this.primaryOf(from.provider).sessions(a.build)).find(
+      (s) => s.id === from.id
+    )
+    if (!source) throw new Error('This conversation does not belong to the open build.')
+    return {
+      ...a,
+      resume: null,
+      handoff: undefined,
+      title: source.title,
+      text: withHandoff(a.text, await this.chat(from), from.provider)
+    }
+  }
+  /** The whole chat, from its first provider on; an earlier part its provider dropped is skipped. */
+  private async chat(ref: SessionRef): Promise<AgentMsg[]> {
+    const from = this.links.from(ref.id)
+    const earlier = from ? await this.chat(from).catch(() => []) : []
+    return [...earlier, ...(await this.primaryOf(ref.provider).history(ref.id))]
   }
   /** Records the build's files before a turn. */
   private capture(thread: string, build: string): Promise<void> {
@@ -274,17 +329,22 @@ export class ProviderAgent {
     return this.checkpoints.start(thread, this.d.settings().workspace, build, isolated)
   }
   private makeRoom(): void {
-    const idle = [...this.threads].filter(([, t]) => t.state.status === 'idle' && !t.backgroundWork)
+    const idle = [...this.threads].filter(
+      ([, t]) => t.state.status === 'idle' && !t.state.background
+    )
     for (const [id] of idle.slice(0, Math.max(0, idle.length - MAX_IDLE))) this.close(id)
   }
   async interrupt(thread: string): Promise<void> {
+    this.stopped.add(thread)
     await this.threads.get(thread)?.interrupt()
   }
   /** Ends the thread's live session; it stays resumable. */
   close(thread: string): void {
+    this.threads.get(thread)?.close() // may still record a complete turn
     this.checkpoints.cancel(thread)
-    this.threads.get(thread)?.close()
     this.threads.delete(thread)
+    this.handoffs.delete(thread)
+    this.stopped.delete(thread)
   }
   closeBuild(build: string): void {
     for (const [id, t] of [...this.threads]) if (t.state.build === build) this.close(id)
@@ -347,17 +407,19 @@ export class ProviderAgent {
     if (!s) throw new Error('Send a message first: MCP servers start with the session.')
     return s.mcpToggle(name, enabled)
   }
-  /** Every provider's sessions; one unreadable list does not hide the others. */
+  /** Every provider's sessions, a chat that changed provider once; one unreadable list does not hide the others. */
   async sessions(build: string): Promise<AgentSession[]> {
     const lists = await Promise.allSettled(PROVIDERS.map((p) => this.primaryOf(p).sessions(build)))
     const read = lists.flatMap((l) => (l.status === 'fulfilled' ? l.value : []))
     const failed = lists.find((l) => l.status === 'rejected')
     if (!read.length && failed) throw failed.reason
-    return read.sort((a, b) => b.modified - a.modified)
+    const links = this.links.all()
+    const continued = new Set(read.map((s) => links[s.id]?.id))
+    return read.filter((s) => !continued.has(s.id)).sort((a, b) => b.modified - a.modified)
   }
   async history(ref: SessionRef): Promise<AgentMsg[]> {
     const msgs = await this.primaryOf(ref.provider).history(ref.id)
-    return this.toolOutputs.compactMessages(msgs, {
+    return this.toolOutputs.compactMessages(msgs.map(typed), {
       scope: `session:${ref.provider}:${ref.id}`,
       sessionRef: ref
     })
@@ -366,13 +428,42 @@ export class ProviderAgent {
     ref: SessionRef,
     opts?: { cursor?: string | null; limit?: number }
   ): Promise<HistoryPage> {
-    const page = await this.primaryOf(ref.provider).historyPage(ref.id, opts)
-    return {
-      ...page,
-      messages: this.toolOutputs.compactMessages(page.messages, {
-        scope: `session:${ref.provider}:${ref.id}`,
-        sessionRef: ref
+    const at = opts?.cursor
+      ? PageCursor.parse(JSON.parse(opts.cursor))
+      : { ref, cursor: null as string | null }
+    const earlier = at.ref.id !== ref.id
+    let page: HistoryPage
+    try {
+      page = await this.primaryOf(at.ref.provider).historyPage(at.ref.id, {
+        ...opts,
+        cursor: at.cursor
       })
+    } catch (e) {
+      if (!earlier) throw e
+      const text = `Earlier messages could not be loaded: ${e instanceof Error ? e.message : String(e)}`
+      const note: AgentMsg = { type: 'note', id: `missing:${at.ref.id}`, text }
+      return { messages: [note], cursor: null, hasMore: false }
+    }
+    const from = page.hasMore ? undefined : this.links.from(at.ref.id)
+    const next = page.hasMore
+      ? { ref: at.ref, cursor: page.cursor }
+      : from && { ref: from, cursor: null }
+    const messages = this.toolOutputs.compactMessages(page.messages.map(typed), {
+      scope: `session:${at.ref.provider}:${at.ref.id}`,
+      sessionRef: at.ref
+    })
+    return {
+      messages: [
+        ...(from && from.provider !== at.ref.provider
+          ? [switchNote(at.ref.id, at.ref.provider)]
+          : []),
+        // turns are rewound and forked in the session that holds them, and that is no longer this one
+        ...(earlier
+          ? messages.map((m) => (m.type === 'user' ? { ...m, point: undefined } : m))
+          : messages)
+      ],
+      cursor: next ? JSON.stringify(next) : null,
+      hasMore: !!next
     }
   }
   readToolOutput(id: string, opts?: { offset?: number; limit?: number }): Promise<ToolOutputChunk> {
@@ -393,6 +484,7 @@ export class ProviderAgent {
         ? await primary.rewindPoints(ref.id).catch(() => null)
         : null
     const id = await primary.fork(ref.id, tag, point)
+    if (!tag.includes('#')) this.links.set(id, this.links.from(ref.id))
     if (sourcePoints?.length) {
       const forkedPoints = await primary.rewindPoints(id).catch(() => null)
       if (forkedPoints && forkedPoints.length === sourcePoints.length) {
@@ -415,7 +507,7 @@ export class ProviderAgent {
     if (!capabilities.rewind)
       throw new Error('Rewinding conversations is unavailable for this provider.')
     this.assertIdleSession(ref)
-    const points = await this.primaryOf(ref.provider).rewindPoints(ref.id)
+    const points = (await this.primaryOf(ref.provider).rewindPoints(ref.id)).map(typed)
     if (!build || !capabilities.checkpoints || !points.length) return points
     const statusByTurn = await this.checkpoints.describeTurns(
       this.d.settings().workspace,
@@ -527,7 +619,12 @@ export class ProviderAgent {
             .catch(() => undefined)
         }
       }
-      return id ? { provider: ref.provider, id } : null
+      const from = this.links.from(ref.id)
+      if (id) this.links.set(id, from)
+      else if (from) this.links.reopen(from.id)
+      // before the first turn of a chat that changed provider comes the session it took over from
+      if (id) return { provider: ref.provider, id }
+      return from ? { provider: from.provider, id: from.id } : null
     } finally {
       this.rewinding.delete(build)
     }
@@ -540,6 +637,10 @@ export class ProviderAgent {
     await this.primaryOf(ref.provider).remove(ref.id)
     this.toolOutputs.clearScope(`session:${ref.provider}:${ref.id}`)
     await this.checkpoints.removeSession(ref.id).catch(() => undefined)
+    const from = this.links.from(ref.id)
+    this.links.set(ref.id, undefined)
+    // the rest of the chat goes too, unless a fork still continues it or it was opened again
+    if (from && !from.reopened && !this.links.continued(from.id)) await this.remove(from)
   }
   models(provider: Provider): Promise<AgentModel[]> {
     return this.primaryOf(provider).models()

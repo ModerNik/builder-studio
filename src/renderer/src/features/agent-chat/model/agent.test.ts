@@ -8,6 +8,7 @@ const OFF: AgentState = {
   build: null,
   sessionId: null,
   status: 'off',
+  background: false,
   mode: 'default',
   model: null,
   effort: null,
@@ -25,6 +26,7 @@ const state = vi.hoisted(() => ({
     send: vi.fn(async () => 'turn-point-1' as string | undefined),
     history: vi.fn(async () => [] as AgentMsg[]),
     close: vi.fn(async () => {}),
+    remove: vi.fn(async () => {}),
     interrupt: vi.fn(async () => {}),
     setMode: vi.fn(async () => {})
   }
@@ -135,29 +137,77 @@ it('keeps started threads on their provider and moves an unstarted one with the 
   expect(startMode('codex')).toBe('default')
 })
 
-it('switches provider in place before the first message and in a new thread after it', async () => {
+it('switches provider in the same thread, before and after its first message', async () => {
   const { a, d, active } = await boot()
-  const first = active()
-  d.changeDraft(first, { text: 'wall', refIds: ['x'] })
-  expect(a.switchProvider('codex')).toBe(true)
-  expect(active()).toMatchObject({ id: first.id, state: { provider: 'codex' } })
-  expect(d.getDraft(first.id)).toMatchObject({ text: 'wall', provider: 'codex' })
+  const { id } = active()
+  d.changeDraft(active(), { text: 'wall', refIds: ['x'] })
+  expect(a.switchProvider('codex')).toBeNull()
+  expect(active()).toMatchObject({ id, from: undefined, state: { provider: 'codex' } })
+  expect(d.getDraft(id)).toMatchObject({ text: 'wall', provider: 'codex' })
 
-  state.onMsg({ thread: first.id, data: { type: 'user', id: 'u', text: 'hi' } })
+  const codex = { provider: 'codex' as const, id: crypto.randomUUID() }
+  const claude = { provider: 'claude' as const, id: crypto.randomUUID() }
+  const report = (ref: typeof codex | typeof claude, status: AgentState['status']): void =>
+    state.onState({
+      thread: id,
+      data: {
+        ...OFF,
+        provider: ref.provider,
+        capabilities: CAPABILITIES[ref.provider],
+        build: 'castle',
+        sessionId: ref.id,
+        status
+      }
+    })
+  await a.send('build a wall')
+  report(codex, 'running')
+  expect(a.switchProvider('claude')).toMatch(/turn to finish/)
+  report(codex, 'idle')
   const [upload] = d.beginUploads(active(), ['a.png'])
-  expect(a.switchProvider('claude')).toBe(false)
-  expect(active().id).toBe(first.id)
+  expect(a.switchProvider('claude')).toMatch(/uploading/)
   d.finishUpload(active(), upload, 'builds/castle/attachments/a.png')
-  expect(a.switchProvider('claude')).toBe(true)
-  expect(active()).toMatchObject({ build: 'castle', items: [], state: { provider: 'claude' } })
-  expect(active().id).not.toBe(first.id)
-  expect(d.getDraft(active().id)).toMatchObject({
-    text: 'wall',
-    refIds: ['x'],
-    files: ['builds/castle/attachments/a.png']
+  expect(active()).toMatchObject({ session: codex.id, state: { provider: 'codex' } })
+
+  // picked and picked back before a message: the session just goes on
+  expect(a.switchProvider('claude')).toBeNull()
+  expect(active()).toMatchObject({ id, session: null, from: codex, state: { provider: 'claude' } })
+  expect(active().items).toHaveLength(1)
+  a.switchProvider('codex')
+  expect(active()).toMatchObject({ session: codex.id, from: undefined })
+
+  // a message that fails leaves the chat where it was, even when the new session had begun
+  a.switchProvider('claude')
+  state.api.send.mockImplementationOnce(async () => {
+    report(claude, 'starting')
+    state.onState({ thread: id, data: { ...OFF, build: 'castle' } })
+    throw new Error('offline')
   })
-  expect(d.getDraft(first.id)).toBeUndefined()
-  expect(a.useAgent.getState().threads[first.id].state.provider).toBe('codex')
+  await a.send('add a door')
+  expect(active()).toMatchObject({ session: null, from: codex })
+  expect(active().items).toMatchObject([{ text: 'build a wall' }, { text: 'offline', error: true }])
+
+  state.api.send.mockResolvedValueOnce('point-2')
+  await a.send('add a door')
+  expect(state.api.send).toHaveBeenLastCalledWith(
+    id,
+    expect.objectContaining({ provider: 'claude', resume: null, handoff: codex })
+  )
+  // a steer sent before the new session has an id joins its turn
+  state.onState({ thread: id, data: { ...OFF, build: 'castle', status: 'running' } })
+  await a.send('with a lock')
+  expect(state.api.send.mock.lastCall).toHaveProperty('1.steer')
+  expect(state.api.send.mock.lastCall).not.toHaveProperty('1.handoff')
+  report(claude, 'idle')
+  expect(active()).toMatchObject({ id, session: claude.id, from: undefined })
+  expect(active().items).toMatchObject([
+    { text: 'build a wall', point: undefined },
+    { text: 'offline' },
+    { kind: 'note', text: 'Switched to Claude' },
+    { text: 'add a door', point: 'point-2' }
+  ])
+  await a.send('and a roof')
+  expect(state.api.send).toHaveBeenLastCalledWith(id, expect.objectContaining({ resume: claude }))
+  expect(state.api.send.mock.lastCall).not.toHaveProperty('1.handoff')
 })
 
 it('reads the preferences saved by earlier versions', async () => {
@@ -261,6 +311,18 @@ it('marks a thread as compacting from /compact until its turn ends or the send f
   }
   status('idle')
   expect(compacting()).toBe(false)
+
+  // Claude goes straight on with a turn of its own, such as the report of a background command
+  await send('/compact', { command: true })
+  status('running')
+  state.onMsg({ thread: id, data: { type: 'note', id: 'n', text: 'context compacted' } })
+  expect(compacting()).toBe(true)
+  state.onMsg({
+    thread: id,
+    data: { type: 'tool', id: 't', name: 'Bash', input: {}, parent: null }
+  })
+  expect(compacting()).toBe(false)
+  status('idle')
 
   await send('build it')
   status('running')
@@ -447,6 +509,44 @@ it('returns an unaccepted message to the composer after a failure or a restart, 
   await dropped
   expect(d.getDraft(t.id)).toBeUndefined()
   expect((await boot()).d.matchingDrafts('castle')).toEqual([])
+})
+
+it('says which files a refused message no longer has room for', async () => {
+  const { toast } = await import('sonner')
+  const warning = vi.spyOn(toast, 'warning').mockReturnValue('')
+  const { d, active } = await boot()
+  const t = active()
+  const file = (n: number): string => `builds/castle/attachments/${n}.png`
+  const refused = Promise.withResolvers<boolean>()
+  d.changeDraft(t, { files: Array.from({ length: 10 }, (_, n) => file(n)) })
+  const sent = d.submitDraft(t, () => refused.promise)
+  d.changeDraft(t, { files: [file(10)] })
+  refused.resolve(false)
+  await sent
+  expect(d.getDraft(t.id)?.files).toHaveLength(10)
+  expect(warning).toHaveBeenCalledWith('Up to 10 files per message: 1 file was left out.')
+})
+
+it("does not bring back a deleted session's message when its send fails late", async () => {
+  const { a, d, active } = await boot()
+  const { threadRows } = await import('./thread-list')
+  const { removeRow } = await import('./threads')
+  const session = crypto.randomUUID()
+  state.onState({
+    thread: active().id,
+    data: { ...OFF, build: 'castle', sessionId: session, status: 'idle' }
+  })
+  const t = active()
+  const refused = Promise.withResolvers<boolean>()
+  d.changeDraft(t, { text: 'too late' })
+  const sent = d.submitDraft(t, () => refused.promise)
+  const { threads } = a.useAgent.getState()
+  const [row] = threadRows('castle', [], { threads, drafts: {}, settled: {}, unread: {} })
+  await removeRow(row, 'castle')
+  expect(state.api.remove).toHaveBeenCalledOnce()
+  refused.resolve(false)
+  await sent
+  expect(d.matchingDrafts('castle')).toEqual([])
 })
 
 it('reserves upload slots and ignores late completions after discard', async () => {
@@ -820,4 +920,112 @@ it('captures build tool artifacts via indexed lookup on live tool-result and ded
   expect(active().items.map((x) => x.id)).toEqual(['u-1', 'u-2', 'build-1'])
 
   delete (studio.agent as { historyPage?: unknown }).historyPage
+})
+
+it('remembers how an unseen turn ended until the next run, and forgets a stopped one', async () => {
+  const { useAgent, newThread, interruptThread } = await import('./agent')
+  const { useThreadMarks } = await import('./thread-marks')
+  const id = newThread('tower')
+  const run = (over: Partial<AgentState>): void =>
+    state.onState({ thread: id, data: { ...OFF, build: 'tower', sessionId: 's1', ...over } })
+  const unread = (): unknown => useThreadMarks.getState().unread
+
+  run({ status: 'running' })
+  run({ status: 'idle' })
+  expect(unread()).toEqual({ 'claude:s1': { build: 'tower', outcome: 'done' } })
+  run({ status: 'running' })
+  expect(unread()).toEqual({})
+  run({ status: 'off', error: 'No connection' })
+  expect(unread()).toEqual({ 'claude:s1': { build: 'tower', outcome: 'failed' } })
+  run({ status: 'running' })
+  await interruptThread(id)
+  run({ status: 'idle' })
+  expect(useAgent.getState().threads[id].lastOutcome).toBe('canceled')
+  expect(unread()).toEqual({})
+})
+
+it('settles an idle thread with its draft, refuses a busy one, and reopens it on the next message', async () => {
+  const { useAgent, newThread, openSession, send } = await import('./agent')
+  const { useThreadMarks } = await import('./thread-marks')
+  const { threadRows } = await import('./thread-list')
+  const { settleThread } = await import('./threads')
+  const { changeDraft, getDraft, useDrafts } = await import('./drafts')
+  const id = newThread('tower')
+  const run = (over: Partial<AgentState>): void =>
+    state.onState({ thread: id, data: { ...OFF, build: 'tower', sessionId: 's1', ...over } })
+  const row = (): ReturnType<typeof threadRows>[number] =>
+    threadRows('tower', [], {
+      threads: useAgent.getState().threads,
+      drafts: useDrafts.getState().byId,
+      ...useThreadMarks.getState()
+    }).find((r) => r.key === 'claude:s1')!
+
+  run({ status: 'running' })
+  await expect(settleThread(row())).rejects.toThrow(/busy/)
+  run({ status: 'idle', background: true })
+  expect(row().status).toBe('waiting')
+  await expect(settleThread(row())).rejects.toThrow(/busy/)
+  expect(state.api.close).not.toHaveBeenCalled()
+
+  run({ status: 'idle' })
+  changeDraft(useAgent.getState().threads[id], { text: 'later' })
+  const { queryClient } = await import('@/shared/api/studio')
+  vi.mocked(queryClient.invalidateQueries).mockClear()
+  await settleThread(row())
+  expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+    queryKey: ['agent-sessions', 'tower']
+  })
+  expect(state.api.close).toHaveBeenCalledWith(id)
+  expect(useAgent.getState().threads[id]).toBeUndefined()
+  expect(getDraft(id)?.text).toBe('later')
+  expect(useThreadMarks.getState()).toMatchObject({ settled: { 'claude:s1': true }, unread: {} })
+
+  await openSession({ provider: 'claude', id: 's1' })
+  expect(row().settled).toBe(true) // reading it does not reopen it
+  await send('one more thing')
+  expect(row().settled).toBe(false)
+})
+
+it('discards an unsent thread, also in a project that was not opened yet', async () => {
+  const { newThread, useAgent } = await import('./agent')
+  const { changeDraft, getDraft, useDrafts } = await import('./drafts')
+  const { threadRows } = await import('./thread-list')
+  const { removeRow } = await import('./threads')
+  const id = newThread('tower')
+  changeDraft(useAgent.getState().threads[id], { text: 'a stable' })
+  useAgent.setState({ threads: {}, active: '' })
+  const [row] = threadRows('tower', [], {
+    threads: {},
+    drafts: useDrafts.getState().byId,
+    settled: {},
+    unread: {}
+  })
+  await removeRow(row, 'tower')
+  expect(getDraft(id)).toBeUndefined()
+})
+
+it('keeps a draft written outside the chat with the conversation when a moved chat is settled', async () => {
+  const { a, d, active } = await boot()
+  const { threadRows } = await import('./thread-list')
+  const { openRow, settleThread } = await import('./threads')
+  const { useThreadMarks } = await import('./thread-marks')
+  state.onState({
+    thread: active().id,
+    data: { ...OFF, build: 'castle', sessionId: 's1', status: 'idle' }
+  })
+  expect(a.switchProvider('codex')).toBeNull()
+  d.toggleRef(active(), 'ref-1') // the reference board and "Ask the assistant" pass the thread itself
+  const sessions = [
+    { provider: 'claude' as const, id: 's1', title: 'Keep', tag: 'castle', modified: 1 }
+  ]
+  const rows = (): ReturnType<typeof threadRows> =>
+    threadRows('castle', sessions, {
+      threads: a.useAgent.getState().threads,
+      drafts: d.useDrafts.getState().byId,
+      ...useThreadMarks.getState()
+    }).filter((r) => r.ref || r.hasDraft)
+  await settleThread(rows()[0])
+  expect(rows()).toMatchObject([{ key: 'claude:s1', settled: true, hasDraft: true }])
+  expect(await openRow(rows()[0], 'castle')).toBe(true)
+  expect(d.getDraft(active().id)?.refIds).toEqual(['ref-1'])
 })

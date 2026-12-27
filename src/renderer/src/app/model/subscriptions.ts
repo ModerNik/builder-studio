@@ -8,11 +8,10 @@ import { PART_LABEL, useJobs } from '@/entities/job/model/jobs'
 import { useReview } from '@/entities/review/model/review'
 import { RUNTIME_ACTION_LABEL, useRuntime } from '@/entities/availability/model/runtime'
 import { useAgent } from '@/features/agent-chat/model/agent'
-import { isShowRenders } from '@/features/agent-chat/model/steps'
 import { openSheetViewer } from '@/features/render-studio/model/store'
 import { activityNotifier } from '@/widgets/activity-center/model/notifications'
 import { useActivityCenter } from '@/widgets/activity-center/model/store'
-import { BUILD_ROUTE } from './screens'
+import { BUILD_ROUTE, rendersInChat, routeBuild } from './screens'
 
 const buildLabel = (id: string): string =>
   buildDisplayName(queryClient.getQueryData<BuildSummary[]>(['builds']), id)
@@ -23,8 +22,8 @@ export function useAppSubscriptions(pathname: string, current: string | null): v
   // several builds run at once: one in the background must not take the screen from the one in use
   const onOtherBuild = useCallback(
     (build: string): boolean => {
-      const open = BUILD_ROUTE.exec(router.state.location.pathname)?.[1]
-      return !!open && decodeURIComponent(open) !== build
+      const open = routeBuild(router.state.location.pathname)
+      return !!open && open !== build
     },
     [router]
   )
@@ -82,13 +81,8 @@ export function useAppSubscriptions(pathname: string, current: string | null): v
       })
     })
     const offSheet = studio.app.onSheet(({ paths, build }) => {
-      // this build's chat is about to show them as a card
-      const inChat = Object.values(useAgent.getState().threads).some(
-        (t) =>
-          t.build === build &&
-          t.items.some((i) => i.kind === 'tool' && i.result === undefined && isShowRenders(i.name))
-      )
-      if (inChat && !onOtherBuild(build)) return
+      const threads = Object.values(useAgent.getState().threads)
+      if (rendersInChat(router.state.location.pathname, build, threads)) return
       present(build, 'renders', () =>
         openSheetViewer({ build, path: paths[0], group: paths, mtime: Date.now() })
       )
@@ -97,7 +91,7 @@ export function useAppSubscriptions(pathname: string, current: string | null): v
       offShow()
       offSheet()
     }
-  }, [navigate, router, onOtherBuild])
+  }, [navigate, router])
 
   // the agent saved a location: it replaces what the Location screen remembers, also when that is not loaded
   useEffect(

@@ -15,6 +15,8 @@ export function jobArgs(spec: JobSpec): string[] {
   const args = [`builds/${spec.build}/build.py`, spec.part]
   if (spec.noRender) args.push('--no-render')
   if (spec.part === 'full' && spec.format) args.push('--format', spec.format)
+  if (spec.part === 'full' && spec.subregions)
+    args.push('--subregions', JSON.stringify(spec.subregions))
   const flags = {
     name: spec.name,
     x0: spec.x0,

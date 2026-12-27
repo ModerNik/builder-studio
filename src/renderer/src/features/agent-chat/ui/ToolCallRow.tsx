@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import type { ToolOutputChunk, ToolOutputExportRequest, ToolOutputRef } from '@shared/api'
 import { toast } from 'sonner'
+import type { OpenView } from '@/entities/build/model/builds'
 import { Button } from '@/shared/ui/primitives/button'
 import { cn } from '@/shared/lib/utils'
 import { StatusBadge } from '@/shared/ui/status/StatusBadge'
@@ -26,6 +27,7 @@ import { formatElapsed, useElapsed } from '@/shared/ui/common/time'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { IconAction, Tip } from '@/shared/ui/common/Tip'
 import { lineCounts, toolKind, toolRowLabel, type StepStatus } from '../model/steps'
+import { useFold, type Fold } from '../model/useFold'
 import { ActivityRow, STEP_ICON } from './ActivityRow'
 import type { JobCardDiffState } from '../model/turn-diff'
 import {
@@ -42,7 +44,8 @@ export function ToolCallRow({
   input,
   status,
   timestamp,
-  defaultOpen = false,
+  defaultOpen,
+  fold,
   children
 }: {
   name: string
@@ -50,9 +53,10 @@ export function ToolCallRow({
   status: StepStatus
   timestamp?: number
   defaultOpen?: boolean
+  fold?: Fold
   children?: ReactNode
 }): ReactElement {
-  const [open, setOpen] = useState(defaultOpen)
+  const { open, onToggle } = useFold(fold, defaultOpen)
   const id = useId()
   const label = toolRowLabel({ name, input }, status)
   const { added, removed } = lineCounts({ name, input })
@@ -63,7 +67,7 @@ export function ToolCallRow({
         status={status}
         timestamp={timestamp}
         open={open}
-        onToggle={children ? () => setOpen((o) => !o) : undefined}
+        onToggle={children ? onToggle : undefined}
         controls={id}
         label={label.isCode ? <span className="font-mono">{label.text}</span> : label.text}
         trailing={
@@ -458,12 +462,14 @@ export function JobCard({
   wrote,
   artifact,
   diff,
+  openView,
   onShow,
   onCompare,
   onReview,
   onSheet,
   onRewind,
   rewindDisabled = false,
+  fold,
   children
 }: {
   command: string
@@ -474,15 +480,18 @@ export function JobCard({
   wrote?: string
   artifact?: JobCardArtifact
   diff?: JobCardDiffState
+  /** The view that shows this card's version now; its button is marked. */
+  openView?: OpenView | null
   onShow?: () => void
   onCompare?: () => void
   onReview?: () => void
   onSheet?: () => void
   onRewind?: () => void
   rewindDisabled?: boolean
+  fold?: Fold
   children?: ReactNode
 }): ReactElement {
-  const [open, setOpen] = useState(false)
+  const { open, onToggle } = useFold(fold)
   const id = useId()
   const showBeforeArrow =
     !!artifact?.beforeName &&
@@ -527,7 +536,7 @@ export function JobCard({
   if (!artifact)
     return (
       <div {...card}>
-        <ToolCallRow name="Bash" input={{ command }} status={status}>
+        <ToolCallRow name="Bash" input={{ command }} status={status} fold={fold}>
           {children}
         </ToolCallRow>
         <div className="flex min-h-(--density-control-xs) flex-wrap items-center gap-2 px-1.5">
@@ -553,6 +562,13 @@ export function JobCard({
       </div>
     )
 
+  const viewButton = (view: OpenView) =>
+    ({
+      size: 'sm',
+      variant: openView === view ? 'secondary' : 'ghost',
+      'aria-current': openView === view || undefined,
+      className: 'text-sm'
+    }) as const
   const StatusIcon = status === 'running' ? LoaderCircle : status === 'done' ? CircleCheck : CircleX
   return (
     <div {...card}>
@@ -610,7 +626,7 @@ export function JobCard({
             label="Command and output"
             aria-expanded={open}
             aria-controls={open ? id : undefined}
-            onClick={() => setOpen((o) => !o)}
+            onClick={onToggle}
           />
         </span>
       </div>
@@ -625,19 +641,19 @@ export function JobCard({
       {(onShow || onCompare || onReview || onSheet) && (
         <div className="mt-1 flex flex-wrap items-center gap-1">
           {onShow && (
-            <Button size="sm" variant="secondary" className="text-sm" onClick={onShow}>
+            <Button {...viewButton('3d')} onClick={onShow}>
               <Box aria-hidden className="size-3.5" />
               3D view
             </Button>
           )}
           {onCompare && (
-            <Button size="sm" variant="ghost" className="text-sm" onClick={onCompare}>
+            <Button {...viewButton('compare')} onClick={onCompare}>
               <Columns2 aria-hidden className="size-3.5" />
               Compare
             </Button>
           )}
           {onReview && (
-            <Button size="sm" variant="ghost" className="text-sm" onClick={onReview}>
+            <Button {...viewButton('review')} onClick={onReview}>
               <ClipboardCheck aria-hidden className="size-3.5" />
               Review
             </Button>
@@ -659,15 +675,17 @@ export function SubagentRow({
   description,
   status,
   timestamp,
+  fold,
   children
 }: {
   type: string
   description: string
   status: StepStatus
   timestamp?: number
+  fold?: Fold
   children: ReactNode
 }): ReactElement {
-  const [open, setOpen] = useState(false)
+  const { open, onToggle } = useFold(fold)
   const id = useId()
   const running = status === 'running'
   const seconds = useElapsed(timestamp, running)
@@ -678,7 +696,7 @@ export function SubagentRow({
         status={status === 'error' ? 'error' : 'done'}
         timestamp={running ? undefined : timestamp}
         open={open}
-        onToggle={() => setOpen((o) => !o)}
+        onToggle={onToggle}
         controls={id}
         label={
           <>

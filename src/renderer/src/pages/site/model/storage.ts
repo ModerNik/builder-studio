@@ -18,7 +18,8 @@ export const SiteStoredStateSchema = z.object({
   origin: Vec3Schema.nullable().default(null),
   rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).default(0),
   margin: z.int32().min(0).default(48),
-  clipY: z.int32().min(0).nullable().default(null)
+  clipY: z.int32().min(0).nullable().default(null),
+  locked: z.boolean().default(false)
 })
 
 export type SiteStoredState = z.infer<typeof SiteStoredStateSchema>

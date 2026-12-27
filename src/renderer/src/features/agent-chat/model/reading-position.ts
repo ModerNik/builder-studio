@@ -7,6 +7,8 @@ export interface ReadingPosition {
   anchorKey: string | null
   anchorOffset: number
   heights: Map<string, number>
+  /** Keys of the folds, step groups and rows the user opened. */
+  open?: ReadonlySet<string>
 }
 
 const readingPositions = new Map<string, ReadingPosition>()

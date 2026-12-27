@@ -37,14 +37,15 @@ Leave a field empty to use what Builder Studio finds, shown in gray.
 ## Linter
 
 Toggle the linter on or off and enable or disable each lint rule individually. Turning the linter off
-skips automatic checks in the workspace and makes the lint step optional in **Export**. Turning off
+skips automatic checks in the workspace. **Export** never shows lint results. Turning off
 **Dark areas** also skips the dark-cell light flood fill during checks.
 
 ## Providers
 
 The provider for new threads and variants (Claude, Codex, Antigravity or Ollama), each one's
 installation and sign-in status, Ollama's server address and model, and **Variants drafted at once**
-(2–6, default 3). See [Providers](ai-assistant.md).
+(2–6, default 3). Changing Ollama's address or model reloads the window, clears the variants'
+transcripts and ends background work. See [Providers](ai-assistant.md).
 
 ## External agents
 
@@ -76,7 +77,8 @@ Tools Builder Studio installs and manages in its own folder.
 - **Documentation**: opens these pages inside the app.
 - **Diagnostics**: every requirement checked again, with **Copy report** for support.
 - **Custom program and folder locations**: manual overrides. Only change them if you were asked to;
-  an empty field uses the detected location shown in gray.
+  an empty field uses the detected location shown in gray. Changing the Codex or Git Bash program
+  reloads the window, clears the variants' transcripts and ends background work.
 
 | Field                | Default when empty                                                               |
 | -------------------- | -------------------------------------------------------------------------------- |

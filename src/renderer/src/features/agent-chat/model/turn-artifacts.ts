@@ -231,7 +231,7 @@ export function recordBuildToolResult(
 }
 
 /**
- * Binds `afterMtime` once Chokidar delivers the freshly written version's metadata,
+ * Binds `afterMtime` once the build watcher delivers the freshly written version's metadata,
  * enabling subsequent external or in-place overwrites to be detected accurately.
  */
 export function syncTurnArtifactVersions(scope: string, versions: readonly BuildVersion[]): void {
