@@ -68,6 +68,12 @@ The defaults suit most builds. Open **Options** to change:
 - **Export format:** adapts to the build's target Minecraft version — `.litematic` (Litematica,
   1.14+), `.schem` (Sponge / WorldEdit / Axiom, 1.13+), `.nbt` (Minecraft Structure Block, 1.13+),
   or `.schematic` (Legacy MCEdit / WorldEdit, 1.12.x).
+- **Split into subregions** (`.litematic` only): saves each group of parts as its own Litematica
+  subregion, so you can turn them on and off in game. Parts are grouped by name: `left: base` and
+  `left: roof` go to `left`, `cane hall walls` and `cane hall roof` to `cane hall`, and blocks outside
+  any part to `Other`. To change the groups, select subregions or parts from the newest draft, enter a
+  name and click **Move**. An existing name merges them. **Reset to automatic** undoes your changes.
+  The groups are remembered for each build.
 - **Destination folder:** defaults to **Exported schematics folder** in **Settings → Minecraft**,
   with a **Change…** button to export to another folder for the session (and **Reset to default** to
   restore it).

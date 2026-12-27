@@ -11,14 +11,18 @@ import {
   CollapsibleContent,
   CollapsibleTrigger
 } from '@/shared/ui/primitives/collapsible'
+import { Field } from '@/shared/ui/primitives/field'
 import { RadioCard, RadioGroup } from '@/shared/ui/primitives/radio-group'
 import { Skeleton } from '@/shared/ui/primitives/skeleton'
+import { Switch } from '@/shared/ui/primitives/switch'
 import { Alert } from '@/shared/ui/feedback/Alert'
 import { PageHeader } from '@/shared/ui/layout/PageHeader'
 import { LogViewer } from '@/shared/ui/code/LogViewer'
 import { JobStageIndicator } from '@/shared/ui/status/JobStageIndicator'
 import { EXPORT_STAGES, exceedsVanillaStructureLimit } from '../model/ship'
 import { useExport } from '../model/useExport'
+import { Subregions } from './Subregions'
+import { errorText } from '@/entities/build/model/workspace'
 import { openRenderStudio } from '@/features/render-studio/model/store'
 
 export function Ship(): ReactElement {
@@ -33,6 +37,10 @@ function Export({ name }: { name: string }): ReactElement {
     supportedFormats,
     format,
     setFormat,
+    split,
+    setSplit,
+    tagged,
+    parts,
     exportDir,
     isCustomDir,
     pickExportDir,
@@ -157,6 +165,46 @@ function Export({ name }: { name: string }): ReactElement {
                     </p>
                   )}
                 </div>
+
+                {format === 'litematic' && (
+                  <div className="flex flex-col gap-3 border-t border-border-subtle pt-4">
+                    <Field
+                      orientation="horizontal"
+                      label="Split into subregions"
+                      hint="Each group of parts becomes its own Litematica subregion that you can turn on and off in game."
+                    >
+                      <Switch
+                        checked={split.on}
+                        disabled={busy}
+                        onCheckedChange={(on) => setSplit({ ...split, on })}
+                      />
+                    </Field>
+                    {split.on &&
+                      (!tagged || parts.data?.parts === null ? (
+                        <p className="text-sm text-fg-muted">
+                          Parts are grouped by their names. Build a draft with named parts to see
+                          and change the groups.
+                        </p>
+                      ) : parts.error ? (
+                        <Alert tone="danger" title="Couldn’t read the parts">
+                          {errorText(parts.error)}
+                        </Alert>
+                      ) : !parts.data?.parts ? (
+                        <Skeleton className="h-40 w-full rounded-lg" />
+                      ) : parts.data.parts.some((p) => p.group === undefined) ? (
+                        <p className="text-sm text-warning-text">
+                          Splitting into subregions requires a newer engine runtime.
+                        </p>
+                      ) : (
+                        <Subregions
+                          parts={parts.data.parts}
+                          moved={split.moved}
+                          onMoved={(moved) => setSplit({ ...split, moved })}
+                          disabled={busy}
+                        />
+                      ))}
+                  </div>
+                )}
 
                 <div className="flex flex-col gap-2 border-t border-border-subtle pt-4">
                   <div className="flex items-center justify-between gap-2">
