@@ -47,16 +47,24 @@ const state = vi.hoisted(() => ({
   bridgeCall: vi.fn(async () => ({})),
   send: vi.fn(async () => {}),
   variantStart: vi.fn(async () => {}),
-  tools: null as McpDeps | null
+  tools: null as McpDeps | null,
+  packaged: false,
+  exit: vi.fn(),
+  appOn: vi.fn(),
+  focus: vi.fn()
 }))
 vi.mock('electron', () => ({
   app: {
     whenReady: () => Promise.resolve(),
-    on: vi.fn(),
+    on: state.appOn,
+    exit: state.exit,
+    requestSingleInstanceLock: () => false,
     getPath: () => 'D:/app-data',
     getAppPath: () => process.cwd(),
     getVersion: () => '1.0.3',
-    isPackaged: false
+    get isPackaged() {
+      return state.packaged
+    }
   },
   safeStorage: {
     isEncryptionAvailable: () => false,
@@ -78,7 +86,7 @@ vi.mock('electron', () => ({
     maximize = vi.fn()
     unmaximize = vi.fn()
     close = vi.fn()
-    focus = vi.fn()
+    focus = state.focus
     setBackgroundColor = vi.fn()
   },
   nativeTheme: { themeSource: 'system', shouldUseDarkColors: true, on: vi.fn() },
@@ -693,5 +701,22 @@ it('finalizes into a custom targetDir while enforcing workspace checks and scope
     await expect(invoke('ship:reveal', 'relative/file.litematic')).rejects.toThrow('absolute')
   } finally {
     rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('exits a second launch of the installed app and brings the running window forward', async () => {
+  expect(state.exit).not.toHaveBeenCalled() // a development run ignores the lock
+  state.appOn.mock.calls.find(([name]) => name === 'second-instance')![1]()
+  expect(state.focus).toHaveBeenCalledOnce()
+
+  vi.resetModules()
+  state.packaged = true
+  state.exit.mockImplementationOnce(() => {
+    throw new Error('exited')
+  })
+  try {
+    await expect(import('./index')).rejects.toThrow('exited')
+  } finally {
+    state.packaged = false
   }
 })

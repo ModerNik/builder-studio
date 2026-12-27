@@ -66,6 +66,10 @@ if (!app.isPackaged && !process.env['VITEST']) {
 // the default profile's settings and `.env*` unless BS_CLEAN_PROFILE=1; set before anything below reads userData.
 if (process.env['BS_USER_DATA']) app.setPath('userData', resolve(process.env['BS_USER_DATA']))
 
+// One app per profile: a second launch exits here and the running app's window comes forward instead.
+// Installed builds only, so a development run can start next to the installed app.
+if (app.isPackaged && !app.requestSingleInstanceLock()) app.exit()
+
 const state = {
   win: null as BrowserWindow | null,
   appState: null as AppState | null,
@@ -120,6 +124,7 @@ const front = (): void => {
   if (state.win?.isMinimized()) state.win.restore()
   state.win?.focus()
 }
+app.on('second-instance', front)
 const projects = new ProjectService((event) => broadcast('builds:changed', event))
 const reviews = new ReviewQueue(
   (req) => {
