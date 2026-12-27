@@ -120,10 +120,12 @@ export type ShowCompareRequest = {
 export type ShowRequest = {
   path: string | null
   compare?: ShowCompareRequest | null
+  /** Parts of `path` to select, by name. */
+  parts?: string[]
   t: number
 }
 
-const EMPTY_SHOW: ShowRequest = { path: null, compare: null, t: 0 }
+const EMPTY_SHOW: ShowRequest = { path: null, compare: null, parts: undefined, t: 0 }
 
 /** A one-shot request to open a version (MCP show) or a comparison in the workspace. */
 export const useShow = create<ShowRequest>(() => EMPTY_SHOW)
@@ -149,7 +151,7 @@ export function matchShow(
   shown: ShowRequest,
   build: string
 ):
-  | { path: string }
+  | { path: string; parts?: string[] }
   | { compare: { base: string; target: string; mode: 'changes' | 'side-by-side' } }
   | null {
   const prefix = `builds/${build}/out/`
@@ -162,7 +164,7 @@ export function matchShow(
       }
     }
   }
-  if (shown.path?.startsWith(prefix)) return { path: shown.path }
+  if (shown.path?.startsWith(prefix)) return { path: shown.path, parts: shown.parts }
   return null
 }
 

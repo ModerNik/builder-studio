@@ -1,3 +1,4 @@
+import { splitPartsContext } from '@/entities/parts/model/parts'
 import { isBuildRun, type Item } from './transcript'
 import { shownRenders, toolKind } from './steps'
 
@@ -69,9 +70,13 @@ function countNewlines(text: string): number {
 export function estimateRowHeight(item: Item): number {
   if (item.kind === 'note') return 24
   if (item.kind === 'user') {
-    const lines = Math.ceil(Math.max(1, item.text.length) / 52) + countNewlines(item.text)
+    const { text, parts } = splitPartsContext(item.text)
+    const lines = Math.ceil(Math.max(1, text.length) / 52) + countNewlines(text)
     return (
-      30 + Math.min(360, lines * 22) + (item.attachments?.length ? 56 : 0) + (item.steer ? 20 : 0)
+      30 +
+      Math.min(360, lines * 22) +
+      (item.attachments?.length ? 56 : parts ? 38 : 0) +
+      (item.steer ? 20 : 0)
     )
   }
   if (item.kind === 'text') {

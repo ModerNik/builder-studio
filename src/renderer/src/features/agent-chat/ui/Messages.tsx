@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import {
+  Boxes,
   CircleAlert,
   CircleStop,
   FileText,
@@ -21,6 +22,7 @@ import { Button } from '@/shared/ui/primitives/button'
 import { Checkbox } from '@/shared/ui/primitives/checkbox'
 import { LoadingText } from '@/shared/ui/primitives/spinner'
 import { Textarea } from '@/shared/ui/primitives/textarea'
+import { splitPartsContext, type SentParts } from '@/entities/parts/model/parts'
 import { ReplyProse, type ReplyPicturesProps } from './ReplyProse'
 
 export type Attachment = { path: string; url?: string; uploading?: boolean }
@@ -101,28 +103,46 @@ export function ContextChip({
   icon: Icon,
   children,
   title,
+  onClick,
   onRemove,
   removeLabel = 'Remove'
 }: {
   icon: LucideIcon
   children: ReactNode
   title?: string
+  /** Needs `title`. */
+  onClick?: () => void
   onRemove?: () => void
   removeLabel?: string
 }): ReactElement {
   return (
-    <span className="relative inline-flex h-(--density-control-sm) max-w-full min-w-0 items-center gap-1.5 rounded-lg border border-primary-subtle-border bg-primary-subtle px-2 text-sm text-fg">
+    <span
+      className={cn(
+        'relative inline-flex h-(--density-control-sm) max-w-full min-w-0 items-center gap-1.5 rounded-lg border border-primary-subtle-border bg-primary-subtle px-2 text-sm text-fg',
+        onClick && 'transition-colors duration-(--dur-fast) hover:border-primary-text'
+      )}
+    >
       <Icon aria-hidden className="size-3.5 shrink-0 text-primary-text" />
       {title ? (
         <Tip label={<span className="whitespace-pre-line">{title}</span>}>
-          <span
-            role="group"
-            tabIndex={0}
-            aria-label={title}
-            className="truncate rounded-sm focus-visible:outline-2 focus-visible:outline-focus"
-          >
-            {children}
-          </span>
+          {onClick ? (
+            <button
+              type="button"
+              onClick={onClick}
+              className="cursor-pointer truncate outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-focus"
+            >
+              {children}
+            </button>
+          ) : (
+            <span
+              role="group"
+              tabIndex={0}
+              aria-label={title}
+              className="truncate rounded-sm focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              {children}
+            </span>
+          )}
         </Tip>
       ) : (
         <span className="truncate">{children}</span>
@@ -132,14 +152,44 @@ export function ContextChip({
   )
 }
 
+/** The parts selected for a message. With `onShow`, a click highlights them in the 3D view. */
+export function PartsChip({
+  parts: { version, names, context },
+  onShow,
+  onRemove
+}: {
+  parts: SentParts
+  onShow?: (version: string, names: string[]) => void
+  onRemove?: () => void
+}): ReactElement {
+  return (
+    <ContextChip
+      icon={Boxes}
+      title={context}
+      onClick={onShow && (() => onShow(version, names))}
+      removeLabel="Remove the selected parts"
+      onRemove={onRemove}
+    >
+      {names.length === 1
+        ? names[0] === '-'
+          ? 'Untagged blocks'
+          : names[0]
+        : `${names.length} parts`}{' '}
+      of {base(version)}
+    </ContextChip>
+  )
+}
+
 function MessageBubbleEditor({
   initialText,
   attachments,
+  parts,
   editing,
   className
 }: {
   initialText: string
   attachments?: Attachment[]
+  parts: SentParts | null
   editing: MessageBubbleEditState
   className?: string
 }): ReactElement {
@@ -164,7 +214,7 @@ function MessageBubbleEditor({
 
   const submit = (): void => {
     if (!canSubmit) return
-    editing.onSubmit(draft.trim(), effectiveUndo)
+    editing.onSubmit([draft.trim(), parts?.context].filter(Boolean).join('\n\n'), effectiveUndo)
   }
 
   return (
@@ -192,11 +242,12 @@ function MessageBubbleEditor({
           }
         }}
       />
-      {attachments?.length ? (
+      {attachments?.length || parts ? (
         <div className="flex flex-wrap gap-1.5">
-          {attachments.map((a) => (
+          {attachments?.map((a) => (
             <AttachmentChip key={a.path} file={a} />
           ))}
+          {parts && <PartsChip parts={parts} />}
         </div>
       ) : null}
       <div aria-live="polite" className="space-y-1 text-xs text-fg-secondary">
@@ -299,6 +350,7 @@ export function MessageBubble({
   onEdit,
   onFork,
   onRewind,
+  onShowParts,
   actionsDisabled = false,
   editing,
   className
@@ -312,15 +364,18 @@ export function MessageBubble({
   onEdit?: () => void
   onFork?: () => void
   onRewind?: () => void
+  onShowParts?: (version: string, names: string[]) => void
   actionsDisabled?: boolean
   editing?: MessageBubbleEditState
   className?: string
 }): ReactElement {
+  const { text, parts } = splitPartsContext(children)
   if (editing)
     return (
       <MessageBubbleEditor
-        initialText={children}
+        initialText={text}
         attachments={attachments}
+        parts={parts}
         editing={editing}
         className={className}
       />
@@ -349,14 +404,13 @@ export function MessageBubble({
       )}
       <div className="flex w-fit max-w-full flex-col gap-1.5 rounded-2xl bg-surface-active px-3 py-2">
         <span className="sr-only">You said:</span>
-        <div className="min-w-0 max-w-full break-words whitespace-pre-wrap select-text">
-          {children}
-        </div>
-        {attachments?.length ? (
+        <div className="min-w-0 max-w-full break-words whitespace-pre-wrap select-text">{text}</div>
+        {attachments?.length || parts ? (
           <div className="flex flex-wrap gap-1.5">
-            {attachments.map((a) => (
+            {attachments?.map((a) => (
               <AttachmentChip key={a.path} file={a} />
             ))}
+            {parts && <PartsChip parts={parts} onShow={onShowParts} />}
           </div>
         ) : null}
       </div>
@@ -394,7 +448,7 @@ export function MessageBubble({
                   onClick={onRewind}
                 />
               )}
-              {copyable && <CopyButton size="xs" text={children} label="Copy message" />}
+              {copyable && <CopyButton size="xs" text={text} label="Copy message" />}
             </div>
           )}
           <MessageTimestamp timestamp={timestamp} />

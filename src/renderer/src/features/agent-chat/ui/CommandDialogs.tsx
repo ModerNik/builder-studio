@@ -11,6 +11,7 @@ import {
 } from '@/shared/ui/primitives/dialog'
 import { RadioGroup, RadioGroupItem } from '@/shared/ui/primitives/radio-group'
 import { LoadingText } from '@/shared/ui/primitives/spinner'
+import { splitPartsContext } from '@/entities/parts/model/parts'
 import { InlineNotice } from '@/shared/ui/feedback/Alert'
 import { StatusBadge } from '@/shared/ui/status/StatusBadge'
 
@@ -90,7 +91,7 @@ export function RewindDialog({
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="line-clamp-2 min-w-0 flex-1 text-sm break-words">
-                    {p.text || 'Message with attachments'}
+                    {splitPartsContext(p.text).text || 'Message with attachments'}
                   </span>
                   {p.checkpoint?.status === 'unavailable' ? (
                     <StatusBadge tone="neutral">No file checkpoint</StatusBadge>
