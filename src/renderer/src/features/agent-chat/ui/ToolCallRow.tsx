@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import type { ToolOutputChunk, ToolOutputExportRequest, ToolOutputRef } from '@shared/api'
 import { toast } from 'sonner'
+import type { OpenView } from '@/entities/build/model/builds'
 import { Button } from '@/shared/ui/primitives/button'
 import { cn } from '@/shared/lib/utils'
 import { StatusBadge } from '@/shared/ui/status/StatusBadge'
@@ -461,6 +462,7 @@ export function JobCard({
   wrote,
   artifact,
   diff,
+  openView,
   onShow,
   onCompare,
   onReview,
@@ -478,6 +480,8 @@ export function JobCard({
   wrote?: string
   artifact?: JobCardArtifact
   diff?: JobCardDiffState
+  /** The view that shows this card's version now; its button is marked. */
+  openView?: OpenView | null
   onShow?: () => void
   onCompare?: () => void
   onReview?: () => void
@@ -558,6 +562,13 @@ export function JobCard({
       </div>
     )
 
+  const viewButton = (view: OpenView) =>
+    ({
+      size: 'sm',
+      variant: openView === view ? 'secondary' : 'ghost',
+      'aria-current': openView === view || undefined,
+      className: 'text-sm'
+    }) as const
   const StatusIcon = status === 'running' ? LoaderCircle : status === 'done' ? CircleCheck : CircleX
   return (
     <div {...card}>
@@ -630,19 +641,19 @@ export function JobCard({
       {(onShow || onCompare || onReview || onSheet) && (
         <div className="mt-1 flex flex-wrap items-center gap-1">
           {onShow && (
-            <Button size="sm" variant="secondary" className="text-sm" onClick={onShow}>
+            <Button {...viewButton('3d')} onClick={onShow}>
               <Box aria-hidden className="size-3.5" />
               3D view
             </Button>
           )}
           {onCompare && (
-            <Button size="sm" variant="ghost" className="text-sm" onClick={onCompare}>
+            <Button {...viewButton('compare')} onClick={onCompare}>
               <Columns2 aria-hidden className="size-3.5" />
               Compare
             </Button>
           )}
           {onReview && (
-            <Button size="sm" variant="ghost" className="text-sm" onClick={onReview}>
+            <Button {...viewButton('review')} onClick={onReview}>
               <ClipboardCheck aria-hidden className="size-3.5" />
               Review
             </Button>

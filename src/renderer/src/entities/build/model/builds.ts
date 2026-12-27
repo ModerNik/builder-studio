@@ -128,6 +128,23 @@ const EMPTY_SHOW: ShowRequest = { path: null, compare: null, t: 0 }
 /** A one-shot request to open a version (MCP show) or a comparison in the workspace. */
 export const useShow = create<ShowRequest>(() => EMPTY_SHOW)
 
+export type OpenView = '3d' | 'compare' | 'review'
+
+/** The view on screen and the versions it shows, set by the workspace and review screens. */
+export const useOpenView = create<{ view: OpenView | null; paths: readonly string[] }>(() => ({
+  view: null,
+  paths: []
+}))
+
+/** Reports the open view while the calling screen is mounted. */
+export function useReportOpenView(view: OpenView, paths: readonly string[]): void {
+  const key = paths.join('\n')
+  useEffect(() => {
+    useOpenView.setState({ view, paths: key.split('\n') })
+    return () => useOpenView.setState({ view: null, paths: [] })
+  }, [view, key])
+}
+
 export function matchShow(
   shown: ShowRequest,
   build: string

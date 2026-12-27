@@ -511,6 +511,7 @@ export default function AgentTranscript(): ReactElement {
                 onOpenAfter: () => undefined
               }}
               diff={{ status: 'ready', added: 142, removed: 38, changed: 24 }}
+              openView="compare"
               onShow={() => undefined}
               onCompare={() => undefined}
               onReview={() => undefined}

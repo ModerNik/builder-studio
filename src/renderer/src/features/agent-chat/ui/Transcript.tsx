@@ -39,6 +39,7 @@ import {
 import type { Fold } from '@/features/agent-chat/model/useFold'
 import type { TurnJobArtifact } from '@/features/agent-chat/model/turn-artifacts'
 import { useTurnArtifactDiff, useTurnJobArtifacts } from '@/features/agent-chat/model/turn-diff'
+import { useOpenView } from '@/entities/build/model/builds'
 import type { BuildVersion } from '@/entities/build/model/workspace'
 import {
   captureAnchor,
@@ -950,6 +951,9 @@ function JobToolItem({
 }): ReactElement {
   const s = jobSummary(t.events ?? [])
   const diff = useTurnArtifactDiff(artifact, targetVersion, engine)
+  const openView = useOpenView((o) =>
+    artifact?.afterPath && o.paths.includes(artifact.afterPath) ? o.view : null
+  )
   const rewindAction =
     artifact?.rewindPoint && artifact.userItem && onRewindMessage
       ? () => onRewindMessage(artifact.userItem!)
@@ -979,6 +983,7 @@ function JobToolItem({
               : undefined
         }}
         diff={diff}
+        openView={openView}
         onShow={artifact.canView3d && onShowFile ? () => onShowFile(afterPath, false) : undefined}
         onCompare={
           artifact.comparePair && onCompareFile
