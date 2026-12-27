@@ -21,12 +21,15 @@ import { EmptyState } from '@/shared/ui/feedback/EmptyState'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { versionName, type BuildVersion } from '@/entities/build/model/workspace'
 import {
-  resolveExportSize,
+  patchCustomResolution,
+  patchResolutionPreset,
+  studioExportSize,
   type ShotMode,
   type StudioCameraPreset,
   type StudioSettings
 } from '@/entities/viewer/lib/cinematic/presets'
 import { RenderStage, type CaptureSheetOptions, type RenderStageHandle } from './RenderStage'
+import { ResolutionPopover } from './ResolutionField'
 import { NO_SHADER_PACK, useShaderPacks } from '../model/shader-packs'
 import { StudioRail, type StudioRailTab } from './StudioRail'
 import {
@@ -115,15 +118,17 @@ export function RenderStudioLightbox({
   const [packStatus, setPackStatus] = useState(NO_SHADER_PACK)
   const shaderPacks = useShaderPacks(open)
 
+  const exportSize = studioExportSize(settings, stageInfo.stageAspect)
+
   const captureSheet = (
     overrides?: Partial<CaptureSheetOptions>
   ): ReturnType<RenderStageHandle['captureSheet']> => {
     const handle = stageRef.current
     if (!handle) return null
-    const size = resolveExportSize(settings.resolution, settings.aspect, stageInfo.stageAspect)
     return handle.captureSheet({
       views: settings.sheetViews,
-      width: Math.max(size.width, 1600),
+      width: exportSize.width,
+      height: exportSize.height,
       ssaa: settings.ssaa,
       autoCrop: settings.autoCrop,
       labels: settings.sheetLabels,
@@ -144,8 +149,12 @@ export function RenderStudioLightbox({
       const result = captureSheet()
       return result ? { canvas: result.sheet, tiles: result.tiles } : null
     }
-    const size = resolveExportSize(settings.resolution, settings.aspect, stageInfo.stageAspect)
-    const canvas = handle.captureSingle(size.width, size.height, settings.ssaa, settings.autoCrop)
+    const canvas = handle.captureSingle(
+      exportSize.width,
+      exportSize.height,
+      settings.ssaa,
+      settings.autoCrop
+    )
     return canvas ? { canvas } : null
   }
 
@@ -192,7 +201,12 @@ export function RenderStudioLightbox({
 
   const handleSaveSheet = (): Promise<void> =>
     runAction(async () => {
-      const result = captureSheet({ width: 1600, autoCrop: true, transparent: false })
+      const result = captureSheet({
+        width: 1600,
+        height: undefined,
+        autoCrop: true,
+        transparent: false
+      })
       if (!result) throw new Error('Wait for the build to finish loading first')
       await onSaveBuildPreview(result.sheet, 'sheet')
     })
@@ -291,6 +305,14 @@ export function RenderStudioLightbox({
             <SlidersHorizontal aria-hidden="true" />
             Studio controls
           </Button>
+          <ResolutionPopover
+            resolution={settings.resolution}
+            width={exportSize.width}
+            height={exportSize.height}
+            disabled={busy || !version}
+            onPresetChange={(preset) => onPatch(patchResolutionPreset(preset, exportSize))}
+            onCustomSizeChange={(w, h) => onPatch(patchCustomResolution(w, h))}
+          />
           <Button size="sm" variant="outline" disabled={busy || !version} onClick={handleCopy}>
             <Copy aria-hidden="true" />
             Copy PNG

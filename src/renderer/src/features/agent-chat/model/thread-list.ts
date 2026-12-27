@@ -1,3 +1,4 @@
+import { splitPartsContext } from '@/entities/parts/model/parts'
 import { CAPABILITIES } from '@shared/constants'
 import type { AgentSession, Provider, SessionRef } from '@shared/api'
 import type { Draft } from './drafts'
@@ -36,7 +37,7 @@ export function threadTitle(t: Thread, sessions: AgentSession[] = []): string {
   return (
     sessions.find((s) => s.id === sessionRef(t)?.id)?.title ||
     t.title ||
-    t.items.find((i) => i.kind === 'user')?.text.slice(0, 60) ||
+    splitPartsContext(t.items.find((i) => i.kind === 'user')?.text ?? '').text.slice(0, 60) ||
     'New thread'
   )
 }

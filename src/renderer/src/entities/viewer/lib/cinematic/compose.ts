@@ -101,19 +101,65 @@ export interface SheetTile {
   canvas: HTMLCanvasElement
 }
 
+export interface ContactSheetLayout {
+  cols: number
+  rows: number
+  pad: number
+  cellW: number
+  cellH: number
+  totalW: number
+  totalH: number
+  offsetX: number
+  offsetY: number
+}
+
+export function contactSheetLayout(
+  count: number,
+  width = 1920,
+  height?: number
+): ContactSheetLayout {
+  const safeCount = Math.max(1, count)
+  const safeWidth = Math.max(64, Math.round(width))
+  const safeHeight = height === undefined ? undefined : Math.max(64, Math.round(height))
+  const portrait = safeHeight !== undefined && safeHeight > safeWidth
+  const cols = safeCount <= 1 ? 1 : safeCount <= 4 ? 2 : portrait ? 2 : 3
+  const rows = Math.max(1, Math.ceil(safeCount / cols))
+  if (safeHeight === undefined) {
+    const pad = Math.min(16, Math.max(2, Math.floor(safeWidth / ((cols + 1) * 4))))
+    const cellW = Math.max(16, Math.floor((safeWidth - pad * (cols + 1)) / cols))
+    const cellH = Math.max(16, Math.floor((cellW * 3) / 4))
+    const totalW = cols * cellW + pad * (cols + 1)
+    const totalH = rows * cellH + pad * (rows + 1)
+    return { cols, rows, pad, cellW, cellH, totalW, totalH, offsetX: 0, offsetY: 0 }
+  }
+  const pad = Math.min(
+    16,
+    Math.max(2, Math.floor(Math.min(safeWidth / (cols + 1), safeHeight / (rows + 1)) / 4))
+  )
+  const cellW = Math.max(16, Math.floor((safeWidth - pad * (cols + 1)) / cols))
+  const cellH = Math.max(16, Math.floor((safeHeight - pad * (rows + 1)) / rows))
+  const usedW = cols * cellW + pad * (cols + 1)
+  const usedH = rows * cellH + pad * (rows + 1)
+  return {
+    cols,
+    rows,
+    pad,
+    cellW,
+    cellH,
+    totalW: safeWidth,
+    totalH: safeHeight,
+    offsetX: Math.floor((safeWidth - usedW) / 2),
+    offsetY: Math.floor((safeHeight - usedH) / 2)
+  }
+}
+
 export function composeContactSheet(
   tiles: SheetTile[],
-  opts: { width?: number; background?: string | null; labels?: boolean } = {}
+  opts: { width?: number; height?: number; background?: string | null; labels?: boolean } = {}
 ): HTMLCanvasElement {
-  const width = opts.width ?? 1920
   const labels = opts.labels !== false
-  const cols = tiles.length <= 1 ? 1 : tiles.length <= 4 ? 2 : 3
-  const rows = Math.max(1, Math.ceil(tiles.length / cols))
-  const pad = 16
-  const cellW = Math.floor((width - pad * (cols + 1)) / cols)
-  const cellH = Math.floor((cellW * 3) / 4)
-  const totalW = cols * cellW + pad * (cols + 1)
-  const totalH = rows * cellH + pad * (rows + 1)
+  const layout = contactSheetLayout(tiles.length, opts.width ?? 1920, opts.height)
+  const { cols, pad, cellW, cellH, totalW, totalH, offsetX, offsetY } = layout
 
   const out = document.createElement('canvas')
   out.width = totalW
@@ -128,8 +174,8 @@ export function composeContactSheet(
   tiles.forEach((tile, index) => {
     const col = index % cols
     const row = Math.floor(index / cols)
-    const x = pad + col * (cellW + pad)
-    const y = pad + row * (cellH + pad)
+    const x = offsetX + pad + col * (cellW + pad)
+    const y = offsetY + pad + row * (cellH + pad)
 
     if (opts.background) {
       ctx.fillStyle = 'rgba(255,255,255,0.03)'
@@ -139,7 +185,11 @@ export function composeContactSheet(
       ctx.strokeRect(x + 0.5, y + 0.5, cellW - 1, cellH - 1)
     }
 
-    const scale = Math.min((cellW - 12) / tile.canvas.width, (cellH - 12) / tile.canvas.height)
+    const inset = Math.min(12, Math.floor(Math.min(cellW, cellH) / 6))
+    const scale = Math.min(
+      Math.max(1, cellW - inset) / tile.canvas.width,
+      Math.max(1, cellH - inset) / tile.canvas.height
+    )
     const dw = Math.max(1, Math.round(tile.canvas.width * scale))
     const dh = Math.max(1, Math.round(tile.canvas.height * scale))
     ctx.imageSmoothingEnabled = true
@@ -152,7 +202,7 @@ export function composeContactSheet(
       dh
     )
 
-    if (labels) {
+    if (labels && cellW >= 64 && cellH >= 48) {
       ctx.font = '600 13px "JetBrains Mono", ui-monospace, monospace'
       const textWidth = ctx.measureText(tile.label).width
       const pillW = Math.ceil(textWidth + 16)

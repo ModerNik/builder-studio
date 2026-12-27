@@ -16,6 +16,7 @@ import {
   ViewedImages,
   WorkingLine
 } from '@/features/agent-chat/ui/ActivityRow'
+import { partsContext } from '@/entities/parts/model/parts'
 import { AssistantMessage, MessageBubble, SystemNote } from '@/features/agent-chat/ui/Messages'
 import type { Step } from '@/features/agent-chat/model/steps'
 import { ThreadStarters } from '@/features/agent-chat/ui/ThreadStarters'
@@ -38,6 +39,28 @@ const PLAN = `1. Raise the keep's walls from 18 to 24 blocks with deepslate quoi
 2. Replace the spruce roof with steep dark oak gables and dormers
 3. Run \`build.py proto\` and send the sheet for review`
 
+const PARTS_MESSAGE =
+  'Work more on the edges: add details and patterns.\n\n' +
+  partsContext('builds/stone_watchtower/out/v12.litematic', [
+    {
+      name: 'rim',
+      blocks: 1319,
+      box: [
+        [1, 62, 1],
+        [202, 62, 211]
+      ],
+      sources: [['builds/stone_watchtower/build.py', 146, 'draw']]
+    },
+    {
+      name: 'inlaid floor',
+      blocks: 32844,
+      box: [
+        [0, 61, 0],
+        [203, 61, 212]
+      ],
+      sources: [['builds/stone_watchtower/build.py', 132, 'draw']]
+    }
+  ])
 const REPLY_WITH_RENDERS = `Two roofs to choose from:
 
 ### A: Gable
@@ -379,6 +402,24 @@ export default function AgentTranscript(): ReactElement {
               onRewind={() => undefined}
             >
               Turn running — Copy stays active while Edit, Fork and Rewind disable.
+            </MessageBubble>
+          </Cell>
+          <Cell
+            label="Selected parts: a click highlights them in 3D"
+            className="flex flex-col gap-3"
+          >
+            <MessageBubble onShowParts={(_, names) => setMsgAction(`showed ${names.join(', ')}`)}>
+              {PARTS_MESSAGE}
+            </MessageBubble>
+            <MessageBubble
+              editing={{
+                autoFocus: false,
+                preview: { files: [], unavailable: null },
+                onSubmit: () => undefined,
+                onCancel: () => undefined
+              }}
+            >
+              {PARTS_MESSAGE}
             </MessageBubble>
           </Cell>
           <Cell label="Steer: waiting, read, not read" className="flex flex-col gap-3">

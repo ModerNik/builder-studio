@@ -12,12 +12,13 @@ import { Pyramid, RefreshCw, RotateCcw } from 'lucide-react'
 import { acquirePack, fetchBlockColors, releasePack } from '@/entities/viewer/lib/pack'
 import { CinematicRenderer } from '@/entities/viewer/lib/cinematic/CinematicRenderer'
 import {
+  resolveStageAspect,
   STUDIO_CAMERA_PRESETS,
-  type AspectRatio,
+  studioExportSize,
   type StudioCameraPreset,
   type StudioSettings
 } from '@/entities/viewer/lib/cinematic/presets'
-import { composeContactSheet } from '@/entities/viewer/lib/cinematic/compose'
+import { composeContactSheet, contactSheetLayout } from '@/entities/viewer/lib/cinematic/compose'
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/primitives/button'
 import { Tip } from '@/shared/ui/common/Tip'
@@ -34,6 +35,7 @@ import './render-studio.css'
 export interface CaptureSheetOptions {
   views: StudioCameraPreset[]
   width: number
+  height?: number
   tileWidth?: number
   ssaa: 1 | 2
   autoCrop: boolean
@@ -63,17 +65,19 @@ function renderContactSheet(
   sheet: HTMLCanvasElement
   tiles: { id: StudioCameraPreset; label: string; canvas: HTMLCanvasElement }[]
 } {
-  const tileW =
-    opts.tileWidth ?? Math.max(480, Math.round(opts.width / (opts.views.length <= 4 ? 2 : 3)))
+  const layout = contactSheetLayout(opts.views.length, opts.width, opts.height)
+  const tileW = opts.tileWidth ?? layout.cellW
+  const tileH = opts.tileWidth ? Math.max(16, Math.round((opts.tileWidth * 3) / 4)) : layout.cellH
   const tiles = renderer.captureAngles(opts.views, {
     tileWidth: tileW,
-    tileHeight: Math.round((tileW * 3) / 4),
+    tileHeight: tileH,
     ssaa: opts.ssaa,
     autoCrop: opts.autoCrop,
     fov: opts.fov
   })
   const sheet = composeContactSheet(tiles, {
     width: opts.width,
+    height: opts.height,
     background: opts.transparent ? null : opts.bgColor,
     labels: opts.labels
   })
@@ -82,12 +86,6 @@ function renderContactSheet(
 
 const QUICK_VIEWS: StudioCameraPreset[] = ['iso_se', 'iso_ne', 'iso_nw', 'iso_sw', 'top', 'eye_s']
 const EMPTY_EDITS: [number, number, number, string][] = []
-
-function aspectNumber(aspect: AspectRatio): number | null {
-  if (aspect === 'free') return null
-  const [w, h] = aspect.split(':').map(Number)
-  return w && h ? w / h : null
-}
 
 export const RenderStage = forwardRef<
   RenderStageHandle,
@@ -334,10 +332,17 @@ export const RenderStage = forwardRef<
       if (rendererRef.current !== renderer) return
       try {
         const cur = latest.current.settings
+        const stage = stageRef.current
+        const stageAspect =
+          stage && stage.clientHeight > 0 ? stage.clientWidth / stage.clientHeight : 16 / 9
+        const target = studioExportSize(cur, stageAspect)
+        const previewScale = Math.min(1, 1440 / Math.max(target.width, target.height, 1))
+        const previewW = Math.max(64, Math.round(target.width * previewScale))
+        const previewH = Math.max(64, Math.round(target.height * previewScale))
         const { sheet } = renderContactSheet(renderer, {
           views: cur.sheetViews,
-          width: 1440,
-          tileWidth: 640,
+          width: previewW,
+          height: previewH,
           ssaa: 1,
           autoCrop: cur.autoCrop,
           labels: cur.sheetLabels,
@@ -382,7 +387,7 @@ export const RenderStage = forwardRef<
     [loaded]
   )
 
-  const targetRatio = aspectNumber(settings.aspect)
+  const targetRatio = resolveStageAspect(settings)
   let frameBox: { width: number; height: number } | null = null
   if (targetRatio && settings.shotMode === 'single') {
     const pad = 16

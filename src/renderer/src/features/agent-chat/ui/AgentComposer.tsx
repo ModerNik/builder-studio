@@ -13,7 +13,7 @@ import {
 } from '../model/drafts'
 import { useEffect, type ReactElement, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { Boxes, Compass, FilePen, Images, Shield, Zap } from 'lucide-react'
+import { Compass, FilePen, Images, Shield, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/shared/ui/primitives/button'
 import { Checkbox } from '@/shared/ui/primitives/checkbox'
@@ -27,7 +27,7 @@ import {
   type ChatCommand,
   type ChatCommandResult
 } from '@/features/agent-chat/model/commands'
-import { ContextChip, type Attachment } from '@/features/agent-chat/ui/Messages'
+import { ContextChip, PartsChip, type Attachment } from '@/features/agent-chat/ui/Messages'
 import { buildUrl } from '@/shared/lib/urls'
 import { useAvailability } from '@/entities/availability/model/availability'
 import { errorMessage } from '@/shared/ui/feedback/errors'
@@ -58,6 +58,7 @@ import {
   useProviderModels
 } from '@/features/agent-chat/model/composer'
 import { PROVIDER_TEXT } from '@/features/agent-chat/model/providers'
+import { useShowParts } from '@/features/agent-chat/model/useShowParts'
 import { ModelPicker } from '@/features/agent-chat/ui/ModelPicker'
 import { useSaveSettings } from '@/entities/settings/model/save'
 import type { AgentMode, Provider, Ref } from '@shared/api'
@@ -109,6 +110,7 @@ export function AgentComposer({
   setModelOpen(open: boolean): void
 }): ReactElement {
   const navigate = useNavigate()
+  const showParts = useShowParts()
   const availability = useAvailability().data
   const id = useThread((t) => t.id)
   const build = useThread((t) => t.build)
@@ -289,19 +291,15 @@ export function AgentComposer({
         (ask || refIds.length > 0) && (
           <>
             {ask && (
-              <ContextChip
-                icon={Boxes}
-                title={partsContext(ask.version, ask.parts)}
-                removeLabel="Remove the selected parts"
+              <PartsChip
+                parts={{
+                  version: ask.version,
+                  names: ask.parts.map((p) => p.name),
+                  context: partsContext(ask.version, ask.parts)
+                }}
+                onShow={showParts}
                 onRemove={() => changeDraft(thread, { ask: null })}
-              >
-                {ask.parts.length === 1
-                  ? ask.parts[0].name === '-'
-                    ? 'Untagged blocks'
-                    : ask.parts[0].name
-                  : `${ask.parts.length} parts`}{' '}
-                of {ask.version.split('/').pop()}
-              </ContextChip>
+              />
             )}
             {refIds.length > 0 && (
               <ContextChip

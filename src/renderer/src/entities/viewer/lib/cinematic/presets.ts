@@ -30,8 +30,12 @@ export type DofMode = 'off' | 'tilt-shift' | 'focus'
 export type ShotMode = 'single' | 'sheet'
 export type AspectRatio = 'free' | '16:9' | '4:3' | '1:1' | '9:16'
 export type CompositionGuide = 'none' | 'thirds' | 'center'
-export type ResolutionPreset =
-  '1280x720' | '1920x1080' | '2560x1440' | '3840x2160' | '1600x1600' | '1080x1920'
+export type NamedResolutionPreset =
+  '1280x720' | '1920x1080' | '2560x1440' | '3840x2160' | '1600x1600' | '2048x2048' | '1080x1920'
+export type ResolutionPreset = NamedResolutionPreset | 'custom'
+
+export const MIN_RENDER_DIMENSION = 64
+export const MAX_RENDER_DIMENSION = 8192
 
 export type StudioCameraPreset =
   | 'iso_se'
@@ -150,6 +154,8 @@ export interface StudioSettings extends LookPresetSettings {
   format: RenderImageFormat
   quality: number
   resolution: ResolutionPreset
+  customWidth: number
+  customHeight: number
   ssaa: 1 | 2
   autoCrop: boolean
   sheetViews: StudioCameraPreset[]
@@ -637,6 +643,8 @@ export function defaultStudioSettings(): StudioSettings {
     format: 'png',
     quality: 0.92,
     resolution: '1920x1080',
+    customWidth: 1920,
+    customHeight: 1080,
     ssaa: 2,
     autoCrop: false,
     sheetViews: [...DEFAULT_SHEET_VIEWS],
@@ -644,30 +652,148 @@ export function defaultStudioSettings(): StudioSettings {
   }
 }
 
-export const RESOLUTION_OPTIONS: readonly {
-  id: ResolutionPreset
+export interface ResolutionOption {
+  id: NamedResolutionPreset
   label: string
   width: number
   height: number
-}[] = [
-  { id: '1280x720', label: '720p (1280 × 720)', width: 1280, height: 720 },
-  { id: '1920x1080', label: '1080p HD (1920 × 1080)', width: 1920, height: 1080 },
-  { id: '2560x1440', label: '1440p QHD (2560 × 1440)', width: 2560, height: 1440 },
-  { id: '3840x2160', label: '4K UHD (3840 × 2160)', width: 3840, height: 2160 },
-  { id: '1600x1600', label: 'Square (1600 × 1600)', width: 1600, height: 1600 },
-  { id: '1080x1920', label: 'Portrait (1080 × 1920)', width: 1080, height: 1920 }
+  aspect: Exclude<AspectRatio, 'free'>
+}
+
+export const RESOLUTION_OPTIONS: readonly ResolutionOption[] = [
+  { id: '1280x720', label: '720p (1280 × 720)', width: 1280, height: 720, aspect: '16:9' },
+  { id: '1920x1080', label: '1080p HD (1920 × 1080)', width: 1920, height: 1080, aspect: '16:9' },
+  { id: '2560x1440', label: '1440p QHD (2560 × 1440)', width: 2560, height: 1440, aspect: '16:9' },
+  { id: '3840x2160', label: '4K UHD (3840 × 2160)', width: 3840, height: 2160, aspect: '16:9' },
+  { id: '1600x1600', label: 'Square (1600 × 1600)', width: 1600, height: 1600, aspect: '1:1' },
+  { id: '2048x2048', label: 'Square 2K (2048 × 2048)', width: 2048, height: 2048, aspect: '1:1' },
+  { id: '1080x1920', label: 'Portrait (1080 × 1920)', width: 1080, height: 1920, aspect: '9:16' }
 ] as const
+
+export function clampRenderDimension(value: number, fallback = 1080): number {
+  if (!Number.isFinite(value)) return fallback
+  return Math.min(MAX_RENDER_DIMENSION, Math.max(MIN_RENDER_DIMENSION, Math.round(value)))
+}
 
 export function resolveExportSize(
   resolution: ResolutionPreset,
   aspect: AspectRatio,
-  stageAspect = 16 / 9
+  stageAspect = 16 / 9,
+  customSize?: { width: number; height: number }
 ): { width: number; height: number } {
+  if (resolution === 'custom') {
+    return {
+      width: clampRenderDimension(customSize?.width ?? 1920, 1920),
+      height: clampRenderDimension(customSize?.height ?? 1080, 1080)
+    }
+  }
   const base = RESOLUTION_OPTIONS.find((r) => r.id === resolution) ?? RESOLUTION_OPTIONS[1]
   const [aw, ah] = aspect === 'free' ? [0, 0] : aspect.split(':').map(Number)
   const ratio = aspect === 'free' ? Math.max(0.4, Math.min(2.6, stageAspect || 16 / 9)) : aw / ah
   const longEdge = Math.max(base.width, base.height)
   return ratio >= 1
-    ? { width: longEdge, height: Math.max(64, Math.round(longEdge / ratio)) }
-    : { width: Math.max(64, Math.round(longEdge * ratio)), height: longEdge }
+    ? {
+        width: longEdge,
+        height: clampRenderDimension(Math.round(longEdge / ratio), MIN_RENDER_DIMENSION)
+      }
+    : {
+        width: clampRenderDimension(Math.round(longEdge * ratio), MIN_RENDER_DIMENSION),
+        height: longEdge
+      }
+}
+
+export function studioExportSize(
+  settings: Pick<StudioSettings, 'resolution' | 'aspect' | 'customWidth' | 'customHeight'>,
+  stageAspect = 16 / 9
+): { width: number; height: number } {
+  return resolveExportSize(settings.resolution, settings.aspect, stageAspect, {
+    width: settings.customWidth,
+    height: settings.customHeight
+  })
+}
+
+export function resolveStageAspect(
+  settings: Pick<StudioSettings, 'resolution' | 'aspect' | 'customWidth' | 'customHeight'>
+): number | null {
+  if (settings.resolution === 'custom') {
+    const w = clampRenderDimension(settings.customWidth, 1920)
+    const h = clampRenderDimension(settings.customHeight, 1080)
+    return w / h
+  }
+  if (settings.aspect === 'free') return null
+  const [w, h] = settings.aspect.split(':').map(Number)
+  return w && h ? w / h : null
+}
+
+const STANDARD_ASPECTS: readonly Exclude<AspectRatio, 'free'>[] = ['16:9', '4:3', '1:1', '9:16']
+
+export function detectAspectRatio(
+  width: number,
+  height: number
+): Exclude<AspectRatio, 'free'> | null {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null
+  const ratio = width / height
+  for (const id of STANDARD_ASPECTS) {
+    const [aw, ah] = id.split(':').map(Number)
+    if (Math.abs(ratio - aw / ah) < 0.01) return id
+  }
+  return null
+}
+
+export function patchResolutionPreset(
+  preset: ResolutionPreset,
+  currentSize: { width: number; height: number }
+): Partial<StudioSettings> {
+  if (preset === 'custom') {
+    return {
+      resolution: 'custom',
+      customWidth: clampRenderDimension(currentSize.width, 1920),
+      customHeight: clampRenderDimension(currentSize.height, 1080)
+    }
+  }
+  const opt = RESOLUTION_OPTIONS.find((r) => r.id === preset) ?? RESOLUTION_OPTIONS[1]
+  return {
+    resolution: opt.id,
+    aspect: opt.aspect,
+    customWidth: opt.width,
+    customHeight: opt.height
+  }
+}
+
+export function patchCustomResolution(width: number, height: number): Partial<StudioSettings> {
+  return {
+    resolution: 'custom',
+    customWidth: clampRenderDimension(width, 1920),
+    customHeight: clampRenderDimension(height, 1080)
+  }
+}
+
+export function patchAspectRatio(
+  aspect: AspectRatio,
+  settings: Pick<StudioSettings, 'resolution' | 'customWidth' | 'customHeight'>
+): Partial<StudioSettings> {
+  if (settings.resolution !== 'custom') return { aspect }
+  const longEdge = Math.max(
+    clampRenderDimension(settings.customWidth, 1920),
+    clampRenderDimension(settings.customHeight, 1080)
+  )
+  if (aspect === 'free') {
+    let closest = RESOLUTION_OPTIONS[1]
+    let bestDiff = Infinity
+    for (const opt of RESOLUTION_OPTIONS) {
+      const diff = Math.abs(Math.max(opt.width, opt.height) - longEdge)
+      if (diff < bestDiff) {
+        bestDiff = diff
+        closest = opt
+      }
+    }
+    return { aspect: 'free', resolution: closest.id }
+  }
+  const [aw, ah] = aspect.split(':').map(Number)
+  const ratio = aw / ah
+  const width =
+    ratio >= 1 ? longEdge : clampRenderDimension(Math.round(longEdge * ratio), MIN_RENDER_DIMENSION)
+  const height =
+    ratio >= 1 ? clampRenderDimension(Math.round(longEdge / ratio), MIN_RENDER_DIMENSION) : longEdge
+  return { aspect, resolution: 'custom', customWidth: width, customHeight: height }
 }

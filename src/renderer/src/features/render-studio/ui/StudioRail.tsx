@@ -34,19 +34,22 @@ import { Slider } from '@/shared/ui/primitives/slider'
 import { Switch } from '@/shared/ui/primitives/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/primitives/tabs'
 import {
-  RESOLUTION_OPTIONS,
-  resolveExportSize,
+  detectAspectRatio,
+  patchAspectRatio,
+  patchCustomResolution,
+  patchResolutionPreset,
   STUDIO_CAMERA_PRESETS,
+  studioExportSize,
   type AspectRatio,
   type BackdropMode,
   type CompositionGuide,
   type DofMode,
   type PresetId,
-  type ResolutionPreset,
   type StudioCameraPreset,
   type StudioSettings
 } from '@/entities/viewer/lib/cinematic/presets'
 import { PresetGrid } from './PresetGrid'
+import { ResolutionField } from './ResolutionField'
 import type { ShaderPackStatus } from '../model/shader-packs'
 import { ShaderPackField } from './ShaderPackField'
 
@@ -204,7 +207,11 @@ export function StudioRail({
   onSaveSheet: () => void
   canSaveToBuild: boolean
 }): ReactElement {
-  const exportSize = resolveExportSize(settings.resolution, settings.aspect, stageAspect)
+  const exportSize = studioExportSize(settings, stageAspect)
+  const aspectValue =
+    settings.resolution === 'custom'
+      ? (detectAspectRatio(exportSize.width, exportSize.height) ?? 'custom')
+      : settings.aspect
   // the pack replaces these looks, so their controls would do nothing
   const packed = shaderPackStatus.active
   const topY = Math.max(height - 1, 0)
@@ -614,8 +621,10 @@ export function StudioRail({
 
           <Field label="Aspect crop frame">
             <Select
-              value={settings.aspect}
-              onValueChange={(v) => onPatch({ aspect: v as AspectRatio })}
+              value={aspectValue}
+              onValueChange={(v) => {
+                if (v !== 'custom') onPatch(patchAspectRatio(v as AspectRatio, settings))
+              }}
             >
               <SelectTrigger size="sm" aria-label="Aspect ratio">
                 <SelectValue />
@@ -626,6 +635,11 @@ export function StudioRail({
                 <SelectItem value="1:1">1:1 Square</SelectItem>
                 <SelectItem value="9:16">9:16 Vertical / Shorts</SelectItem>
                 <SelectItem value="free">Free (match viewport)</SelectItem>
+                {aspectValue === 'custom' && (
+                  <SelectItem value="custom">
+                    Custom ({exportSize.width} × {exportSize.height})
+                  </SelectItem>
+                )}
               </SelectContent>
             </Select>
           </Field>
@@ -727,23 +741,14 @@ export function StudioRail({
             />
           )}
 
-          <Field label="Resolution">
-            <Select
-              value={settings.resolution}
-              onValueChange={(v) => onPatch({ resolution: v as ResolutionPreset })}
-            >
-              <SelectTrigger size="sm" aria-label="Export resolution">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {RESOLUTION_OPTIONS.map((r) => (
-                  <SelectItem key={r.id} value={r.id}>
-                    {r.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
+          <ResolutionField
+            resolution={settings.resolution}
+            width={exportSize.width}
+            height={exportSize.height}
+            disabled={busy}
+            onPresetChange={(preset) => onPatch(patchResolutionPreset(preset, exportSize))}
+            onCustomSizeChange={(w, h) => onPatch(patchCustomResolution(w, h))}
+          />
 
           {!packed && (
             <SegmentedField<'1' | '2'>

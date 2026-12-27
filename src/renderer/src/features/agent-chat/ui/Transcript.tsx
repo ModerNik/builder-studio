@@ -144,6 +144,7 @@ export interface TranscriptProps {
   onEditMessage?: (item: Extract<Item, { kind: 'user' }>) => void
   onForkMessage?: (item: Extract<Item, { kind: 'user' }>) => void
   onRewindMessage?: (item: Extract<Item, { kind: 'user' }>) => void
+  onShowParts?: (version: string, names: string[]) => void
   editingMessage?: { id: string } & MessageBubbleEditState
   messageActionsDisabled?: boolean
   empty?: ReactNode
@@ -836,6 +837,7 @@ function RowItem({
     onEditMessage,
     onForkMessage,
     onRewindMessage,
+    onShowParts,
     editingMessage,
     messageActionsDisabled,
     working,
@@ -853,6 +855,7 @@ function RowItem({
         onEdit={i.point && onEditMessage ? () => onEditMessage(i) : undefined}
         onFork={i.point && onForkMessage ? () => onForkMessage(i) : undefined}
         onRewind={i.point && onRewindMessage ? () => onRewindMessage(i) : undefined}
+        onShowParts={onShowParts}
         actionsDisabled={messageActionsDisabled ?? working}
         editing={editingMessage?.id === i.id ? editingMessage : undefined}
       >

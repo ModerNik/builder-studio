@@ -175,12 +175,9 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     } else if (match && 'path' in match) {
       setPicked(match.path)
       setTab('3d')
+      if (match.parts) setClipY(null) // a cut could hide them
     }
   }
-  useEffect(() => {
-    if (matchShow(shown, name)) clearShow(shown)
-  }, [name, shown])
-
   const writer = jobs.find((j) => version && lastOf(j).wrote?.path === version.path)
   const jobCounts = writer && lastOf(writer).lint?.counts
   const theme = useResolvedTheme()
@@ -194,6 +191,13 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     theme,
     linter
   })
+  const { setSelected } = a
+  useEffect(() => {
+    const match = matchShow(shown, name)
+    if (!match) return
+    if ('path' in match && match.parts) setSelected(match.parts)
+    clearShow(shown)
+  }, [name, shown, setSelected])
   // hand edits draw over the newest version and are made there; other versions show their files as they are
   const edit = useBlockEditor({
     build: name,

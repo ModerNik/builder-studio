@@ -2,10 +2,14 @@ import { useState, type ReactElement } from 'react'
 import {
   defaultStudioSettings,
   getPreset,
+  patchCustomResolution,
+  patchResolutionPreset,
+  studioExportSize,
   type PresetId,
   type StudioSettings
 } from '@/entities/viewer/lib/cinematic/presets'
 import { PresetGrid } from '@/features/render-studio/ui/PresetGrid'
+import { ResolutionField, ResolutionPopover } from '@/features/render-studio/ui/ResolutionField'
 import { NO_SHADER_PACK, type ShaderPackStatus } from '@/features/render-studio/model/shader-packs'
 import { ShaderPackField } from '@/features/render-studio/ui/ShaderPackField'
 import { StudioRail, type StudioRailTab } from '@/features/render-studio/ui/StudioRail'
@@ -35,9 +39,57 @@ export default function RenderStudioSection(): ReactElement {
     setSettings((s) => ({ ...s, ...getPreset(id).look, preset: id }))
   const onPatch = (partial: Partial<StudioSettings>, markCustom = false): void =>
     setSettings((s) => ({ ...s, ...partial, ...(markCustom ? { preset: 'custom' as const } : {}) }))
+  const exportSize = studioExportSize(settings, 16 / 9)
 
   return (
     <div className="flex flex-col gap-6">
+      <section className="flex flex-col gap-2">
+        <h3 className="text-sm font-medium text-fg-secondary">Resolution field & popover</h3>
+        <div className="flex flex-wrap items-start gap-6">
+          <div className="flex w-72 flex-col gap-2">
+            <span className="text-xs text-fg-muted">Interactive (synced with rail)</span>
+            <ResolutionField
+              resolution={settings.resolution}
+              width={exportSize.width}
+              height={exportSize.height}
+              onPresetChange={(preset) => onPatch(patchResolutionPreset(preset, exportSize))}
+              onCustomSizeChange={(w, h) => onPatch(patchCustomResolution(w, h))}
+            />
+          </div>
+          <div className="flex w-72 flex-col gap-2">
+            <span className="text-xs text-fg-muted">Custom dimensions</span>
+            <ResolutionField
+              resolution="custom"
+              width={2400}
+              height={1350}
+              onPresetChange={() => {}}
+              onCustomSizeChange={() => {}}
+            />
+          </div>
+          <div className="flex w-72 flex-col gap-2">
+            <span className="text-xs text-fg-muted">Disabled</span>
+            <ResolutionField
+              resolution="3840x2160"
+              width={3840}
+              height={2160}
+              disabled
+              onPresetChange={() => {}}
+              onCustomSizeChange={() => {}}
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <span className="text-xs text-fg-muted">Top-bar popover</span>
+            <ResolutionPopover
+              resolution={settings.resolution}
+              width={exportSize.width}
+              height={exportSize.height}
+              onPresetChange={(preset) => onPatch(patchResolutionPreset(preset, exportSize))}
+              onCustomSizeChange={(w, h) => onPatch(patchCustomResolution(w, h))}
+            />
+          </div>
+        </div>
+      </section>
+
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-medium text-fg-secondary">Preset swatch grid</h3>
         <div className="max-w-xs">
