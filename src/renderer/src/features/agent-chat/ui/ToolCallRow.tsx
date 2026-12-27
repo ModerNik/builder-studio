@@ -562,7 +562,6 @@ export function JobCard({
       </div>
     )
 
-  // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- button props, inferred as const
   const viewButton = (view: OpenView) =>
     ({
       size: 'sm',
