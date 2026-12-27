@@ -46,7 +46,6 @@
     "@anthropic-ai/claude-agent-sdk": "^0.3.331",
     "@electron-toolkit/utils": "^4.0.0",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "chokidar": "^5.0.0",
     "electron-updater": "^6.8.11",
     "zod": "^4.6.7"
   },
