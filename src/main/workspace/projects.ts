@@ -1,7 +1,7 @@
-import { watch, type FSWatcher } from 'chokidar'
-import { existsSync, readFileSync } from 'fs'
+import { existsSync, readFileSync, watch, type FSWatcher, type Stats } from 'fs'
 import { mkdir, readdir, readFile, rename, stat } from 'fs/promises'
-import { dirname, isAbsolute, join, posix, relative } from 'path'
+import { dirname, isAbsolute, join, posix, relative, sep } from 'path'
+import { setTimeout as sleep } from 'timers/promises'
 import {
   ProjectMetaSchema,
   ProjectNameSchema,
@@ -382,8 +382,9 @@ const DEFAULT_MAX_DELTA_BUILDS = 32
 const DEFAULT_DEBOUNCE_MS = 300
 const DEFAULT_STABILITY_MS = 400
 const DEFAULT_RECOVERY_DELAY_MS = 1000
+const WATCH_SEGMENTS = 5 // <group>/<name>/out/<stem>_3d/sheet.png
 
-/** Classifies a chokidar path under `builds/` into an ignored event, a specific build & area, or an ambiguous full refresh. */
+/** Classifies a watched path under `builds/` into an ignored event, a specific build & area, or an ambiguous full refresh. */
 export function classifyWorkspacePath(
   buildsRoot: string,
   event: BuildChangeEventKind,
@@ -535,6 +536,8 @@ export class ProjectService {
   private epoch = 0
   private repo = ''
   private pending: RawWatchEvent[] = []
+  private settling = new Set<string>()
+  private seen = new Map<string, string>()
   private flushChain: Promise<void> = Promise.resolve()
 
   constructor(
@@ -546,38 +549,58 @@ export class ProjectService {
     const epoch = ++this.epoch
     this.repo = repo
     this.clearPending()
-    await this.closeWatcher()
-    if (epoch !== this.epoch || !repo || !existsSync(join(repo, 'builds'))) return
-    const watcher = watch(join(repo, 'builds'), {
-      ignoreInitial: true,
-      depth: 4, // builds/<group>/<name>/out/<stem>_3d/sheet.png
-      awaitWriteFinish: {
-        stabilityThreshold: this.options.stabilityThresholdMs ?? DEFAULT_STABILITY_MS,
-        pollInterval: 100
-      },
-      ignored: (p) => /[\\/](__pycache__|\.cache|\.diff|\.parts|node_modules)([\\/]|$)/.test(p)
-    })
-    if (epoch !== this.epoch) {
-      await watcher.close()
+    this.closeWatcher()
+    const root = join(repo, 'builds')
+    if (!repo || !existsSync(root)) return
+    try {
+      // one OS handle for the whole tree: a handle per file blocks the main process for seconds at startup
+      this.watcher = watch(root, { recursive: true }, (type, file) => {
+        if (epoch !== this.epoch) return
+        // no name: Windows dropped events in a burst, so only a full refresh is right
+        if (!file) this.record('change', root)
+        else void this.observe(epoch, root, type, file)
+      })
+    } catch {
+      this.handleWatcherError(epoch, repo)
       return
     }
-    this.watcher = watcher
-    watcher.on('all', (event, filePath) => {
+    this.watcher.on('error', () => this.handleWatcherError(epoch, repo))
+  }
+
+  /** Records what happened to a path once its file stopped growing, so a half-written version is never loaded. */
+  private async observe(epoch: number, root: string, type: string, file: string): Promise<void> {
+    const path = join(root, file)
+    if (file.split(sep).length > WATCH_SEGMENTS || this.settling.has(path)) return
+    if (classifyWorkspacePath(root, 'addDir', path).kind === 'ignore') return
+    const read = (): Promise<Stats | null> => stat(path).catch(() => null)
+    const stampOf = (s: Stats | null): string => (s ? `${s.size}:${s.mtimeMs}` : '')
+    let before: Stats | null
+    this.settling.add(path)
+    let now = await read()
+    if (now?.isDirectory()) {
+      this.settling.delete(path)
+      // a folder also reports a change whenever its content does; that content has its own event
+      if (type === 'rename' && epoch === this.epoch) this.record('addDir', path)
+      return
+    }
+    do {
+      before = now
+      this.settling.add(path)
+      if (before) await sleep(this.options.stabilityThresholdMs ?? DEFAULT_STABILITY_MS)
+      this.settling.delete(path) // before the read: a later write starts its own wait
       if (epoch !== this.epoch) return
-      if (
-        event === 'add' ||
-        event === 'change' ||
-        event === 'unlink' ||
-        event === 'addDir' ||
-        event === 'unlinkDir'
-      ) {
-        this.record(event, filePath)
-      }
-    })
-    watcher.on('error', () => {
-      if (epoch !== this.epoch) return
-      this.handleWatcherError(epoch, repo)
-    })
+      now = await read()
+    } while (stampOf(now) !== stampOf(before))
+    if (epoch !== this.epoch) return
+    if (!now) {
+      this.seen.delete(path)
+      this.record('unlinkDir', path) // a removed path no longer tells whether it was a folder
+      return
+    }
+    // Windows also reports reads (last-access time): without this, reading a summary would trigger the next read
+    if (this.seen.get(path) === stampOf(now)) return
+    this.seen.set(path, stampOf(now))
+    this.record(type === 'rename' ? 'add' : 'change', path)
   }
 
   /** Records a raw watcher event into the current debounce window (exposed for deterministic tests). */
@@ -630,7 +653,7 @@ export class ProjectService {
   handleWatcherError(epoch = this.epoch, repo = this.repo): void {
     if (epoch !== this.epoch || !repo || this.recoveryTimer) return
     this.clearPending()
-    void this.closeWatcher()
+    this.closeWatcher()
     this.changed({ kind: 'full', reason: 'watcher-recovery' })
     this.recoveryTimer = setTimeout(() => {
       this.recoveryTimer = undefined
@@ -649,17 +672,18 @@ export class ProjectService {
     clearTimeout(this.recoveryTimer)
     this.recoveryTimer = undefined
     this.pending = []
+    this.settling.clear()
+    this.seen.clear()
   }
 
-  private async closeWatcher(): Promise<void> {
-    const watcher = this.watcher
+  private closeWatcher(): void {
+    this.watcher?.close()
     this.watcher = null
-    await watcher?.close()
   }
 
   async dispose(): Promise<void> {
     this.epoch++
     this.clearPending()
-    await this.closeWatcher()
+    this.closeWatcher()
   }
 }

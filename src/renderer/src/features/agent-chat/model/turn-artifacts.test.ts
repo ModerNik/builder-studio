@@ -191,7 +191,7 @@ describe('turn-artifacts', () => {
     expect(a2.comparePair).toEqual({ base: base.path, target: protoLatest.path })
   })
 
-  it('detects external disk overwrites via live mtime capture and delayed Chokidar sync', () => {
+  it('detects external disk overwrites via live mtime capture and delayed watcher sync', () => {
     const scope = threadArtifactScope('thread-1')
     const v1 = ver('v1', 1000)
     mockState.builds = [{ name: 'castle', versions: [v1] }]
@@ -199,12 +199,12 @@ describe('turn-artifacts', () => {
     // Turn starts while v1 is latest
     beginTurnArtifacts(scope, 'castle')
 
-    // Tool writes v2, Chokidar hasn't delivered v2 yet -> afterMtime starts null
+    // Tool writes v2, the watcher hasn't delivered v2 yet -> afterMtime starts null
     const v2Path = 'builds/castle/out/v2.litematic'
     recordBuildToolResult(scope, 'castle', 't1', v2Path, { now: 2000 })
     expect(useTurnArtifacts.getState().byScope[scope].tools['t1'].afterMtime).toBeNull()
 
-    // Chokidar delivers v2 (mtime 2050)
+    // The watcher delivers v2 (mtime 2050)
     const v2 = ver('v2', 2050)
     syncTurnArtifactVersions(scope, [v2, v1])
     expect(useTurnArtifacts.getState().byScope[scope].tools['t1'].afterMtime).toBe(2050)
