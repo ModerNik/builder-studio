@@ -77,7 +77,8 @@ The defaults suit most builds. Open **Options** to change:
   adds one; a subregion without parts is not exported. Parts of a deleted subregion wait under
   **Unassigned parts**, and **Export build** stays off until every part is in a subregion. Litematica always lists subregions by name, so to put one first in game, start
   its name with a number. **Reset to automatic** undoes your changes. The groups are remembered for each
-  build.
+  build. A build with its own custom script may not support the split; the export then fails with a
+  message, and works again with the split off.
 - **Destination folder:** defaults to **Exported schematics folder** in **Settings → Minecraft**,
   with a **Change…** button to export to another folder for the session (and **Reset to default** to
   restore it).
