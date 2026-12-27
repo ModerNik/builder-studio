@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState, type ReactElement } from 'react'
-import { Gauge } from 'lucide-react'
+import { ChartNoAxesColumn } from 'lucide-react'
 import type { UsageLimit } from '@shared/api'
 import { IconButton, TabBadge } from '@/shared/ui/common/parts'
 import { useThread } from '../model/agent'
@@ -27,7 +27,7 @@ export function UsageLimitsButton({
     <span className="relative inline-flex">
       <IconButton
         size="sm"
-        icon={Gauge}
+        icon={ChartNoAxesColumn}
         label={near ? `Usage limits: ${top.name} ${remaining(top)}% left` : 'Usage limits'}
         onClick={onClick}
       />
