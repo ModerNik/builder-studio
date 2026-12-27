@@ -68,6 +68,7 @@ import {
   useRewind,
   useRewindPreview
 } from '@/features/agent-chat/model/panel'
+import { useShowParts } from '@/features/agent-chat/model/useShowParts'
 import { useSeen } from '@/features/agent-chat/model/threads'
 import type { Item } from '@/features/agent-chat/model/transcript'
 import { type PermissionAsk, type Permit, type SessionRef } from '@shared/api'
@@ -403,6 +404,7 @@ function ActiveTranscript({
   const [editSubmitting, setEditSubmitting] = useState(false)
   const [editError, setEditError] = useState<string>()
   const [forking, setForking] = useState(false)
+  const showParts = useShowParts()
 
   const activeEdit =
     editTarget && editTarget.threadId === id && editTarget.itemCount === items.length && !working
@@ -521,6 +523,7 @@ function ActiveTranscript({
           steer="waiting"
           timestamp={s.timestamp}
           attachments={s.attachments?.map((path) => ({ path, url: buildUrl(path) }))}
+          onShowParts={showParts}
         >
           {s.text}
         </MessageBubble>
@@ -610,6 +613,7 @@ export function Transcript({
   children?: React.ReactNode
 }): ReactElement {
   const navigate = useNavigate()
+  const showParts = useShowParts()
   const linter = useSettings().data?.linter ?? DEFAULT_LINTER_SETTINGS
   const countLint = (counts: Record<string, number>): number | undefined =>
     linter.enabled && hasEnabledLintRule(linter.rules)
@@ -641,6 +645,7 @@ export function Transcript({
       onEditMessage={onEditMessage}
       onForkMessage={onForkMessage}
       onRewindMessage={onRewindMessage}
+      onShowParts={showParts}
       editingMessage={editingMessage}
       messageActionsDisabled={messageActionsDisabled}
       onShowFile={(path, sheet) => {

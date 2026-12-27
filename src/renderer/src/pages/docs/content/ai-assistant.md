@@ -40,7 +40,7 @@ added alongside the workspace's own `CLAUDE.md`, skills and hooks.
 - Paste images and files, or attach them with **+**. The same menu lists the commands and the items on
   the build's References board.
 - Selected parts from the 3D view or the Editor's Parts tab arrive as a chip and are sent with the
-  next message.
+  next message. Click the chip, also in a sent message, to highlight those parts in 3D again.
 - Pickers in the message box: **permission mode** and the model picker below.
 
 ### Steer a running turn
