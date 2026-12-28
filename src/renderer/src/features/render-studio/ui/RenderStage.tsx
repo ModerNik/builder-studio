@@ -51,29 +51,31 @@ export interface RenderStageHandle {
     height: number,
     ssaa: 1 | 2,
     autoCrop: boolean
-  ) => HTMLCanvasElement | null
-  captureSheet: (opts: CaptureSheetOptions) => {
+  ) => Promise<HTMLCanvasElement | null>
+  captureSheet: (opts: CaptureSheetOptions) => Promise<{
     sheet: HTMLCanvasElement
     tiles: { id: StudioCameraPreset; label: string; canvas: HTMLCanvasElement }[]
-  } | null
+  } | null>
 }
 
-function renderContactSheet(
+async function renderContactSheet(
   renderer: CinematicRenderer,
-  opts: CaptureSheetOptions
-): {
+  opts: CaptureSheetOptions,
+  stale?: () => boolean
+): Promise<{
   sheet: HTMLCanvasElement
   tiles: { id: StudioCameraPreset; label: string; canvas: HTMLCanvasElement }[]
-} {
+}> {
   const layout = contactSheetLayout(opts.views.length, opts.width, opts.height)
   const tileW = opts.tileWidth ?? layout.cellW
   const tileH = opts.tileWidth ? Math.max(16, Math.round((opts.tileWidth * 3) / 4)) : layout.cellH
-  const tiles = renderer.captureAngles(opts.views, {
+  const tiles = await renderer.captureAngles(opts.views, {
     tileWidth: tileW,
     tileHeight: tileH,
     ssaa: opts.ssaa,
     autoCrop: opts.autoCrop,
-    fov: opts.fov
+    fov: opts.fov,
+    stale
   })
   const sheet = composeContactSheet(tiles, {
     width: opts.width,
@@ -102,6 +104,7 @@ export const RenderStage = forwardRef<
     /** A shader pack draws the stage. */
     packed: boolean
     onShaderPack: (status: ShaderPackStatus) => void
+    onShaderPackFallback?: (reason: string) => void
     onFocusPoint: (x: number, y: number) => void
     onProjectionChange: (p: 'isometric' | 'perspective') => void
     onStageInfo: (info: {
@@ -123,6 +126,7 @@ export const RenderStage = forwardRef<
     initialView = 'iso_se',
     packed,
     onShaderPack,
+    onShaderPackFallback,
     onFocusPoint,
     onProjectionChange,
     onStageInfo
@@ -133,11 +137,28 @@ export const RenderStage = forwardRef<
   const holderRef = useRef<HTMLDivElement>(null)
   const rendererRef = useRef<CinematicRenderer | null>(null)
   const sheetRafRef = useRef<number | null>(null)
+  const sheetGenRef = useRef(0)
   // packs are written for the game's camera, which has no isometric view
   const projection = packed ? 'perspective' : settings.projection
-  const latest = useRef({ settings, projection, clipY, initialView, onStageInfo, onShaderPack })
+  const latest = useRef({
+    settings,
+    projection,
+    clipY,
+    initialView,
+    onStageInfo,
+    onShaderPack,
+    onShaderPackFallback
+  })
   useLayoutEffect(() => {
-    latest.current = { settings, projection, clipY, initialView, onStageInfo, onShaderPack }
+    latest.current = {
+      settings,
+      projection,
+      clipY,
+      initialView,
+      onStageInfo,
+      onShaderPack,
+      onShaderPackFallback
+    }
   })
 
   const [ready, setReady] = useState(false)
@@ -145,11 +166,27 @@ export const RenderStage = forwardRef<
   const [loadingLabel, setLoadingLabel] = useState<string | null>(null)
   const [loadError, setLoadError] = useState('')
   const [packLabel, setPackLabel] = useState<string | null>(null)
+  const [contextLost, setContextLost] = useState(false)
+  const [contextStuck, setContextStuck] = useState(false)
+  const [rendererEpoch, setRendererEpoch] = useState(0)
   const [activePreset, setActivePreset] = useState<StudioCameraPreset>(initialView)
   const [stageSize, setStageSize] = useState({ width: 960, height: 540 })
   const [sheetPreviewUrl, setSheetPreviewUrl] = useState<string | null>(null)
   const [sheetBusy, setSheetBusy] = useState(false)
   const pointerStart = useRef<{ x: number; y: number } | null>(null)
+
+  const recoverRenderer = (): void => {
+    setContextLost(false)
+    setContextStuck(false)
+    setLoadError('')
+    setRendererEpoch((n) => n + 1)
+  }
+
+  useEffect(() => {
+    if (!contextLost) return
+    const timer = window.setTimeout(() => setContextStuck(true), 3000)
+    return () => window.clearTimeout(timer)
+  }, [contextLost])
 
   useEffect(() => {
     const stage = stageRef.current
@@ -190,7 +227,29 @@ export const RenderStage = forwardRef<
       .then(async (res) => {
         const colors = res ? null : await fetchBlockColors()
         if (disposed) return
-        const renderer = new CinematicRenderer(canvas, { resources: res, colors })
+        const renderer = new CinematicRenderer(canvas, {
+          resources: res,
+          colors,
+          onContextChange: (lost) => {
+            if (disposed) return
+            if (lost) {
+              setContextLost(true)
+              setContextStuck(false)
+              setLoadingLabel(null)
+              setPackLabel(null)
+              if (latest.current.settings.shaderPack) {
+                latest.current.onShaderPack(NO_SHADER_PACK)
+                latest.current.onShaderPackFallback?.(
+                  'Graphics reset while running this shader pack. Switched back to the studio look.'
+                )
+              }
+            } else {
+              setContextLost(false)
+              setContextStuck(false)
+              setRendererEpoch((n) => n + 1)
+            }
+          }
+        })
         rendererRef.current = renderer
         setReady(true)
         const ro = new ResizeObserver(() => {
@@ -211,6 +270,7 @@ export const RenderStage = forwardRef<
 
     return () => {
       disposed = true
+      sheetGenRef.current++
       if (sheetRafRef.current !== null) {
         cancelAnimationFrame(sheetRafRef.current)
         sheetRafRef.current = null
@@ -219,7 +279,7 @@ export const RenderStage = forwardRef<
       releasePack(packUrl)
       canvas.remove()
     }
-  }, [packUrl])
+  }, [packUrl, rendererEpoch])
 
   const activeEdits = settings.includeEdits ? edits : EMPTY_EDITS
   useEffect(() => {
@@ -326,20 +386,22 @@ export const RenderStage = forwardRef<
     const renderer = rendererRef.current
     if (!renderer || !loaded || !settings.sheetViews.length) return
     if (sheetRafRef.current !== null) cancelAnimationFrame(sheetRafRef.current)
+    const gen = ++sheetGenRef.current
     setSheetBusy(true)
     sheetRafRef.current = requestAnimationFrame(() => {
       sheetRafRef.current = null
-      if (rendererRef.current !== renderer) return
-      try {
-        const cur = latest.current.settings
-        const stage = stageRef.current
-        const stageAspect =
-          stage && stage.clientHeight > 0 ? stage.clientWidth / stage.clientHeight : 16 / 9
-        const target = studioExportSize(cur, stageAspect)
-        const previewScale = Math.min(1, 1440 / Math.max(target.width, target.height, 1))
-        const previewW = Math.max(64, Math.round(target.width * previewScale))
-        const previewH = Math.max(64, Math.round(target.height * previewScale))
-        const { sheet } = renderContactSheet(renderer, {
+      if (rendererRef.current !== renderer || sheetGenRef.current !== gen) return
+      const cur = latest.current.settings
+      const stage = stageRef.current
+      const stageAspect =
+        stage && stage.clientHeight > 0 ? stage.clientWidth / stage.clientHeight : 16 / 9
+      const target = studioExportSize(cur, stageAspect)
+      const previewScale = Math.min(1, 1440 / Math.max(target.width, target.height, 1))
+      const previewW = Math.max(64, Math.round(target.width * previewScale))
+      const previewH = Math.max(64, Math.round(target.height * previewScale))
+      void renderContactSheet(
+        renderer,
+        {
           views: cur.sheetViews,
           width: previewW,
           height: previewH,
@@ -349,11 +411,18 @@ export const RenderStage = forwardRef<
           fov: cur.fov,
           transparent: cur.backdrop === 'transparent' && !renderer.packActive,
           bgColor: cur.bgColor
+        },
+        () => sheetGenRef.current !== gen || rendererRef.current !== renderer
+      )
+        .then(({ sheet }) => {
+          if (sheetGenRef.current === gen && rendererRef.current === renderer) {
+            setSheetPreviewUrl(sheet.toDataURL('image/png'))
+          }
         })
-        setSheetPreviewUrl(sheet.toDataURL('image/png'))
-      } finally {
-        setSheetBusy(false)
-      }
+        .catch(() => {})
+        .finally(() => {
+          if (sheetGenRef.current === gen) setSheetBusy(false)
+        })
     })
   }
 
@@ -362,6 +431,7 @@ export const RenderStage = forwardRef<
     const timer = window.setTimeout(refreshSheetPreview, 120)
     return () => {
       window.clearTimeout(timer)
+      sheetGenRef.current++
       if (sheetRafRef.current !== null) {
         cancelAnimationFrame(sheetRafRef.current)
         sheetRafRef.current = null
@@ -373,12 +443,12 @@ export const RenderStage = forwardRef<
   useImperativeHandle(
     ref,
     () => ({
-      captureSingle: (width, height, ssaa, autoCrop) => {
+      captureSingle: async (width, height, ssaa, autoCrop) => {
         const renderer = rendererRef.current
         if (!renderer || !loaded) return null
         return renderer.captureCanvas({ width, height, ssaa, autoCrop })
       },
-      captureSheet: (opts) => {
+      captureSheet: async (opts) => {
         const renderer = rendererRef.current
         if (!renderer || !loaded || !opts.views.length) return null
         return renderContactSheet(renderer, opts)
@@ -477,8 +547,24 @@ export const RenderStage = forwardRef<
           showSettingsLink={false}
         />
       )}
-      {(loadingLabel ?? packLabel) && <ViewerLoadingCard label={(loadingLabel ?? packLabel)!} />}
-      {loadError && <ViewerErrorCard title="Build could not be loaded" details={loadError} />}
+      {contextLost && !contextStuck && <ViewerLoadingCard label="Restoring 3D graphics…" />}
+      {contextLost && contextStuck && (
+        <ViewerErrorCard
+          title="3D graphics were reset"
+          details="The graphics process restarted while rendering this preview."
+          actions={
+            <Button variant="outline" onClick={recoverRenderer}>
+              Reload preview
+            </Button>
+          }
+        />
+      )}
+      {!contextLost && (loadingLabel ?? packLabel) && (
+        <ViewerLoadingCard label={(loadingLabel ?? packLabel)!} />
+      )}
+      {!contextLost && loadError && (
+        <ViewerErrorCard title="Build could not be loaded" details={loadError} />
+      )}
 
       {settings.shotMode === 'sheet' && (
         <div className="absolute inset-0 z-10 flex size-full flex-col items-center justify-center overflow-auto p-4">

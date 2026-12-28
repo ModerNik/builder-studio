@@ -50,7 +50,12 @@ import type { Cell, ViewerStats } from '@/entities/viewer/ui/BuildViewer'
 import type { ViewName } from '@/entities/viewer/model/look'
 import { useProjection } from '@/entities/viewer/model/projection'
 import type { StudioCameraPreset } from '@/entities/viewer/lib/cinematic/presets'
-import { openRenderStudio, openSheetViewer } from '@/features/render-studio/model/store'
+import {
+  openRenderStudio,
+  openSheetViewer,
+  useRenderStudio
+} from '@/features/render-studio/model/store'
+import type { BuildVersion } from '@/entities/build/model/workspace'
 import { runJob, useRunOptions } from '@/entities/job/model/run'
 import { WorkspaceCompare, type ComparisonMode } from '@/widgets/version-compare/ui/Compare'
 import { WorkspaceToolbar, type WorkspaceView } from './Toolbar'
@@ -95,7 +100,19 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
   const running = job?.state === 'running'
 
   const [picked, setPicked] = useState<string | null>(null)
-  const version = build?.versions.find((v) => v.path === picked) ?? build?.versions[0] ?? null
+  const studioOpen = useRenderStudio((s) => s.open)
+  const liveVersion = build?.versions.find((v) => v.path === picked) ?? build?.versions[0] ?? null
+  // Defer background version reloads while Render Studio is open so the hidden 3D viewer and analysis bridge
+  // do not parse, mesh, and upload a newly generated build simultaneously with Render Studio.
+  const [frozenVersion, setFrozenVersion] = useState<BuildVersion | null>(null)
+  if (studioOpen && !frozenVersion && liveVersion) {
+    setFrozenVersion(liveVersion)
+  } else if (!studioOpen && frozenVersion) {
+    setFrozenVersion(null)
+  }
+  const frozenStillExists =
+    !!frozenVersion && (build?.versions.some((v) => v.path === frozenVersion.path) ?? false)
+  const version = studioOpen && frozenStillExists ? frozenVersion : liveVersion
   const [tab, setTab] = useState<WorkspaceView>('3d')
   const [mode, setMode] = useState<ComparisonMode>('side-by-side')
   const [baseline, setBaseline] = useState<string | null>(null)
@@ -541,6 +558,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
                   onStats={setStats}
                   onAsk={askAgent}
                   edit={edit}
+                  paused={studioOpen}
                 />
               )}
             </section>

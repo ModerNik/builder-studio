@@ -373,6 +373,7 @@ export interface RendererOptions {
   pixelRatio?: number
   parser?: SchematicParser
   mesherPool?: ChunkMesher
+  onContextChange?: (lost: boolean) => void
 }
 
 interface PendingMount {
@@ -409,6 +410,7 @@ export class Renderer {
   private parser: SchematicParser
   private mesherPool: ChunkMesher
   private disposed = false
+  private contextLost = false
   private dirty = true
   private raf = 0
   private frames: number[] = []
@@ -418,6 +420,9 @@ export class Renderer {
   private beauty: RenderPass | null = null
   private outline: OutlinePass | null = null
   private ssao: Record<Projection, SSAOPreset> | null = null
+  private onContextChange?: (lost: boolean) => void
+  private readonly handleContextLost: (e: Event) => void
+  private readonly handleContextRestored: () => void
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -427,11 +432,16 @@ export class Renderer {
     this.colors = opts.colors ?? null
     this.parser = opts.parser ?? getDefaultSchematicParser()
     this.mesherPool = opts.mesherPool ?? getDefaultChunkMesher()
+    this.onContextChange = opts.onContextChange
     this.gl = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
       powerPreference: 'high-performance'
     })
+    this.handleContextLost = (e: Event): void => this.onContextLost(e)
+    this.handleContextRestored = (): void => this.onContextRestored()
+    canvas.addEventListener('webglcontextlost', this.handleContextLost)
+    canvas.addEventListener('webglcontextrestored', this.handleContextRestored)
     this.gl.setPixelRatio(opts.pixelRatio ?? window.devicePixelRatio)
     this.gl.localClippingEnabled = true
     this.gl.outputColorSpace = THREE.LinearSRGBColorSpace // the game look: no sRGB encode
@@ -447,13 +457,30 @@ export class Renderer {
     this.schedule()
   }
 
+  private onContextLost(e: Event): void {
+    if (this.disposed) return
+    e.preventDefault()
+    this.contextLost = true
+    this.clearMountTimer()
+    this.cancelAllLoads()
+    cancelAnimationFrame(this.raf)
+    this.raf = 0
+    this.onContextChange?.(true)
+  }
+
+  private onContextRestored(): void {
+    if (this.disposed) return
+    this.contextLost = false
+    this.onContextChange?.(false)
+  }
+
   // a frame is requested only when something changed or budgeted chunk uploads remain
   private schedule(): void {
-    if (this.raf || this.paused) return
+    if (this.raf || this.paused || this.contextLost) return
     if (!this.dirty && this.pendingMounts.length === 0) return
     this.raf = requestAnimationFrame(() => {
       this.raf = 0
-      if (this.paused || this.disposed) return
+      if (this.paused || this.disposed || this.contextLost) return
       if (this.pendingMounts.length > 0) {
         const interacting = performance.now() < this.interactingUntil
         const budgetMs = interacting ? MOUNT_BUDGET_INTERACTING_MS : MOUNT_BUDGET_IDLE_MS
@@ -595,6 +622,7 @@ export class Renderer {
   }
 
   resize(): void {
+    if (this.contextLost || this.disposed) return
     const w = this.canvas.clientWidth || this.canvas.width
     const h = this.canvas.clientHeight || this.canvas.height
     if (!w || !h) return
@@ -645,6 +673,7 @@ export class Renderer {
 
   private render(): void {
     this.dirty = false
+    if (this.contextLost || this.disposed || this.gl.getContext().isContextLost()) return
     const cam = this.cameras.active
     if ((this.ssao || this.outline?.enabled) && this.composer && this.ao && this.beauty) {
       this.beauty.camera = cam
@@ -798,6 +827,8 @@ export class Renderer {
 
   dispose(): void {
     this.disposed = true
+    this.canvas.removeEventListener('webglcontextlost', this.handleContextLost)
+    this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored)
     this.clearMountTimer()
     this.cancelAllLoads()
     cancelAnimationFrame(this.raf)
@@ -811,6 +842,6 @@ export class Renderer {
     })
     this.composer?.dispose()
     this.gl.dispose()
-    this.gl.forceContextLoss()
+    if (!this.contextLost) this.gl.forceContextLoss()
   }
 }

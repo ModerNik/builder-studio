@@ -1,11 +1,14 @@
 import * as THREE from 'three'
 import { strToU8, zipSync } from 'fflate'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { closestSun, dimensionTime, sunAt } from './celestial'
 import { evaluate } from './expr'
 import { drawBuffers, ShaderPack, type PackDimension } from './pack'
+import { ShaderPipeline } from './pipeline'
 import { macro, parseFile, preprocess } from './preprocess'
-import { lightLevel } from './world'
+import { buildPackWorld, buildPackWorldAsync, lightLevel } from './world'
+import { Mesher } from '../render/mesher'
+import type { Schematic } from '../render/schematic'
 
 const files = (all: Record<string, string>): Record<string, Uint8Array> =>
   Object.fromEntries(Object.entries(all).map(([k, v]) => [`shaders/${k}`, strToU8(v)]))
@@ -155,5 +158,84 @@ describe('shader pack world', () => {
   it('knows which blocks give off light', () => {
     expect(lightLevel('minecraft:lantern[hanging=true]')).toBeGreaterThan(10)
     expect(lightLevel('minecraft:stone')).toBe(0)
+  })
+
+  it('builds identical pack world geometry asynchronously and cancels cleanly when stale', async () => {
+    const schematic: Schematic = {
+      min: [0, 0, 0],
+      size: [2, 2, 2],
+      palette: ['minecraft:air', 'minecraft:stone', 'minecraft:lantern'],
+      data: new Uint16Array([1, 2, 0, 0, 0, 0, 0, 0])
+    }
+    const group = new THREE.Group()
+    const materials = [0, 1, 2, 3].map(() => new THREE.MeshLambertMaterial())
+    const mesher = new Mesher(schematic, null, null)
+    await mesher.build(group, materials)
+    const meshes: THREE.Mesh[] = []
+    group.traverse((o) => o instanceof THREE.Mesh && meshes.push(o))
+
+    const opts = {
+      meshes,
+      schematic,
+      resources: null,
+      colors: null,
+      blockId: () => 1,
+      clipY: null,
+      separateAo: false,
+      aoLevel: 1
+    }
+    const sync = buildPackWorld(opts)
+    const asyncRes = await buildPackWorldAsync(opts)
+    expect(asyncRes).not.toBeNull()
+    expect(asyncRes!.opaque).toBe(sync.opaque)
+    expect(new Uint8Array(asyncRes!.vertices)).toEqual(new Uint8Array(sync.vertices))
+
+    const aborted = await buildPackWorldAsync(opts, () => true)
+    expect(aborted).toBeNull()
+
+    materials.forEach((m) => m.dispose())
+  })
+
+  it('aborts ShaderPipeline.warm and render cleanly on WebGL context loss or fence timeout', async () => {
+    let lost = false
+    const deleteSync = vi.fn()
+    const gl = {
+      SYNC_GPU_COMMANDS_COMPLETE: 1,
+      SYNC_STATUS: 2,
+      UNSIGNALED: 3,
+      isContextLost: () => lost,
+      fenceSync: () => ({}),
+      flush: vi.fn(),
+      getSyncParameter: () => 3, // stays UNSIGNALED
+      deleteSync
+    }
+    const makePipeline = (): ShaderPipeline => {
+      const p = Object.create(ShaderPipeline.prototype) as ShaderPipeline & Record<string, unknown>
+      Object.assign(p, {
+        gl,
+        build: {},
+        geometry: new Map(),
+        fullscreen: { prepare: [], deferred: [], composite: [] },
+        still: 0,
+        release: vi.fn(),
+        restart: vi.fn(),
+        draw: function* () {
+          yield
+        }
+      })
+      return p
+    }
+
+    // Context lost before/during warm rejects instead of activating a dead pipeline
+    const p1 = makePipeline()
+    lost = true
+    await expect(p1.warm({} as never, () => false)).rejects.toThrow(/graphics card/i)
+    expect(p1.render({} as never)).toBe(false)
+
+    // Stalled GPU fence times out cleanly instead of hanging indefinitely
+    lost = false
+    const p2 = makePipeline()
+    await expect(p2.warm({} as never, () => false, undefined, 15)).rejects.toThrow(/graphics card/i)
+    expect(deleteSync).toHaveBeenCalled()
   })
 })

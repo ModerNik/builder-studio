@@ -336,4 +336,46 @@ describe('Renderer.loadSchematic cancellation & stale guards', () => {
       pool.dispose()
     }
   })
+
+  it('prevents default on webglcontextlost, cancels active loads, and notifies on restore', async () => {
+    const parser: SchematicParser = {
+      parse: (_buf, opts?: ParseSchematicOptions) =>
+        new Promise<Schematic>((_resolve, reject) => {
+          opts?.signal?.addEventListener('abort', () => reject(createAbortError()), { once: true })
+        }),
+      dispose: vi.fn()
+    }
+    const { renderer } = makeHeadlessRenderer(parser)
+    const onContextChange = vi.fn()
+    const origCancel = globalThis.cancelAnimationFrame
+    globalThis.cancelAnimationFrame = vi.fn()
+    try {
+      const rAny = renderer as unknown as {
+        onContextChange?: (lost: boolean) => void
+        contextLost: boolean
+        raf: number
+        mountTimer: ReturnType<typeof setTimeout> | null
+        onContextLost: (e: Event) => void
+        onContextRestored: () => void
+      }
+      rAny.onContextChange = onContextChange
+      rAny.contextLost = false
+      rAny.raf = 0
+      rAny.mountTimer = null
+
+      const pending = renderer.loadSchematic('build-ctx', new ArrayBuffer(4))
+      const preventDefault = vi.fn()
+      rAny.onContextLost({ preventDefault } as unknown as Event)
+      expect(preventDefault).toHaveBeenCalledOnce()
+      expect(rAny.contextLost).toBe(true)
+      expect(onContextChange).toHaveBeenCalledWith(true)
+      expect(await pending).toBeNull()
+
+      rAny.onContextRestored()
+      expect(rAny.contextLost).toBe(false)
+      expect(onContextChange).toHaveBeenCalledWith(false)
+    } finally {
+      globalThis.cancelAnimationFrame = origCancel
+    }
+  })
 })
