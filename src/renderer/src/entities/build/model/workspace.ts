@@ -41,6 +41,12 @@ export const versionName = (path: string): string =>
     .pop()!
     .replace(/\.litematica?$/i, '')
 
+/** The version the build opens on, edits and exports: the one set as main, else the newest. */
+export const mainVersionOf = (
+  build: Pick<BuildSummary, 'versions' | 'mainVersion'> | undefined
+): BuildVersion | null =>
+  build?.versions.find((v) => v.path === build.mainVersion) ?? build?.versions[0] ?? null
+
 export const partLabel = (name: string): string => (name === '-' ? 'Untagged' : name)
 
 export const partSources = (p: PartInfo): string[] =>

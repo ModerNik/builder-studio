@@ -11,6 +11,7 @@ import {
   Focus,
   Image,
   PencilRuler,
+  Pin,
   Play,
   Pyramid,
   ScanSearch,
@@ -20,7 +21,7 @@ import {
   Box
 } from 'lucide-react'
 import type { WorkbenchPanel } from '@/widgets/workbench-shell/ui/Dock'
-import { deleteVersion, useReportWorkspace } from '../model/actions'
+import { deleteVersion, setMainVersion, useReportWorkspace } from '../model/actions'
 import { cancelJob, lastOf, jobLabel, useJobs } from '@/entities/job/model/jobs'
 import { useAvailability } from '@/entities/availability/model/availability'
 import {
@@ -39,7 +40,7 @@ import { activeThread, follow, useAgent, useAgentPrefs } from '@/features/agent-
 import { changeDraft } from '@/features/agent-chat/model/drafts'
 import { comparisonBaseline } from '@/widgets/version-compare/model/comparison'
 import { COMMAND_IDS, executeCommand, useCommands } from '@/shared/lib/commands'
-import { latestRenderOf } from '@/entities/build/model/workspace'
+import { latestRenderOf, mainVersionOf } from '@/entities/build/model/workspace'
 import {
   usePortalHost,
   useRegisterScreenPanels
@@ -102,7 +103,8 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
 
   const [picked, setPicked] = useState<string | null>(null)
   const studioOpen = useRenderStudio((s) => s.open)
-  const liveVersion = build?.versions.find((v) => v.path === picked) ?? build?.versions[0] ?? null
+  const main = mainVersionOf(build)
+  const liveVersion = build?.versions.find((v) => v.path === picked) ?? main
   // Defer background version reloads while Render Studio is open so the hidden 3D viewer and analysis bridge
   // do not parse, mesh, and upload a newly generated build simultaneously with Render Studio.
   const [frozenVersion, setFrozenVersion] = useState<BuildVersion | null>(null)
@@ -225,14 +227,14 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     if ('path' in match && match.parts) setSelected(match.parts)
     clearShow(shown)
   }, [name, shown, setSelected])
-  // hand edits draw over the newest version and are made there; other versions show their files as they are
+  // hand edits draw over the main version and are made there; other versions show their files as they are
   const edit = useBlockEditor({
     build: name,
     source: a.source,
     active: tab === '3d',
     origin: version?.origin,
     hasVersion: !!version,
-    newest: !!version && version.path === build?.versions[0]?.path,
+    main: !!version && version.path === main?.path,
     minecraftVersion: a.minecraftVersion ?? minecraftVersion,
     onSelect: a.onPick,
     selectParts: a.partsView
@@ -303,6 +305,11 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
   const openLatestRender = (): void => {
     if (!latestRender) return
     openSheetViewer({ build: name, path: latestRender.path, mtime: latestRender.mtime })
+  }
+  /** The shown version is main because the user set it, not because it is the newest. */
+  const pinnedMain = !!version && version.path === build?.mainVersion
+  const toggleMain = (): void => {
+    if (version) void setMainVersion(name, pinnedMain ? null : version.path)
   }
   const perspective = useProjection((s) => s.projection === 'perspective')
   const freeCamera = useProjection((s) => s.freeCamera)
@@ -443,13 +450,24 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
       run: () => setUpgradeOpen(true)
     },
     {
+      id: COMMAND_IDS.buildSetMain,
+      label: pinnedMain ? 'Unset main version' : 'Set as main version',
+      category: 'Build',
+      scope: 'workspace',
+      keywords: ['main', 'version', 'latest', 'newest', 'pin'],
+      icon: Pin,
+      order: 9,
+      enabled: () => !!version,
+      run: toggleMain
+    },
+    {
       id: COMMAND_IDS.buildDeleteVersion,
       label: 'Delete selected version',
       category: 'Build',
       scope: 'workspace',
       keywords: ['delete', 'remove', 'version'],
       icon: Trash2,
-      order: 9,
+      order: 10,
       enabled: () => !!version && !running,
       run: () => version && setDoomed(version.path)
     },
@@ -479,7 +497,8 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
       a={a}
       build={displayName}
       edit={edit}
-      onShowNewest={() => setPicked(null)}
+      onShowMain={() => setPicked(null)}
+      onSetMain={toggleMain}
       version={version}
       engine={engine}
       linter={linter}
@@ -519,6 +538,9 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         versions={build?.versions ?? []}
         version={version}
         onVersion={setPicked}
+        main={main}
+        pinned={build?.mainVersion}
+        onSetMain={() => void executeCommand(COMMAND_IDS.buildSetMain, 'menu')}
         view={tab}
         onView={(v) =>
           void executeCommand(

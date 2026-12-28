@@ -81,7 +81,7 @@ const boxOf = (a: Cell, b: Cell): { min: Cell; max: Cell } => ({
 const volume = (s: Selection): number => s.max.reduce((n, v, i) => n * (v - s.min[i] + 1), 1)
 
 export interface BlockEditor {
-  blocked: null | 'no-version' | 'older' | 'loading' | 'no-tools' | 'unreadable'
+  blocked: null | 'no-version' | 'not-main' | 'loading' | 'no-tools' | 'unreadable'
   tool: ToolId
   setTool: (tool: ToolId) => void
   blocks: BlockInfo[]
@@ -131,7 +131,7 @@ export function useBlockEditor({
   active,
   origin = ZERO,
   hasVersion,
-  newest,
+  main,
   minecraftVersion,
   onSelect,
   selectParts = false
@@ -144,7 +144,8 @@ export function useBlockEditor({
   /** Where the shown file's (0, 0, 0) sits in build coordinates. */
   origin?: readonly number[]
   hasVersion: boolean
-  newest: boolean
+  /** The shown file is the build's main version, the one hand edits are made on. */
+  main: boolean
   minecraftVersion: string
   onSelect?: (p: ViewerPick) => void
   /** Colored by parts: Select clicks only pick parts and leave no block or box selected. */
@@ -237,8 +238,8 @@ export function useBlockEditor({
 
   const blocked: BlockEditor['blocked'] = !hasVersion
     ? 'no-version'
-    : !newest
-      ? 'older'
+    : !main
+      ? 'not-main'
       : unreadable === build
         ? 'unreadable'
         : registry.isLoading || !loaded
@@ -504,7 +505,7 @@ export function useBlockEditor({
   }
   const rulerTo = ends?.to ?? (tool === 'ruler' && hover ? hover.cell : null)
   const measure: Measure | null = ends && rulerTo ? { from: ends.from, to: rulerTo } : null
-  const edits = newest && loaded ? viewLayer(history.layer, origin) : undefined
+  const edits = main && loaded ? viewLayer(history.layer, origin) : undefined
 
   const keysOn = editable && active
   useCommands([

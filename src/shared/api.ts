@@ -522,6 +522,7 @@ export interface BuildSummary {
     /** Where the file's (0, 0, 0) sits in build coordinates, from <stem>.minecraft.json; [0, 0, 0] when absent. */
     origin?: [number, number, number]
   }[]
+  mainVersion?: string // path of the version set as main in out/main.json; absent while the newest one is
   shipped: string[] // stems of exported versions, from the DESIGN.md "### Shipped <stem>" headings
   mtime: number
 }
@@ -1177,6 +1178,7 @@ export interface StudioApi {
     list(): Promise<BuildSummary[]>
     onChanged(cb: (event: BuildsChangedEvent) => void): () => void
     deleteVersion(path: string): Promise<void> // the .litematic and its _3d/ renders, to the Recycle Bin
+    setMainVersion(build: string, path: string | null): Promise<void> // null: the newest version again
     rename(name: string, to: string): Promise<string>
     archive(name: string): Promise<string> // out/ to the Recycle Bin, the sources to builds/_archive/
     outSize(name: string): Promise<number>
@@ -1438,6 +1440,7 @@ export type Channel =
   | 'settings:detected'
   | 'builds:list'
   | 'builds:deleteVersion'
+  | 'builds:setMainVersion'
   | 'builds:rename'
   | 'builds:archive'
   | 'builds:outSize'

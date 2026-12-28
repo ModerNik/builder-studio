@@ -76,6 +76,7 @@ const studio: StudioApi = {
     list: () => invoke('builds:list'),
     onChanged: (cb) => on('builds:changed', cb),
     deleteVersion: (path) => invoke('builds:deleteVersion', path),
+    setMainVersion: (build, path) => invoke('builds:setMainVersion', { build, path }),
     rename: (name, to) => invoke('builds:rename', { name, to }),
     archive: (name) => invoke('builds:archive', name),
     outSize: (name) => invoke('builds:outSize', name)
