@@ -26,7 +26,6 @@ export class PythonBridge {
   }
 
   constructor(
-    private readonly singleThreaded = false,
     private readonly settings: () => Settings = resolved,
     private readonly idleMs = IDLE_MS
   ) {}
@@ -50,8 +49,8 @@ export class PythonBridge {
     const s = this.settings()
     const proc = spawn(s.python, ['-u', '-m', 'mcb.bridge'], {
       cwd: s.workspace,
-      // Parts uses array operations, not BLAS; extra BLAS threads reserve ~1 GB on large CPUs.
-      env: { ...pythonEnv(s), ...(this.singleThreaded ? { OPENBLAS_NUM_THREADS: '1' } : {}) },
+      // Bridge methods use array operations, not BLAS; extra BLAS threads reserve ~1 GB on large CPUs.
+      env: { ...pythonEnv(s), OPENBLAS_NUM_THREADS: '1' },
       windowsHide: true
     })
     const out = lineSplitter()
