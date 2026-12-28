@@ -7,7 +7,7 @@ import { studio } from '@/shared/api/studio'
 import { buildUrl } from '@/shared/lib/urls'
 import { useBuild } from '@/entities/build/model/builds'
 import { useMinecraftPack, useSettings } from '@/entities/settings/model/settings'
-import { versionName, type BuildVersion } from '@/entities/build/model/workspace'
+import { mainVersionOf, versionName, type BuildVersion } from '@/entities/build/model/workspace'
 import { decodeLayer, viewLayer, type Layer } from '@/entities/block-edit/model/history'
 import { useEdits } from '@/entities/block-edit/model/store'
 import { AIR, keyCell } from '@/entities/viewer/model/edits'
@@ -95,7 +95,8 @@ export function resolvePinnedRenderVersion(
   versions: readonly BuildVersion[],
   requestedPath: string | null,
   sessionId: number,
-  pinned: PinnedRenderVersion | null
+  pinned: PinnedRenderVersion | null,
+  main: BuildVersion | null = versions[0] ?? null
 ): {
   version: BuildVersion | null
   nextPinned: PinnedRenderVersion | null
@@ -110,8 +111,8 @@ export function resolvePinnedRenderVersion(
     : null
   const version =
     requestedPath && pinnedVersion?.path !== requestedPath
-      ? (requestedVersion ?? versions[0] ?? null)
-      : (pinnedVersion ?? requestedVersion ?? versions[0] ?? null)
+      ? (requestedVersion ?? main)
+      : (pinnedVersion ?? requestedVersion ?? main)
 
   let nextPinned = pinned
   if (version) {
@@ -141,6 +142,7 @@ export function useRenderTarget(): RenderTargetData {
   const { data: build } = useBuild(buildName)
   const settings = useSettings().data
   const versions = build?.versions ?? []
+  const main = mainVersionOf(build)
   const requestedPath = launch?.versionPath ?? null
 
   const [pinned, setPinned] = useState<PinnedRenderVersion | null>(null)
@@ -148,10 +150,11 @@ export function useRenderTarget(): RenderTargetData {
     versions,
     requestedPath,
     sessionId,
-    pinned
+    pinned,
+    main
   )
   if (nextPinned !== pinned) setPinned(nextPinned)
-  const isNewest = !!version && version.path === versions[0]?.path
+  const isMain = !!version && version.path === main?.path
 
   const minecraftVersion =
     version?.minecraftVersion ??
@@ -169,7 +172,7 @@ export function useRenderTarget(): RenderTargetData {
   })
 
   useEffect(() => {
-    if (!open || !buildName || !isNewest || liveEditsBuild === buildName) return
+    if (!open || !buildName || !isMain || liveEditsBuild === buildName) return
     let stale = false
     void studio.edits
       .read(buildName)
@@ -183,9 +186,9 @@ export function useRenderTarget(): RenderTargetData {
     return () => {
       stale = true
     }
-  }, [open, buildName, isNewest, liveEditsBuild])
+  }, [open, buildName, isMain, liveEditsBuild])
 
-  const activeLayer = !isNewest
+  const activeLayer = !isMain
     ? null
     : liveEditsBuild === buildName
       ? liveLayer

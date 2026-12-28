@@ -21,6 +21,9 @@ export function useReportWorkspace(
 export const deleteVersion = (path: string, onDeleted: () => void): Promise<unknown> =>
   studio.builds.deleteVersion(path).then(onDeleted, (error) => toast.error(errorText(error)))
 
+export const setMainVersion = (build: string, path: string | null): Promise<unknown> =>
+  studio.builds.setMainVersion(build, path).catch((error) => toast.error(errorText(error)))
+
 export async function exportMaterials(
   format: MaterialsFormat,
   build: string,

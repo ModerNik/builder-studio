@@ -87,6 +87,7 @@ const OPERATION_FEATURES: Partial<Record<Channel, Feature>> = {
   'ship:reveal': 'browse',
   'builds:list': 'browse',
   'builds:deleteVersion': 'browse',
+  'builds:setMainVersion': 'browse',
   'builds:rename': 'browse',
   'builds:archive': 'browse',
   'builds:outSize': 'browse',

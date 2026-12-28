@@ -27,6 +27,7 @@ export const COMMAND_IDS = {
   buildDraftSettings: 'build.draftSettings',
   buildImportSchematic: 'build.importSchematic',
   buildUpgradeTarget: 'build.upgradeTarget',
+  buildSetMain: 'build.setMain',
   buildDeleteVersion: 'build.deleteVersion',
   buildStop: 'build.stop',
   workspaceView3d: 'workspace.view3d',

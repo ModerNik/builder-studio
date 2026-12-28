@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { BuildSummary } from '@shared/api'
+import { mainVersionOf, versionName } from './workspace'
 
 export type BuildState = 'running' | 'review' | 'progress' | 'exported'
 export type Sort = 'changed' | 'name' | 'status'
@@ -11,13 +12,11 @@ export const STATE_LABEL: Record<BuildState, string> = {
 }
 const ORDER: Record<BuildState, number> = { running: 0, review: 1, progress: 2, exported: 3 }
 
-/** The newest version's stem when Export shipped it; a newer draft makes the build in progress again. */
+/** The main version's stem when Export shipped it; without one set, a newer draft makes the build in progress again. */
 export const exportedVersion = (b: BuildSummary): string | null => {
-  const newest = b.versions[0]?.path
-    .split('/')
-    .pop()
-    ?.replace(/\.litematic$/, '')
-  return newest && b.shipped.includes(newest) ? newest : null
+  const main = mainVersionOf(b)
+  const stem = main && versionName(main.path)
+  return stem && b.shipped.includes(stem) ? stem : null
 }
 
 /** Running beats waiting for review: a job writing the build is the newest news. */

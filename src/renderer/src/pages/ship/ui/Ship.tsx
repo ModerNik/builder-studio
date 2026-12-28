@@ -89,7 +89,7 @@ function Export({ name, initialVersion }: { name: string; initialVersion?: strin
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6 sm:px-6">
         <PageHeader
           title="Export"
-          description={`${version ? `Saves ${versionName(version.path)} of ${displayName} to your folder as it is, without building again.` : `Builds ${displayName} and saves the schematic to your folder.`} The export is also logged in DESIGN.md and committed to Git.`}
+          description={`${version ? `Saves ${versionName(version.path)} of ${displayName} to your folder ${version.path === build.mainVersion ? 'with your hand edits' : 'as it is'}, without building again.` : `Builds ${displayName} and saves the schematic to your folder.`} The export is also logged in DESIGN.md and committed to Git.`}
         />
 
         <Card className="gap-4 p-5">
@@ -119,7 +119,7 @@ function Export({ name, initialVersion }: { name: string; initialVersion?: strin
                   <Select
                     value={version?.path ?? FRESH}
                     disabled={busy}
-                    onValueChange={(v) => setVersion(v === FRESH ? undefined : v)}
+                    onValueChange={(v) => setVersion(v === FRESH ? null : v)}
                   >
                     <SelectTrigger aria-label="Version to export" className="w-40">
                       <SelectValue />

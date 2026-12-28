@@ -4,7 +4,7 @@ vi.mock('@/shared/api/studio', () => ({
   studio: {}
 }))
 
-import { latestRenderOf, renderLabel, renderLabels } from './workspace'
+import { latestRenderOf, mainVersionOf, renderLabel, renderLabels } from './workspace'
 
 describe('renderLabel', () => {
   it('names a render by its view', () => {
@@ -28,6 +28,14 @@ describe('renderLabel', () => {
       ])
     ).toEqual(['Southeast · v4_3d', 'Southeast · v4_close', 'Top'])
   })
+})
+
+it('takes the version set as main, else the newest', () => {
+  const versions = ['b', 'a'].map((path, i) => ({ path, mtime: 2 - i, size: 1 }))
+  expect(mainVersionOf({ versions, mainVersion: 'a' })?.path).toBe('a')
+  expect(mainVersionOf({ versions, mainVersion: 'gone' })?.path).toBe('b')
+  expect(mainVersionOf({ versions })?.path).toBe('b')
+  expect(mainVersionOf({ versions: [] })).toBeNull()
 })
 
 describe('latestRenderOf', () => {

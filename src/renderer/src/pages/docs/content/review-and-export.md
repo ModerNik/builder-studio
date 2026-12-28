@@ -63,10 +63,11 @@ Click **Export build**: the app builds the schematic, saves it to your folder, a
 before anything is saved. If the build fails, the error and its log appear on the screen and nothing
 is saved to your folder.
 
-To export an earlier version, pick it in the version menu beside **Options**. **Fresh build**, the
-default, runs the build's code again; any other entry saves that version exactly as it is, for the
-Minecraft version it was made for. **Export** in the Workspace selects the version you are looking at,
-unless it is the newest one.
+To export an earlier version, pick it in the version menu beside **Options**. **Fresh build** runs
+the build's code again; any other entry saves that version exactly as it is, for the Minecraft version
+it was made for. The default is a fresh build, or the [main version](building.md#main-version) when you
+set one, which is saved with your hand edits. **Export** in the Workspace selects the version you are looking at,
+unless it is the main one.
 
 The defaults suit most builds. Open **Options** to change:
 

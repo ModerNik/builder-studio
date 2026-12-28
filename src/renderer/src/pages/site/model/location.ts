@@ -38,7 +38,12 @@ interface PlacementOverride {
 }
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- screen reads full view model
-export function useSiteLocation(name: string, target: string, versions: BuildVersion[]) {
+export function useSiteLocation(
+  name: string,
+  target: string,
+  versions: BuildVersion[],
+  main: BuildVersion | null
+) {
   const qc = useQueryClient()
   const [initialStored] = useState(() => readSiteState(name))
   const [resets] = useState(() => siteResets(name))
@@ -135,7 +140,7 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
   const activeVersionPath =
     versions.find((v) => v.path === versionOverride)?.path ??
     versions.find((v) => v.path === savedMeta.data?.versionPath)?.path ??
-    versions[0]?.path ??
+    main?.path ??
     null
 
   const buildSize: Vec3 = loadedBuildSize ?? DEFAULT_BUILD_SIZE

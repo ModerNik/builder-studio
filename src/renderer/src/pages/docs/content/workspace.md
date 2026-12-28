@@ -46,11 +46,13 @@ builds/<name>/
     <stem>_3d/iso_*.png       isometric renders used for Gallery project previews
     <stem>_3d/sheet.png       render sheet of that version
     <stem>_ctx/sheet.png      render sheet in context
+    main.json                 the version you set as main (optional)
     .diff/<a>__<b>/           Diff overlays
     .parts/<stem>/            Highlight and Isolate overlays
 ```
 
-Every `.litematic` in `out/` is a **version** of the build; the newest is selected by default.
+Every `.litematic` in `out/` is a **version** of the build; the main version (the newest, unless you
+[set another](building.md#main-version)) is selected by default.
 
 Each build also has a **Minecraft version** in `minecraft.json`. Choose it when creating a
 project and use the Workspace menu to upgrade it. Builder Studio checks the generator and imported

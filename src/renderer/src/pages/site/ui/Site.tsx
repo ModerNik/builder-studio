@@ -18,7 +18,7 @@ import {
 import type { WorldDimension } from '@shared/api'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 import { useBuild } from '@/entities/build/model/builds'
-import { errorText, versionName } from '@/entities/build/model/workspace'
+import { errorText, mainVersionOf, versionName } from '@/entities/build/model/workspace'
 import { useMinecraftPack, useSettings } from '@/entities/settings/model/settings'
 import { ClipHeightControl } from '@/entities/viewer/ui/ViewerControls'
 import { ViewerToolbar, ViewerToolbarSeparator } from '@/entities/viewer/ui/ViewerOverlay'
@@ -77,7 +77,7 @@ function Location({ name }: { name: string }): ReactElement {
   const pack = useMinecraftPack(target)
   const versions = build?.versions ?? []
 
-  const loc = useSiteLocation(name, target, versions)
+  const loc = useSiteLocation(name, target, versions, mainVersionOf(build))
   const [jumpOpen, setJumpOpen] = useState(false)
   const [jumpX, setJumpX] = useState(0)
   const [jumpZ, setJumpZ] = useState(0)

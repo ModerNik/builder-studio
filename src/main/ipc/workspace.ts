@@ -23,7 +23,8 @@ import {
   listBuilds,
   outSize,
   projectMinecraftVersion,
-  renameBuild
+  renameBuild,
+  setMainVersion
 } from '../workspace/projects'
 import { toolPath, writeAtomic } from '../workspace/paths'
 import { getSettings, projectSettings, pythonEnv, resolved } from '../app/settings'
@@ -177,6 +178,14 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
     await deleteVersion(resolved().workspace, path, trash)
     await projects.notifyBuild(resolved().workspace, build, ['summary', 'out'])
   })
+  handle(
+    'builds:setMainVersion',
+    z.object({ build: z.string(), path: z.string().nullable() }),
+    async ({ build, path }) => {
+      setMainVersion(resolved().workspace, build, path)
+      await projects.notifyBuild(resolved().workspace, build, ['summary'])
+    }
+  )
   handle(
     'builds:rename',
     z.object({ name: z.string(), to: ProjectNameSchema }),

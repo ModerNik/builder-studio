@@ -18,6 +18,7 @@ import {
   classifyWorkspacePath,
   coalesceWorkspaceEvents,
   deleteVersion,
+  setMainVersion,
   isValidBuildName,
   listBuilds,
   outSize,
@@ -135,6 +136,30 @@ describe('build file operations', () => {
       'builds/ring/out/v1.litematic': true,
       'builds/ring/out/legacy.litematic': false
     })
+  })
+
+  it('keeps the version set as main when newer ones arrive, until it is unset or deleted', async () => {
+    const r = repo()
+    const v1 = 'builds/ring/out/v1.litematic'
+    const main = async (): Promise<string | undefined> =>
+      (await readBuildSummary(r.root, 'ring'))!.mainVersion
+    expect(await main()).toBeUndefined()
+    setMainVersion(r.root, 'ring', v1)
+    writeFileSync(join(r.root, 'builds/ring/out/v2.litematic'), 'x')
+    utimesSync(join(r.root, 'builds/ring/out/v2.litematic'), 4e9, 4e9)
+    expect(await main()).toBe(v1)
+    expect((await readBuildSummary(r.root, 'ring'))!.versions[0].path).toMatch(/v2/)
+    await deleteVersion(r.root, 'builds/ring/out/v2.litematic', r.trash)
+    expect(await main()).toBe(v1)
+    setMainVersion(r.root, 'ring', null)
+    expect(await main()).toBeUndefined()
+    setMainVersion(r.root, 'ring', v1)
+    await deleteVersion(r.root, v1, r.trash)
+    expect(existsSync(join(r.root, 'builds/ring/out/main.json'))).toBe(false)
+    writeFileSync(join(r.root, 'builds/ring/out/main.json'), '{')
+    expect(await main()).toBeUndefined()
+    for (const bad of ['builds/other/out/v1.litematic', 'builds/ring/out/gone.litematic'])
+      expect(() => setMainVersion(r.root, 'ring', bad)).toThrow(/no version/)
   })
 
   it('trashes a version and its renders, and refuses paths outside out/', async () => {

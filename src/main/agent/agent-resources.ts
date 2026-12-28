@@ -20,6 +20,7 @@ Use Python module commands, e.g. "$MCB_PYTHON" -m tools.new_build <name>.
 Finals destination: ${s.schematics || 'not configured; set MCB_SCHEMATICS before finalizing'}.
 Workspace instructions still apply. Bundled workflow docs belong to the resource directory.
 Hand edits: builds/<name>/data/edits.json holds blocks the user placed, changed or erased in the Editor. Every draft applies it last, over build.py and imports. Never edit or delete it and never work around it in build.py; ask the user to change those blocks.
+Main version: when builds/<name>/out/main.json exists, it names the version the user set as main, which may not be the newest. Never edit or delete it.
 `
   return {
     instructions:
