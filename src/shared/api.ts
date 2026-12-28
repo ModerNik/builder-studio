@@ -544,14 +544,14 @@ interface LintResult {
   counts: Record<string, number>
   where: Record<string, LintWhere>
 }
-interface BillResult {
+export interface BillResult {
   total: number
   top: [string, number][]
 }
 
 export interface BridgeMethods {
   lint: {
-    params: { path: string; anchor?: string; dark?: boolean; n?: number }
+    params: { path: string; anchor?: string; dark?: boolean; n?: number; rules?: LintRule[] }
     result: LintResult
   }
   bill: { params: { path: string; top?: number }; result: BillResult }

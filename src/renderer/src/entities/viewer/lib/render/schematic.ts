@@ -11,7 +11,28 @@ export interface Schematic {
 }
 
 const AIR = /^(?:minecraft:)?(?:air|cave_air|void_air)$/
+const NON_MATERIAL = /^(?:minecraft:)?(?:air|cave_air|void_air|structure_void)$/
 export const isAir = (state: string): boolean => AIR.test(state)
+
+/** Counts non-air block states in `s`, matching `mcb.export.bill` (`total` and sorted `[state, count]` rows). */
+export function countMaterials(s: Schematic): { total: number; top: [string, number][] } {
+  const counts = new Uint32Array(s.palette.length)
+  const data = s.data
+  for (let i = 0; i < data.length; i++) counts[data[i]]++
+  const merged = new Map<string, number>()
+  let total = 0
+  for (let i = 0; i < s.palette.length; i++) {
+    const n = counts[i]
+    if (!n) continue
+    const raw = s.palette[i]
+    if (NON_MATERIAL.test(raw)) continue
+    const name = raw.replace(/^minecraft:/, '')
+    merged.set(name, (merged.get(name) ?? 0) + n)
+    total += n
+  }
+  const top = [...merged.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  return { total, top }
+}
 
 export function blockAt(s: Schematic, x: number, y: number, z: number): string | null {
   const [lx, ly, lz] = [x - s.min[0], y - s.min[1], z - s.min[2]]

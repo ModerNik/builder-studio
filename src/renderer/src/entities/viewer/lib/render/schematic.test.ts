@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { blockAt, grow, readSchematic, setBlock, type Schematic } from './schematic'
+import { blockAt, countMaterials, grow, readSchematic, setBlock, type Schematic } from './schematic'
 
 const dir = join(__dirname, 'fixtures')
 const air = (s: string): string => (/^minecraft:(cave_|void_)?air$/.test(s) ? 'minecraft:air' : s)
@@ -87,5 +87,42 @@ describe('setBlock and grow', () => {
       expect(blockAt(g, x, 60, z)).toBe(blockAt(s, x, 60, z))
     expect(blockAt(g, 13, 59, -5)).toBe('minecraft:air')
     expect(setBlock(g, 13, 59, -5, 'minecraft:stone')).toBe(true)
+  })
+})
+
+describe('countMaterials', () => {
+  it('excludes air variants and structure_void, strips minecraft:, merges duplicates, and sorts descending', () => {
+    const s: Schematic = {
+      min: [0, 0, 0],
+      size: [3, 1, 3],
+      palette: [
+        'minecraft:air',
+        'minecraft:stone',
+        'minecraft:cave_air',
+        'minecraft:structure_void',
+        'stone',
+        'minecraft:oak_planks',
+        'minecraft:deepslate'
+      ],
+      data: new Uint16Array([0, 1, 2, 3, 4, 5, 5, 5, 6])
+    }
+    expect(countMaterials(s)).toEqual({
+      total: 6,
+      top: [
+        ['oak_planks', 3],
+        ['stone', 2],
+        ['deepslate', 1]
+      ]
+    })
+  })
+
+  it('returns empty bill for all-air schematics', () => {
+    const s: Schematic = {
+      min: [0, 0, 0],
+      size: [2, 1, 1],
+      palette: ['minecraft:air', 'minecraft:void_air'],
+      data: new Uint16Array([0, 1])
+    }
+    expect(countMaterials(s)).toEqual({ total: 0, top: [] })
   })
 })

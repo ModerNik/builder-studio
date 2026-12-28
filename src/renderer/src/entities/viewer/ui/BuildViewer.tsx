@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 
 import * as THREE from 'three'
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
 import { createPortal } from 'react-dom'
-import { Renderer, type BlockColorMap, type Resources } from '../lib/render'
+import { countMaterials, Renderer, type BlockColorMap, type Resources } from '../lib/render'
 import { clipPlane, disposeObject, pointerToNdc } from '../lib/render/three-utils'
 import { acquirePack, applyAxisColors, fetchBlockColors, loadPack, releasePack } from '../lib/pack'
 import {
@@ -25,7 +25,7 @@ import { Button } from '@/shared/ui/primitives/button'
 import { AxisGizmo } from '@/entities/viewer/ui/AxisGizmo'
 import { ViewerErrorCard, ViewerLoadingCard } from '@/entities/viewer/ui/ViewerCards'
 import { ViewerStage, ViewerStatusToast } from '@/entities/viewer/ui/ViewerOverlay'
-import type { BridgeProgress } from '@shared/api'
+import type { BillResult, BridgeProgress } from '@shared/api'
 
 export type { Cell } from '../model/inspection'
 export interface Marker {
@@ -70,8 +70,11 @@ export interface BlockReader {
 }
 
 export interface ViewerStats {
+  src?: string | null
   dims: Cell | null
   loadMs: number
+  bill?: BillResult | null
+  error?: string | null
 }
 
 export interface ViewerOverlayFile {
@@ -430,6 +433,18 @@ export function BuildViewer({
         const colors = res ? null : await fetchBlockColors()
         if (!disposed) cleanup = create(res, colors)
       })
+      .catch((e) => {
+        if (disposed) return
+        setProgress(null)
+        setStatus(`failed: ${e}`)
+        latest.current.onStats?.({
+          src: latest.current.src,
+          dims: null,
+          loadMs: 0,
+          bill: null,
+          error: String(e)
+        })
+      })
     const create = (resources: Resources | null, colors: BlockColorMap | null): (() => void) => {
       const renderer = new Renderer(canvas, {
         resources,
@@ -512,6 +527,9 @@ export function BuildViewer({
     overlayFiles.current.clear()
     overlayIds.current = []
     committedOverlayKey.current = ''
+    if (src && loadedSource.current !== src) {
+      latest.current.onStats?.({ src, dims: null, loadMs: 0, bill: null, error: null })
+    }
     setProgress(
       src ? { label: 'Reading ' + decodeURIComponent(src.split('/').pop()!.split('?')[0]) } : null
     )
@@ -526,13 +544,26 @@ export function BuildViewer({
         stale: () => stale,
         signal: ac.signal
       })
-      if (!obj || stale) return
+      if (stale) return
+      if (!obj) {
+        setProgress(null)
+        latest.current.onStats?.({
+          src,
+          dims: null,
+          loadMs: 0,
+          bill: null,
+          error: 'Viewer load interrupted'
+        })
+        return
+      }
       loadedSource.current = src
       box.current = obj.box
       setProgress(null)
       latest.current.onStats?.({
+        src,
         dims: obj.schematic.size,
-        loadMs: Math.round(performance.now() - t0.current)
+        loadMs: Math.round(performance.now() - t0.current),
+        bill: countMaterials(obj.schematic)
       })
       latest.current.onReader?.(reader.current)
       setLoaded((n) => n + 1)
@@ -540,6 +571,7 @@ export function BuildViewer({
       if (stale) return
       setProgress(null)
       setStatus(`failed: ${e}`)
+      latest.current.onStats?.({ src, dims: null, loadMs: 0, bill: null, error: String(e) })
     })
     return () => {
       stale = true
