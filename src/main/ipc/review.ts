@@ -40,8 +40,9 @@ export function registerReview(ctx: IpcContext, handle: Handle): void {
       if (!j?.staging || j.state !== 'done' || copied?.event !== 'copied')
         throw new Error(`job ${job} is not a finished ship build`)
       if (
+        !j.spec.version &&
         (j.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION) !==
-        projectSettings(j.spec.build).minecraftVersion
+          projectSettings(j.spec.build).minecraftVersion
       )
         throw new Error('Build again for the project’s current Minecraft version before exporting')
       const target = await validateExportDir(targetDir || resolved().schematics)

@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import type { BuildSummary, ReviewRequest } from '@shared/api'
 import { queryClient, studio } from '@/shared/api/studio'
 import { buildDisplayName, useShow } from '@/entities/build/model/builds'
-import { PART_LABEL, useJobs } from '@/entities/job/model/jobs'
+import { jobLabel, useJobs } from '@/entities/job/model/jobs'
 import { useReview } from '@/entities/review/model/review'
 import { RUNTIME_ACTION_LABEL, useRuntime } from '@/entities/availability/model/runtime'
 import { useAgent } from '@/features/agent-chat/model/agent'
@@ -142,9 +142,7 @@ export function useAppSubscriptions(pathname: string, current: string | null): v
       if (u.kind !== 'end') return
       if (!activityNotifier.markJobTerminal(u.id, u.state)) return
       const job = useJobs.getState().jobs.find((j) => j.id === u.id)
-      const what = job
-        ? `${PART_LABEL[job.spec.part]}: ${buildLabel(job.spec.build)}`
-        : 'Build activity'
+      const what = job ? `${jobLabel(job.spec)}: ${buildLabel(job.spec.build)}` : 'Build activity'
       if (u.state === 'done') toast.success(`${what} complete`, { id: `job:${u.id}` })
       else if (u.state === 'failed')
         toast.error(`${what} failed`, {

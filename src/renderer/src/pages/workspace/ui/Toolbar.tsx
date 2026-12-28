@@ -267,7 +267,11 @@ export function WorkspaceToolbar({
           </Button>
         </Tip>
         <Button size="sm" variant="primary" asChild>
-          <Link to="/build/$name/ship" params={{ name: buildId }}>
+          <Link
+            to="/build/$name/ship"
+            params={{ name: buildId }}
+            search={{ version: version?.path === versions[0]?.path ? undefined : version?.path }}
+          >
             <Rocket aria-hidden="true" /> Export
           </Link>
         </Button>

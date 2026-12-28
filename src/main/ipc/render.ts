@@ -8,12 +8,13 @@ import {
   RenderSaveBuildPreviewSchema,
   RenderSaveImageSchema,
   RepoPath,
+  VERSION_PATH,
   type RenderImageFormat,
   type ShaderPackInfo
 } from '@shared/api'
 import { resolved } from '../app/settings'
 import { buildDir, createBuildDeltaEvent } from '../workspace/projects'
-import { toolPath, under, VERSION_PATH, writeAtomic } from '../workspace/paths'
+import { toolPath, under, writeAtomic } from '../workspace/paths'
 import { noLinks } from '../workspace/workspace'
 import { addShaderPack, listShaderPacks, readShaderPack } from '../workspace/shader-packs'
 import type { IpcContext } from '../index'
