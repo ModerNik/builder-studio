@@ -998,6 +998,7 @@ export const SitePlacementSchema = z.object({
   versionPath: z.string().optional(),
   cameraMode: z.enum(['3d', 'iso', 'top']).optional(),
   lighting: z.enum(['sun', 'game']).optional(),
+  netherRoof: z.boolean().optional(),
   clipY: z.int32().min(0).nullable().optional(),
   ground: z
     .object({

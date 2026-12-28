@@ -2,7 +2,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { WorldDimension } from '@shared/api'
 import {
   encodeLowresTile,
   LOWRES_CELLS,
@@ -10,6 +9,7 @@ import {
   LOWRES_STEP,
   NO_HEIGHT
 } from '@shared/world-tiles'
+import type { WorldWorkerPool } from '../../world/world-worker-pool'
 import type { McpDeps } from '../studio-tool'
 import { locationTools } from './location'
 
@@ -31,9 +31,11 @@ const bridge = vi.fn(async (_build: string, method: string, params: { overwrite?
     ? { shape: [20, 12, 30], y: 0, states: [], cells: [] }
     : { exists: terrainExists && !params.overwrite, path: 'terrain.npz' }
 )
-const readLowres = vi.fn(async (_world: string, _dim: WorldDimension, rx: number, rz: number) => {
-  const y = heights[`${rx},${rz}`]
-  if (y === undefined) return null
+const readLowres = vi.fn(async (...args: Parameters<WorldWorkerPool['readLowres']>) => {
+  const [, , rx, rz, , , roof] = args
+  const ground = heights[`${rx},${rz}`]
+  if (ground === undefined) return null
+  const y = roof ? 127 : ground
   const surfaceY = new Int16Array(LOWRES_CELLS).fill(y)
   // the region's first 2 x 2 blocks stand out, and its last ones have no chunk
   surfaceY[0] = y + 5
@@ -120,6 +122,17 @@ describe('inspect_world', () => {
       ['overworld', -1, 0],
       ['overworld', 0, 0]
     ])
+  })
+
+  it('measures the nether below the bedrock roof, or the roof when asked', async () => {
+    const nether = { world, dimension: 'nether', area: [10, 20, 40, 30] }
+    const below = JSON.parse(await call('inspect_world', nether))
+    expect(below.area.ground).toMatchObject({ median: 70 })
+    const roof = JSON.parse(await call('inspect_world', { ...nether, netherRoof: true }))
+    expect(roof.area.ground).toMatchObject({ median: 127 })
+    await expect(call('inspect_world', { world, netherRoof: true })).rejects.toThrow(
+      'only for dimension nether'
+    )
   })
 
   it('reports columns without a chunk', async () => {
@@ -214,6 +227,15 @@ describe('save_location', () => {
     expect(ready.mock.calls).toEqual([['browse']])
   })
 
+  it('saves on top of the nether roof', async () => {
+    await save({ dimension: 'nether', area: [10, 20, 40, 30], netherRoof: true })
+    expect(siteJson()).toMatchObject({
+      netherRoof: true,
+      origin: [10, 128, 20],
+      ground: { median: 127 }
+    })
+  })
+
   it('says so when build.py has no ORIGIN line', async () => {
     writeFileSync(file('build.py'), 'SIZE = 5\n')
     expect(JSON.parse(await save({ area: [10, 20, 40, 30] })).originUpdated).toBe(false)
@@ -224,6 +246,7 @@ describe('save_location', () => {
     ['an unknown build', { build: 'nope', area: [0, 0, 9, 9] }, 'no build nope'],
     ['an unknown world', { world: join(tmpdir(), 'no-world'), area: [0, 0, 9, 9] }, 'level.dat'],
     ['a dimension the world lacks', { dimension: 'end', area: [0, 0, 9, 9] }, 'has no end'],
+    ['a nether roof elsewhere', { area: [0, 0, 9, 9], netherRoof: true }, 'only for dimension'],
     ['no place at all', {}, 'pass an area'],
     ['an origin without a version', { origin: [0, 65, 0] }, 'no version yet: pass an area'],
     ['an unknown version', { origin: [0, 65, 0], version: 'v9' }, 'not in builds/keep/out'],

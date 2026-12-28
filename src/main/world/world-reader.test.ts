@@ -153,7 +153,7 @@ describe('world-reader & site-meta', () => {
     expect(after[0]).not.toBe(first)
   })
 
-  it('slices off the solid Nether ceiling in hires chunks while keeping the cavern floor', async () => {
+  it('slices off the solid Nether ceiling unless the roof is asked for', async () => {
     const root = tempRoot('bs-nether-test')
     const world = join(root, 'save')
     const cache = join(root, 'cache')
@@ -184,6 +184,23 @@ describe('world-reader & site-meta', () => {
     const floorLy = 47 - hi.minY
     expect(hi.blocks[(roofLy << 8) | 0]).toBe(0)
     expect(hi.blocks[(floorLy << 8) | 0]).toBeGreaterThan(0)
+
+    const roofBuf = await readHiresChunk(world, 'nether', 0, 0, cache, true)
+    const roof = decodeHiresChunk(new Uint8Array(roofBuf!).buffer)
+    expect(roof.surfaceY[0]).toBe(127)
+    expect(roof.blocks[((127 - roof.minY) << 8) | 0]).toBeGreaterThan(0)
+
+    // both views are cached on disk under one region stamp: neither may answer for the other
+    for (let pass = 0; pass < 2; pass++) {
+      for (const [show, y] of [
+        [false, 47],
+        [true, 127]
+      ] as const) {
+        const low = await readLowresTile(world, 'nether', 0, 0, cache, show)
+        expect(decodeLowresTile(new Uint8Array(low!).buffer).surfaceY[0]).toBe(y)
+        await new Promise((r) => setTimeout(r, 50)) // the tile is written after the reply
+      }
+    }
   })
 
   it('persists site.json and updates top-level ORIGIN in build.py while keeping inline comments', async () => {
