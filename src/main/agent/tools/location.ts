@@ -56,13 +56,19 @@ async function openWorld(
   return info
 }
 
+function checkRoof(netherRoof: boolean | undefined, dimension: WorldDimension): void {
+  if (netherRoof && dimension !== 'nether')
+    throw new Error(`netherRoof is only for dimension nether, not ${dimension}`)
+}
+
 /** Top-block heights over the box; emptyPercent: columns with no generated chunk (or only void). */
 async function readGround(
   build: BuildDeps,
   world: string,
   dimension: WorldDimension,
   box: Box2D,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  netherRoof?: boolean
 ): Promise<{ ground: GroundStats | null; emptyPercent: number }> {
   const { cache } = build.settings()
   const tiles = new Map<string, LowresTileData>()
@@ -70,9 +76,11 @@ async function readGround(
   for (let rx = box[0] >> 9; rx <= box[2] >> 9; rx++)
     for (let rz = box[1] >> 9; rz <= box[3] >> 9; rz++)
       reads.push(
-        build.terrain.readLowres(world, dimension, rx, rz, cache, signal).then((bytes) => {
-          if (bytes) tiles.set(`${rx},${rz}`, decodeLowresTile(toExactArrayBuffer(bytes)))
-        })
+        build.terrain
+          .readLowres(world, dimension, rx, rz, cache, signal, netherRoof)
+          .then((bytes) => {
+            if (bytes) tiles.set(`${rx},${rz}`, decodeLowresTile(toExactArrayBuffer(bytes)))
+          })
       )
   await Promise.all(reads)
   let columns = 0
@@ -121,16 +129,19 @@ export const locationTools: StudioTool[] = [
     description:
       'A Minecraft world: name, spawn, player position, dimensions and the block bounds [x1, z1, x2, z2] each one covers. ' +
       'With area ([x1, z1, x2, z2] in blocks, at most 2048 a side) also its ground: min, max and median y of the top block, ' +
-      'and emptyPercent, the share with no generated chunk. world: a path from list_worlds. dimension: default overworld.',
+      'and emptyPercent, the share with no generated chunk. world: a path from list_worlds. dimension: default overworld. ' +
+      'In the nether the ground is what lies below the bedrock roof; netherRoof: true measures the roof and what stands on it.',
     shape: {
       world: z.string(),
       dimension: WorldDimensionSchema.optional(),
-      area: Area.optional()
+      area: Area.optional(),
+      netherRoof: z.boolean().optional()
     },
-    async run(d, { world, dimension, area }, signal) {
+    async run(d, { world, dimension, area, netherRoof }, signal) {
       await d.build.ready('browse')
       const box = area && checkedBox(area)
       const dim = dimension ?? 'overworld'
+      checkRoof(netherRoof, dim)
       const info = await openWorld(d.build, world, dimension || box ? dim : undefined)
       return text({
         name: info.name,
@@ -142,7 +153,11 @@ export const locationTools: StudioTool[] = [
           info.dimensions.map((name) => [name, covered(info.regions[name])])
         ),
         ...(box && {
-          area: { dimension: dim, box, ...(await readGround(d.build, info.path, dim, box, signal)) }
+          area: {
+            dimension: dim,
+            box,
+            ...(await readGround(d.build, info.path, dim, box, signal, netherRoof))
+          }
         })
       })
     }
@@ -157,6 +172,7 @@ export const locationTools: StudioTool[] = [
       'one block above the median ground. With a version, pass origin ([x, y, z], the lowest north-west corner) and ' +
       'optionally rotation; version: a file stem in builds/<build>/out/ or a repo-relative .litematic path, default the newest. ' +
       'world: a path from list_worlds. dimension: default overworld. margin: blocks of terrain kept around the box, default 48. ' +
+      'netherRoof: true for a build on top of the nether bedrock roof: the ground is then the roof, and the screen shows it. ' +
       'If terrain.npz already exists nothing is saved: ask the user, then call again with overwrite: true.',
     shape: {
       build: z.string(),
@@ -167,6 +183,7 @@ export const locationTools: StudioTool[] = [
       rotation: z.literal([0, 90, 180, 270]).optional(),
       version: z.string().optional(),
       margin: z.int32().min(0).optional(),
+      netherRoof: z.boolean().optional(),
       overwrite: z.boolean().optional()
     },
     requiresApproval: true,
@@ -181,6 +198,7 @@ export const locationTools: StudioTool[] = [
         rotation = 0,
         version,
         margin = 48,
+        netherRoof,
         overwrite = false
       },
       signal
@@ -191,6 +209,7 @@ export const locationTools: StudioTool[] = [
       buildDir(workspace, build)
       toolPath(workspace, `builds/${build}/data/terrain.npz`)
 
+      checkRoof(netherRoof, dimension)
       if (!origin && version) throw new Error('version needs an origin [x, y, z]')
       if (!origin && !area) throw new Error('pass an area [x1, z1, x2, z2] or an origin [x, y, z]')
       const areaBox = area && checkedBox(area)
@@ -216,7 +235,14 @@ export const locationTools: StudioTool[] = [
         const { shape } = await d.build.bridge(build, 'layer', { path: versionPath, y: 0 })
         box = checkedBox(buildBoxFromOrigin(origin as Vec3, shape, rotation))
       }
-      const { ground, emptyPercent } = await readGround(d.build, info.path, dimension, box, signal)
+      const { ground, emptyPercent } = await readGround(
+        d.build,
+        info.path,
+        dimension,
+        box,
+        signal,
+        netherRoof
+      )
       if (!versionPath && !ground)
         throw new Error('the area has no generated chunks, so its ground height is unknown')
 
@@ -231,6 +257,7 @@ export const locationTools: StudioTool[] = [
         rotation,
         margin,
         versionPath,
+        netherRoof,
         ground: ground ?? undefined
       })
       signal?.throwIfAborted()
