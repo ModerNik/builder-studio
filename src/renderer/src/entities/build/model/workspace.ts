@@ -154,6 +154,11 @@ export const CHECK_DESCRIPTIONS: Record<LintRule, string> = {
   groove: 'Half-block grooves where a slab or stair meets a full block.'
 }
 
+// The only properties a material list needs: those that make one block cost several items.
+const ITEM_COUNT =
+  /^(?:type=double|(?:layers|candles|pickles|eggs|flower_amount|segment_amount)=[2-9])$/
+
+/** Blocks by count; `states` lists only the variants that cost more than one item each. */
 export function groupMaterials(
   states: [string, number][]
 ): [string, { n: number; states: [string, number][] }][] {
@@ -162,7 +167,15 @@ export function groupMaterials(
     const [id, properties = ''] = short(state).split('[')
     const block = grouped.get(id) ?? { n: 0, states: [] }
     block.n += n
-    if (properties) block.states.push([properties.replace(/]$/, '').replaceAll(',', ', '), n])
+    const variant = properties
+      .replace(/]$/, '')
+      .split(',')
+      .find((p) => ITEM_COUNT.test(p))
+    if (variant) {
+      const row = block.states.find(([v]) => v === variant)
+      if (row) row[1] += n
+      else block.states.push([variant, n])
+    }
     grouped.set(id, block)
   }
   return [...grouped].sort((a, b) => b[1].n - a[1].n)

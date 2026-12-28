@@ -4,7 +4,28 @@ vi.mock('@/shared/api/studio', () => ({
   studio: {}
 }))
 
-import { latestRenderOf, renderLabel, renderLabels } from './workspace'
+import { groupMaterials, latestRenderOf, renderLabel, renderLabels } from './workspace'
+
+describe('groupMaterials', () => {
+  it('keeps only the states that change how many items a block needs', () => {
+    expect(
+      groupMaterials([
+        ['basalt[axis=y]', 50],
+        ['oak_slab[type=double,waterlogged=false]', 4],
+        ['oak_slab[type=double,waterlogged=true]', 3],
+        ['oak_slab[type=top,waterlogged=false]', 10],
+        ['minecraft:candle[candles=1,lit=false,waterlogged=false]', 2],
+        ['candle[candles=3,lit=true,waterlogged=false]', 5],
+        ['stone', 1]
+      ])
+    ).toEqual([
+      ['basalt', { n: 50, states: [] }],
+      ['oak_slab', { n: 17, states: [['type=double', 7]] }],
+      ['candle', { n: 7, states: [['candles=3', 5]] }],
+      ['stone', { n: 1, states: [] }]
+    ])
+  })
+})
 
 describe('renderLabel', () => {
   it('names a render by its view', () => {
