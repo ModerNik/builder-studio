@@ -5,11 +5,13 @@ import { tmpdir } from 'os'
 import { basename, dirname, join, resolve } from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SettingsSchema, type Settings } from '@shared/api'
+import { isEngineOutdated } from '@shared/availability'
 import runtimeSources from '../../../runtime/sources.json'
 import {
   command,
   compressTools,
   downloadArtifact,
+  engineCheck,
   extract,
   installedGit,
   packCheck,
@@ -286,6 +288,24 @@ describe('runtime activation', () => {
       .mockRejectedValueOnce(new Error('current runtime is damaged'))
     await f.service.install('engine')
     expect(f.saved.previousRuntime).toBe(f.old)
+  })
+})
+
+describe('engine check', () => {
+  it('tells an outdated engine from a missing one', async () => {
+    const f = await setup()
+    const runtime = join(f.root, 'installed')
+    const check = async (): Promise<boolean> =>
+      isEngineOutdated(
+        await engineCheck({ ...f.saved, runtime, python: join(runtime, 'python.exe') }).then(
+          () => ({ ok: true, detail: '' }),
+          (e) => ({ ok: false, detail: String(e) })
+        )
+      )
+    expect(await check()).toBe(false)
+    await mkdir(runtime)
+    await writeFile(join(runtime, 'runtime.json'), '{"engine":{"identity":"older"}}')
+    expect(await check()).toBe(true)
   })
 })
 

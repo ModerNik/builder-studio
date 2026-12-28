@@ -48,6 +48,7 @@ import { useSpriteCell } from '@/pages/labs/model/sprites'
 import { useCatalogDoc, useLabsTab, usePrefabIndex, type Piece } from '../model/labs'
 import { errorText } from '@/entities/build/model/workspace'
 import { short } from '@/shared/lib/format'
+import { isEngineOutdated } from '@shared/availability'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 
 export function Labs(): ReactElement {
@@ -83,19 +84,21 @@ export function Labs(): ReactElement {
 }
 
 function NoEngine(): ReactElement {
+  const outdated = isEngineOutdated(useAvailability().data?.requirements.engine)
   const navigate = useNavigate()
   return (
     <EmptyState
       icon={FlaskConical}
       size="page"
-      title="Labs needs the build engine"
+      title={outdated ? 'Labs needs a build engine update' : 'Labs needs the build engine'}
       action={
         <Button onClick={() => void navigate({ to: '/settings', search: { section: 'tools' } })}>
           Open Settings › Engine
         </Button>
       }
     >
-      Palette lookups and the prefab index come from the Python engine, which isn’t installed yet.
+      Palette lookups and the prefab index come from the Python engine, which{' '}
+      {outdated ? 'needs an update for this app version' : 'isn’t installed yet'}.
     </EmptyState>
   )
 }

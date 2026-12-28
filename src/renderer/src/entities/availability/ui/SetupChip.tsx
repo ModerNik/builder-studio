@@ -2,6 +2,7 @@ import { useEffect, type ReactElement } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { TriangleAlert, X } from 'lucide-react'
+import type { Availability } from '@shared/api'
 import { Button } from '@/shared/ui/primitives/button'
 import { IconButton } from '@/shared/ui/primitives/icon-button'
 import {
@@ -11,18 +12,17 @@ import {
 } from '@/entities/availability/ui/SetupNotices'
 import { useAvailability } from '../model/availability'
 import {
-  ISSUES,
+  issueInfo,
   keepDismissed,
   missingIssues,
   toastIssues,
-  useDismissed,
-  type Issue
+  useDismissed
 } from '../model/setupIssues'
 import { useFixIssue } from '../model/setupFix'
 
 export function SetupChip({ notices }: { notices: SetupNotice[] }): ReactElement | null {
   const availability = useAvailability().data
-  useSetupToast(availability ? missingIssues(availability) : null)
+  useSetupToast(availability)
   return <SetupNoticesChip notices={notices} />
 }
 
@@ -38,7 +38,8 @@ export function SetupMenuItem({ notices }: { notices: SetupNotice[] }): ReactEle
 
 const countText = (n: number): string => `${n} to set up`
 
-function useSetupToast(missing: Issue[] | null): void {
+function useSetupToast(availability: Availability | undefined): void {
+  const missing = availability ? missingIssues(availability) : null
   const dismissed = useDismissed((s) => s.ids)
   const fix = useFixIssue()
   const key = missing?.join() ?? null
@@ -59,7 +60,7 @@ function useSetupToast(missing: Issue[] | null): void {
     toast.custom(
       () => (
         <SetupToast
-          issue={fresh[0]}
+          info={issueInfo(fresh[0], availability)}
           more={fresh.length - 1}
           total={missing.length}
           onFix={() => {
@@ -78,19 +79,18 @@ function useSetupToast(missing: Issue[] | null): void {
 }
 
 function SetupToast({
-  issue,
+  info: { effect, why, action, install },
   more,
   total,
   onFix,
   onDismiss
 }: {
-  issue: Issue
+  info: ReturnType<typeof issueInfo>
   more: number
   total: number
   onFix: () => void
   onDismiss: () => void
 }): ReactElement {
-  const { effect, why, action, install } = ISSUES[issue]
   return (
     <div
       role="status"

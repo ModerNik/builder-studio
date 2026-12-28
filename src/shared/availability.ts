@@ -31,6 +31,11 @@ export const REQUIREMENT_REPAIR: Record<Requirement, Repair> = {
   git: 'runtime',
   identity: 'runtime'
 }
+/** The engine check's message when an engine is installed but it is not the one this app version pins. */
+export const ENGINE_OUTDATED = 'The installed build engine does not match this app version'
+export const isEngineOutdated = (check?: { ok: boolean; detail: string }): boolean =>
+  !!check && !check.ok && check.detail.includes(ENGINE_OUTDATED)
+
 export function jobFeature(spec: JobSpec): Feature {
   if (spec.part === 'proto') return spec.noRender ? 'proto' : 'render'
   return spec.part === 'full' && !spec.noRender ? 'render' : 'engine'

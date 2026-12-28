@@ -280,6 +280,17 @@ describe('collectActivities', () => {
     expect(filterActivities(summary.items, 'issues').map((i) => i.id)).toEqual(['job:3'])
   })
 
+  it('says update when an engine run replaces an outdated engine', () => {
+    const input = emptyInput()
+    input.runtime = { ...IDLE_RUNTIME, runId: 1, action: 'engine', status: 'done', updating: true }
+    const item = collectActivities(input).items.find((i) => i.id === 'runtime:1')!
+    expect([item.title, item.subtitle]).toEqual(['Update build engine', 'Updated and ready'])
+    input.runtime = { ...input.runtime, updating: false }
+    expect(collectActivities(input).items.find((i) => i.id === 'runtime:1')!.title).toBe(
+      'Install build engine'
+    )
+  })
+
   it('surfaces canceled and failed agent turns and runtime failures with actionable retry', () => {
     const input = emptyInput()
     input.threads = {

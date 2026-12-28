@@ -12,7 +12,7 @@ import { StatusBadge } from '@/shared/ui/status/StatusBadge'
 import { Checklist, ChecklistRow } from '@/shared/ui/data/progress'
 import { SettingsPanel, SettingsRow, SettingsSection } from '@/entities/settings/ui/Settings'
 import type { Feature, Repair, Requirement } from '@shared/api'
-import { ISSUES } from '../model/setupIssues'
+import { ISSUES, issueInfo } from '../model/setupIssues'
 import { useDiagnostics } from '../model/diagnostics'
 
 const FEATURES: Record<Feature, string> = {
@@ -102,6 +102,7 @@ export function AvailabilityChecks({
               >
                 {ordered.map((name) => {
                   const item = data.requirements[name]
+                  const action = issueInfo(name, data).action === 'Update' ? 'Update' : 'Set up'
                   return (
                     <ChecklistRow
                       key={name}
@@ -126,10 +127,10 @@ export function AvailabilityChecks({
                             variant={
                               ISSUES[name as keyof typeof ISSUES]?.install ? 'primary' : 'outline'
                             }
-                            aria-label={`Set up: ${requirementName(name)}`}
+                            aria-label={`${action}: ${requirementName(name)}`}
                             onClick={() => repair(name, item.repair)}
                           >
-                            Set up
+                            {action}
                           </Button>
                         )
                       }
