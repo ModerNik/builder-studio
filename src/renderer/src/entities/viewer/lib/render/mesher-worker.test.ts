@@ -372,6 +372,29 @@ describe('ChunkMesherPool', () => {
     expect(fallbackPool.stats().inlineFallbacks).toBe(1)
   })
 
+  it('finishes a build that replaces a cancelled one', async () => {
+    const pool = new ChunkMesherPool({
+      maxWorkers: 1,
+      idleTimeoutMs: 0,
+      createWorker: () => makeFakeWorker({ delayMs: 5 })
+    })
+    pools.push(pool)
+    const schem = makeMultiChunkSchematic()
+    const mats = [0, 1, 2, 3].map(() => new THREE.MeshBasicMaterial())
+    const ac = new AbortController()
+    const old = new Mesher(schem, null, null).build(new THREE.Group(), mats, undefined, undefined, {
+      pool,
+      signal: ac.signal
+    })
+    ac.abort()
+    const group = new THREE.Group()
+    const next = new Mesher(schem, null, null).build(group, mats, undefined, undefined, { pool })
+
+    expect(await old).toBe(false)
+    expect(await next).toBe(true)
+    expect(group.children.length).toBeGreaterThan(0)
+  })
+
   it('reclaims idle workers after idleTimeoutMs and preserves shared quad index on chunk disposal', async () => {
     vi.useFakeTimers()
     try {
