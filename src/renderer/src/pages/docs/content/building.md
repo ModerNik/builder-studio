@@ -133,7 +133,7 @@ four tabs.
 | **Edit**      | Change blocks by hand: the tool, the block and its state, History    |
 | **Parts**     | The named parts that built this version (below)                      |
 | **Checks**    | The engine's lint results by kind; click a location to show it in 3D |
-| **Materials** | Block counts for the version (needs the build tools)                 |
+| **Materials** | Items needed to build the version; **Export** saves the list         |
 
 #### Editing blocks
 
