@@ -302,7 +302,7 @@ function Location({ name }: { name: string }): ReactElement {
                 <NumberField
                   aria-label="Terrain margin in blocks"
                   className="font-mono"
-                  unit="blk"
+                  unit="blocks"
                   min={0}
                   value={loc.margin}
                   onValueChange={(v) => loc.setMargin(Math.max(0, Math.round(v ?? 0)))}
