@@ -9,7 +9,14 @@ export {
   type SSAOPreset
 } from './renderer'
 export { loadResources, acquireResources, releaseResources, type Resources } from './resources'
-export { readSchematic, blockAt, isAir, type Schematic, type Vec3 } from './schematic'
+export {
+  readSchematic,
+  blockAt,
+  isAir,
+  countMaterials,
+  type Schematic,
+  type Vec3
+} from './schematic'
 export {
   parseSchematic,
   SchematicParserPool,

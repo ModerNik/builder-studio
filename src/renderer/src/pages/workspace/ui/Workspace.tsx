@@ -45,12 +45,18 @@ import {
   useRegisterScreenPanels
 } from '@/widgets/workbench-shell/model/screenPanels'
 import { useResolvedTheme } from '@/shared/lib/theme'
+import { buildUrl } from '@/shared/lib/urls'
 import { useVersionAnalysis } from '@/pages/workspace/model/analysis'
 import type { Cell, ViewerStats } from '@/entities/viewer/ui/BuildViewer'
 import type { ViewName } from '@/entities/viewer/model/look'
 import { useProjection } from '@/entities/viewer/model/projection'
 import type { StudioCameraPreset } from '@/entities/viewer/lib/cinematic/presets'
-import { openRenderStudio, openSheetViewer } from '@/features/render-studio/model/store'
+import {
+  openRenderStudio,
+  openSheetViewer,
+  useRenderStudio
+} from '@/features/render-studio/model/store'
+import type { BuildVersion } from '@/entities/build/model/workspace'
 import { runJob, useRunOptions } from '@/entities/job/model/run'
 import { WorkspaceCompare, type ComparisonMode } from '@/widgets/version-compare/ui/Compare'
 import { WorkspaceToolbar, type WorkspaceView } from './Toolbar'
@@ -95,7 +101,19 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
   const running = job?.state === 'running'
 
   const [picked, setPicked] = useState<string | null>(null)
-  const version = build?.versions.find((v) => v.path === picked) ?? build?.versions[0] ?? null
+  const studioOpen = useRenderStudio((s) => s.open)
+  const liveVersion = build?.versions.find((v) => v.path === picked) ?? build?.versions[0] ?? null
+  // Defer background version reloads while Render Studio is open so the hidden 3D viewer and analysis bridge
+  // do not parse, mesh, and upload a newly generated build simultaneously with Render Studio.
+  const [frozenVersion, setFrozenVersion] = useState<BuildVersion | null>(null)
+  if (studioOpen && !frozenVersion && liveVersion) {
+    setFrozenVersion(liveVersion)
+  } else if (!studioOpen && frozenVersion) {
+    setFrozenVersion(null)
+  }
+  const frozenStillExists =
+    !!frozenVersion && (build?.versions.some((v) => v.path === frozenVersion.path) ?? false)
+  const version = studioOpen && frozenStillExists ? frozenVersion : liveVersion
   const [tab, setTab] = useState<WorkspaceView>('3d')
   const [mode, setMode] = useState<ComparisonMode>('side-by-side')
   const [baseline, setBaseline] = useState<string | null>(null)
@@ -152,7 +170,9 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     [editorPanel.content, activityPanel.content]
   )
   useRegisterScreenPanels(panels)
-  const height = stats.dims?.[1] ?? 0
+  const versionSource = version ? buildUrl(version.path, Math.round(version.mtime)) : null
+  const versionStats = stats.src === versionSource ? stats : EMPTY_STATS
+  const height = versionStats.dims?.[1] ?? 0
 
   const wrote = lastOf(job).wrote?.path
   const [previousWrite, setPreviousWrite] = useState(wrote)
@@ -183,13 +203,19 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
   const theme = useResolvedTheme()
   const linter = settings?.linter ?? DEFAULT_LINTER_SETTINGS
   const saveSettings = useSaveSettings()
+  const viewerMounted = !buildError && !isLoading && !!build && !!version
   const a = useVersionAnalysis({
     version,
     engine,
     jobCounts,
     anchor: writer?.spec.sx != null ? 'edges' : undefined,
     theme,
-    linter
+    linter,
+    editorTab,
+    viewerMounted,
+    dims: versionStats.dims,
+    viewerBill: versionStats.bill ?? null,
+    viewerFailed: !!versionStats.error
   })
   const { setSelected } = a
   useEffect(() => {
@@ -541,6 +567,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
                   onStats={setStats}
                   onAsk={askAgent}
                   edit={edit}
+                  paused={studioOpen}
                 />
               )}
             </section>
@@ -562,7 +589,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         </div>
       </div>
       {editorPanel.portal(editor)}
-      {activityPanel.portal(<ActivityPane job={job} stats={stats} />)}
+      {activityPanel.portal(<ActivityPane job={job} stats={versionStats} />)}
       <DraftSettings
         open={draftOpen}
         onOpenChange={setDraftOpen}

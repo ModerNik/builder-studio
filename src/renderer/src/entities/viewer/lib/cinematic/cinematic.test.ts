@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { CinematicRenderer } from './CinematicRenderer'
 import { emissiveInfo } from './emissive'
 import { skyPalette } from './shaders'
 import {
@@ -136,5 +137,95 @@ describe('cinematic render helpers', () => {
     rgba[i + 3] = 255
     expect(findCropRect(rgba, w, h, true, 1)).toEqual({ x: 4, y: 3, width: 3, height: 3 })
     expect(findCropRect(rgba, w, h, false, 1)).toEqual({ x: 4, y: 3, width: 3, height: 3 })
+  })
+
+  it('frees the previous build and pack world before parsing a replacement schematic and guards lost context', async () => {
+    const events: string[] = []
+    const dropWorld = vi.fn(() => events.push('dropWorld'))
+    const disposeOldObj = vi.fn(() => events.push('disposeOld'))
+
+    const renderer = Object.create(CinematicRenderer.prototype) as CinematicRenderer &
+      Record<string, unknown>
+    Object.assign(renderer, {
+      disposed: false,
+      contextLost: false,
+      loadController: null,
+      packWorldGen: 0,
+      packWorldTask: null,
+      packWorldStale: false,
+      pack: { dropWorld },
+      schematicObj: { dispose: disposeOldObj },
+      baseWaterMaterial: null,
+      sheenWaterMaterial: null,
+      emissiveLayer: null,
+      gl: {
+        getContext: () => ({ isContextLost: () => false }),
+        shadowMap: { needsUpdate: false }
+      },
+      parser: {
+        parse: vi.fn(async () => {
+          events.push('parse')
+          // Abort right after verifying ordering so we don't need a full WebGL scene
+          ;(renderer as unknown as { disposed: boolean }).disposed = true
+          return {
+            min: [0, 0, 0],
+            size: [1, 1, 1],
+            palette: ['minecraft:air'],
+            data: new Uint16Array(1)
+          }
+        }),
+        dispose: vi.fn()
+      }
+    })
+
+    const ok = await renderer.loadSchematic(new ArrayBuffer(4))
+    expect(ok).toBe(false)
+    expect(events).toEqual(['dropWorld', 'disposeOld', 'parse'])
+
+    // webglcontextlost prevents default, drops the pack, cancels loads, and blocks captureCanvas
+    const rAny = renderer as unknown as {
+      disposed: boolean
+      contextLost: boolean
+      packLoad: number
+      raf: number
+      packClipTimer: number
+      pack: { dispose: () => void } | null
+      packKey: string
+      onContextChange?: (lost: boolean) => void
+      onContextLost: (e: Event) => void
+      onContextRestored: () => void
+    }
+    const disposePack = vi.fn()
+    const onContextChange = vi.fn()
+    rAny.disposed = false
+    rAny.pack = { dispose: disposePack }
+    rAny.packKey = 'nether|pack.zip'
+    rAny.packLoad = 1
+    rAny.raf = 0
+    rAny.packClipTimer = 0
+    rAny.onContextChange = onContextChange
+
+    const origCancel = globalThis.cancelAnimationFrame
+    globalThis.cancelAnimationFrame = vi.fn()
+    try {
+      const preventDefault = vi.fn()
+      rAny.onContextLost({ preventDefault } as unknown as Event)
+      expect(preventDefault).toHaveBeenCalledOnce()
+      expect(disposePack).toHaveBeenCalledOnce()
+      expect(rAny.pack).toBeNull()
+      expect(rAny.packKey).toBe('')
+      expect(rAny.packLoad).toBe(2)
+      expect(onContextChange).toHaveBeenCalledWith(true)
+
+      await expect(renderer.captureCanvas({ width: 64, height: 64 })).rejects.toThrow(
+        /graphics context/i
+      )
+
+      rAny.onContextRestored()
+      expect(rAny.contextLost).toBe(false)
+      expect(onContextChange).toHaveBeenCalledWith(false)
+    } finally {
+      globalThis.cancelAnimationFrame = origCancel
+    }
   })
 })

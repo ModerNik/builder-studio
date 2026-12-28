@@ -32,6 +32,11 @@ type Stage = 'gbuffers' | 'prepare' | 'deferred' | 'composite'
 /** Frames a pack gets to settle its history before they count (some fill in 1 of 16 pixels a frame), and frames averaged after. */
 export const SETTLE_FRAMES = 24
 export const AVERAGED_FRAMES = 20
+/** Bounded concurrent GLSL->HLSL/SPIR-V compiles so large packs do not OOM the GPU process. */
+const COMPILE_CONCURRENCY = 3
+/** Cap per-pass GPU fence waits during warm() so a stalled driver never hangs loading indefinitely. */
+const WARM_PASS_TIMEOUT_MS = 10_000
+const CONTEXT_LOST_ERROR = 'The graphics card stopped responding to this pack'
 
 interface Bound {
   texture: WebGLTexture | null
@@ -200,6 +205,7 @@ export class ShaderPipeline {
       )
     pack.problems.length = 0
 
+    if ((renderer.getContext() as GL).isContextLost()) throw new Error(CONTEXT_LOST_ERROR)
     const texture = opts.atlas ?? whiteTexture()
     renderer.initTexture(texture)
     const image = texture.image as { width: number; height: number }
@@ -226,7 +232,13 @@ export class ShaderPipeline {
     const atlas = { texture: this.atlas.texture, target: gl.TEXTURE_2D }
     this.textures = await packTextures(gl, this.caps, pack, atlas)
     if (stale()) return false
+    if (gl.isContextLost()) throw new Error(CONTEXT_LOST_ERROR)
 
+    interface JobSpec {
+      stage: Stage
+      translate: () => ProgramSource | null
+      done: (p: Pass) => void
+    }
     interface Job {
       source: ProgramSource
       stage: Stage
@@ -235,57 +247,81 @@ export class ShaderPipeline {
       shaders: WebGLShader[]
       done: (p: Pass) => void
     }
-    const jobs: Job[] = []
-    let [writing, written] = ['', new Set<number>()]
-    const start = (source: ProgramSource | null, stage: Stage, done: (p: Pass) => void): void => {
-      if (!source) return
-      const program = gl.createProgram()!
-      const shaders = [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].map((type) => {
-        const shader = gl.createShader(type)!
-        gl.shaderSource(shader, type === gl.VERTEX_SHADER ? source.vertex : source.fragment)
-        gl.compileShader(shader)
-        gl.attachShader(program, shader)
-        return shader
+
+    const specs: JobSpec[] = []
+    const queueGeometry = (kind: Geometry, alpha: number | null): void => {
+      specs.push({
+        stage: 'gbuffers',
+        translate: () => pack.program(CHAINS[kind], alpha),
+        done: (p) => this.geometry.set(kind, p)
       })
-      for (const [name, at] of Object.entries(ATTRIBUTES))
-        gl.bindAttribLocation(program, at, name.startsWith('a_') ? name : `a_${name}`)
-      gl.linkProgram(program)
-      if (stage !== writing) [writing, written] = [stage, new Set()]
-      jobs.push({ source, stage, written, program, shaders, done })
-      written = new Set([...written, ...source.drawBuffers])
     }
-    const geometry = (kind: Geometry, alpha: number | null): void => {
-      const source = pack.program(CHAINS[kind], alpha)
-      start(source, 'gbuffers', (p) => this.geometry.set(kind, p))
-    }
-    geometry('shadowCutout', 0.1)
-    if (pack.has('shadow_solid')) geometry('shadowSolid', null)
-    if (pack.has('shadow_water')) geometry('shadowWater', null)
-    geometry('cutout', 0.1)
-    if (pack.has('gbuffers_terrain_solid')) geometry('solid', null)
-    geometry('water', null)
-    geometry('sky', null)
-    geometry('skyTextured', null)
+    queueGeometry('shadowCutout', 0.1)
+    if (pack.has('shadow_solid')) queueGeometry('shadowSolid', null)
+    if (pack.has('shadow_water')) queueGeometry('shadowWater', null)
+    queueGeometry('cutout', 0.1)
+    if (pack.has('gbuffers_terrain_solid')) queueGeometry('solid', null)
+    queueGeometry('water', null)
+    queueGeometry('sky', null)
+    queueGeometry('skyTextured', null)
     for (const stage of ['prepare', 'deferred', 'composite'] as const)
       for (let i = 0; i < 100; i++) {
+        const name = `${stage}${i || ''}`
+        if (!pack.has(name)) continue
         const passes = this.fullscreen[stage]
         const at = passes.length
-        const source = pack.program([`${stage}${i || ''}`])
-        if (!source) continue
         passes.push(null as never)
-        start(source, stage, (p) => (passes[at] = p))
+        specs.push({
+          stage,
+          translate: () => pack.program([name]),
+          done: (p) => (passes[at] = p)
+        })
       }
-    start(pack.program(['final']), 'composite', (p) => (this.final = p))
+    specs.push({
+      stage: 'composite',
+      translate: () => pack.program(['final']),
+      done: (p) => (this.final = p)
+    })
+
+    const inFlight: Job[] = []
+    const cleanupInFlight = (): void => {
+      for (const j of inFlight) {
+        j.shaders.forEach((s) => gl.deleteShader(s))
+        gl.deleteProgram(j.program)
+      }
+      inFlight.length = 0
+    }
 
     let failed: string | null = null
-    for (const [i, job] of jobs.entries()) {
+    let finished = 0
+    const total = Math.max(1, specs.length)
+
+    const finalizeOne = async (job: Job): Promise<boolean> => {
       while (parallel && !gl.getProgramParameter(job.program, parallel.COMPLETION_STATUS_KHR)) {
         await new Promise((r) => setTimeout(r, 16))
-        if (gl.isContextLost()) throw new Error('The graphics card stopped responding to this pack')
-        if (stale()) break
+        if (gl.isContextLost()) {
+          job.shaders.forEach((s) => gl.deleteShader(s))
+          gl.deleteProgram(job.program)
+          cleanupInFlight()
+          throw new Error(CONTEXT_LOST_ERROR)
+        }
+        if (stale()) {
+          job.shaders.forEach((s) => gl.deleteShader(s))
+          gl.deleteProgram(job.program)
+          cleanupInFlight()
+          return false
+        }
+      }
+      if (gl.isContextLost()) {
+        job.shaders.forEach((s) => gl.deleteShader(s))
+        gl.deleteProgram(job.program)
+        cleanupInFlight()
+        throw new Error(CONTEXT_LOST_ERROR)
       }
       if (stale()) {
-        for (const j of jobs) gl.deleteProgram(j.program)
+        job.shaders.forEach((s) => gl.deleteShader(s))
+        gl.deleteProgram(job.program)
+        cleanupInFlight()
         return false
       }
       const { program, source, stage, written } = job
@@ -305,8 +341,57 @@ export class ShaderPipeline {
         gl.deleteProgram(program)
       }
       job.shaders.forEach((s) => gl.deleteShader(s))
-      onProgress?.((i + 1) / jobs.length)
+      onProgress?.(++finished / total)
+      return true
     }
+
+    let [writing, written] = ['', new Set<number>()]
+    let lastYield = performance.now()
+    for (const spec of specs) {
+      if (stale()) {
+        cleanupInFlight()
+        return false
+      }
+      if (gl.isContextLost()) {
+        cleanupInFlight()
+        throw new Error(CONTEXT_LOST_ERROR)
+      }
+      const source = spec.translate()
+      if (!source) {
+        onProgress?.(++finished / total)
+        continue
+      }
+      const program = gl.createProgram()
+      if (!program || gl.isContextLost()) {
+        cleanupInFlight()
+        throw new Error(CONTEXT_LOST_ERROR)
+      }
+      const shaders = [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].map((type) => {
+        const shader = gl.createShader(type)!
+        gl.shaderSource(shader, type === gl.VERTEX_SHADER ? source.vertex : source.fragment)
+        gl.compileShader(shader)
+        gl.attachShader(program, shader)
+        return shader
+      })
+      for (const [name, at] of Object.entries(ATTRIBUTES))
+        gl.bindAttribLocation(program, at, name.startsWith('a_') ? name : `a_${name}`)
+      gl.linkProgram(program)
+      if (spec.stage !== writing) [writing, written] = [spec.stage, new Set()]
+      inFlight.push({ source, stage: spec.stage, written, program, shaders, done: spec.done })
+      written = new Set([...written, ...source.drawBuffers])
+
+      if (inFlight.length >= COMPILE_CONCURRENCY) {
+        if (!(await finalizeOne(inFlight.shift()!))) return false
+        lastYield = performance.now()
+      } else if (performance.now() - lastYield >= 12) {
+        await new Promise((r) => setTimeout(r, 0))
+        lastYield = performance.now()
+      }
+    }
+    while (inFlight.length > 0) {
+      if (!(await finalizeOne(inFlight.shift()!))) return false
+    }
+    if (gl.isContextLost()) throw new Error(CONTEXT_LOST_ERROR)
     this.problems.push(...pack.problems)
     for (const stage of ['prepare', 'deferred', 'composite'] as const)
       this.fullscreen[stage] = this.fullscreen[stage].filter(Boolean)
@@ -518,6 +603,7 @@ export class ShaderPipeline {
 
   setWorld(world: PackWorld): void {
     const { gl } = this
+    if (gl.isContextLost()) throw new Error(CONTEXT_LOST_ERROR)
     this.dropWorld()
     const array = gl.createVertexArray()!
     const [vertices, solid, sorted] = [gl.createBuffer()!, gl.createBuffer()!, gl.createBuffer()!]
@@ -541,10 +627,12 @@ export class ShaderPipeline {
     this.restart()
   }
 
-  private dropWorld(): void {
+  dropWorld(): void {
     if (!this.build) return
-    this.gl.deleteVertexArray(this.build.array)
-    this.build.buffers.forEach((b) => this.gl.deleteBuffer(b))
+    if (!this.gl.isContextLost()) {
+      this.gl.deleteVertexArray(this.build.array)
+      this.build.buffers.forEach((b) => this.gl.deleteBuffer(b))
+    }
     this.build = null
   }
 
@@ -704,9 +792,11 @@ export class ShaderPipeline {
 
   /** Draw one frame of `view` and show the average so far. False once more frames would not change it. */
   render(view: PackView, settle = SETTLE_FRAMES, averaged = AVERAGED_FRAMES): boolean {
-    if (!this.build) return false
+    if (!this.build || this.gl.isContextLost()) return false
     const steps = this.draw(view, settle)
-    while (!steps.next().done);
+    while (!steps.next().done) {
+      if (this.gl.isContextLost()) return false
+    }
     return this.still < settle + averaged
   }
 
@@ -717,23 +807,37 @@ export class ShaderPipeline {
   async warm(
     view: PackView,
     stale: () => boolean,
-    onProgress?: (done: number) => void
+    onProgress?: (done: number) => void,
+    passTimeoutMs = WARM_PASS_TIMEOUT_MS
   ): Promise<boolean> {
     if (!this.build) return true
     const { gl } = this
+    if (gl.isContextLost()) throw new Error(CONTEXT_LOST_ERROR)
     const { prepare, deferred, composite } = this.fullscreen
     const total = this.geometry.size + prepare.length + deferred.length + composite.length + 1
     let done = 0
     for (const steps = this.draw(view, SETTLE_FRAMES); !steps.next().done;) {
+      if (gl.isContextLost()) throw new Error(CONTEXT_LOST_ERROR)
       this.release()
       const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
       gl.flush()
-      do await new Promise((r) => setTimeout(r, 4))
-      while (!stale() && fence && gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.UNSIGNALED)
-      gl.deleteSync(fence)
+      const deadline = performance.now() + passTimeoutMs
+      do {
+        await new Promise((r) => setTimeout(r, 4))
+        if (gl.isContextLost()) {
+          if (fence) gl.deleteSync(fence)
+          throw new Error(CONTEXT_LOST_ERROR)
+        }
+        if (performance.now() > deadline) {
+          if (fence) gl.deleteSync(fence)
+          throw new Error(CONTEXT_LOST_ERROR)
+        }
+      } while (!stale() && fence && gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.UNSIGNALED)
+      if (fence) gl.deleteSync(fence)
       if (stale()) return false
       onProgress?.(Math.min(1, ++done / total))
     }
+    if (gl.isContextLost()) throw new Error(CONTEXT_LOST_ERROR)
     this.restart()
     return true
   }
@@ -1264,7 +1368,17 @@ export class ShaderPipeline {
 
   dispose(): void {
     const { gl } = this
+    const lost = gl.isContextLost()
     this.dropWorld()
+    if (lost) {
+      this.fbos.clear()
+      this.buffers.clear()
+      this.flipped.clear()
+      this.depth = this.output = this.average = null
+      this.shadow = null
+      this.textures.clear()
+      return
+    }
     this.dropTargets()
     if (this.shadow)
       [...this.shadow.depth, ...this.shadow.colors].forEach((t) => gl.deleteTexture(t))

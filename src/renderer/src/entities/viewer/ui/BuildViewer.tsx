@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 
 import * as THREE from 'three'
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
 import { createPortal } from 'react-dom'
-import { Renderer, type BlockColorMap, type Resources } from '../lib/render'
+import { countMaterials, Renderer, type BlockColorMap, type Resources } from '../lib/render'
 import { clipPlane, disposeObject, pointerToNdc } from '../lib/render/three-utils'
 import { acquirePack, applyAxisColors, fetchBlockColors, loadPack, releasePack } from '../lib/pack'
 import {
@@ -21,10 +21,11 @@ import { distanceOf, legs, type Measure } from '../model/ruler'
 import { drive, type CamState, type ViewSync } from '../model/view-sync'
 import { gridSpan, gridStep } from '../model/grid'
 import { cssColor, useResolvedTheme } from '@/shared/lib/theme'
+import { Button } from '@/shared/ui/primitives/button'
 import { AxisGizmo } from '@/entities/viewer/ui/AxisGizmo'
 import { ViewerErrorCard, ViewerLoadingCard } from '@/entities/viewer/ui/ViewerCards'
 import { ViewerStage, ViewerStatusToast } from '@/entities/viewer/ui/ViewerOverlay'
-import type { BridgeProgress } from '@shared/api'
+import type { BillResult, BridgeProgress } from '@shared/api'
 
 export type { Cell } from '../model/inspection'
 export interface Marker {
@@ -69,8 +70,11 @@ export interface BlockReader {
 }
 
 export interface ViewerStats {
+  src?: string | null
   dims: Cell | null
   loadMs: number
+  bill?: BillResult | null
+  error?: string | null
 }
 
 export interface ViewerOverlayFile {
@@ -127,6 +131,8 @@ interface Props {
     enabled?: boolean
   }
   hideBuild?: boolean // show only the overlays (a part on its own); clicks still pick the build's cells
+  /** Suspend rendering and background chunk uploads while a full-screen modal (e.g. Render Studio) covers this viewer. */
+  paused?: boolean
 }
 
 const MARKERS = 'studio-markers'
@@ -279,7 +285,8 @@ export function BuildViewer({
   overlays = [],
   onOverlayProgress,
   placement,
-  hideBuild = false
+  hideBuild = false,
+  paused = false
 }: Props): ReactElement {
   const theme = useResolvedTheme()
   const [ox = 0, oy = 0, oz = 0] = origin ?? []
@@ -325,6 +332,36 @@ export function BuildViewer({
   } | null>(null)
   const inspected = useRef<Props['inspectCell']>(null)
   const [ready, setReady] = useState(false)
+  const [contextLost, setContextLost] = useState(false)
+  const [contextStuck, setContextStuck] = useState(false)
+  const [pendingRestore, setPendingRestore] = useState(false)
+  const [rendererEpoch, setRendererEpoch] = useState(0)
+  const pausedRef = useRef(paused)
+  const syncVisibilityRef = useRef<() => void>(() => {})
+  useLayoutEffect(() => {
+    pausedRef.current = paused
+  }, [paused])
+  useEffect(() => {
+    syncVisibilityRef.current()
+  }, [ready, paused])
+  if (!paused && pendingRestore) {
+    setPendingRestore(false)
+    setContextLost(false)
+    setContextStuck(false)
+    setRendererEpoch((n) => n + 1)
+  }
+  useEffect(() => {
+    if (!contextLost || pendingRestore) return
+    const timer = window.setTimeout(() => setContextStuck(true), 3000)
+    return () => window.clearTimeout(timer)
+  }, [contextLost, pendingRestore])
+  const recoverRenderer = (): void => {
+    setPendingRestore(false)
+    setContextLost(false)
+    setContextStuck(false)
+    setStatus('')
+    setRendererEpoch((n) => n + 1)
+  }
   const [orientation, setOrientation] = useState<Orientation>([0, 0, 0, 1])
   const [said, setSaid] = useState({ text: null as string | null, at: 0 })
   const projection = useProjection((s) => s.projection)
@@ -396,8 +433,38 @@ export function BuildViewer({
         const colors = res ? null : await fetchBlockColors()
         if (!disposed) cleanup = create(res, colors)
       })
+      .catch((e) => {
+        if (disposed) return
+        setProgress(null)
+        setStatus(`failed: ${e}`)
+        latest.current.onStats?.({
+          src: latest.current.src,
+          dims: null,
+          loadMs: 0,
+          bill: null,
+          error: String(e)
+        })
+      })
     const create = (resources: Resources | null, colors: BlockColorMap | null): (() => void) => {
-      const renderer = new Renderer(canvas, { resources, colors })
+      const renderer = new Renderer(canvas, {
+        resources,
+        colors,
+        onContextChange: (lost) => {
+          if (disposed) return
+          if (lost) {
+            setPendingRestore(false)
+            setContextLost(true)
+            setContextStuck(false)
+            setProgress(null)
+          } else if (pausedRef.current) {
+            setPendingRestore(true)
+          } else {
+            setContextLost(false)
+            setContextStuck(false)
+            setRendererEpoch((n) => n + 1)
+          }
+        }
+      })
       r.current = renderer
       setReady(true)
       // dev-only handles for measuring frame cost from DevTools
@@ -411,10 +478,12 @@ export function BuildViewer({
         if (unframed.current) setShown((n) => n + 1)
       })
       ro.observe(canvas.parentElement!)
-      // a hidden tab (forceMount) or window would keep the render loop polling: pause it until shown
+      // a hidden tab (forceMount), window, or covering modal would keep the render loop polling: pause until shown
       let onScreen = true
       const showing = (): void =>
-        onScreen && !document.hidden ? renderer.resume() : renderer.suspend()
+        onScreen && !document.hidden && !pausedRef.current ? renderer.resume() : renderer.suspend()
+      syncVisibilityRef.current = showing
+      showing()
       const io = new IntersectionObserver(([e]) => {
         onScreen = e.isIntersecting
         showing()
@@ -422,10 +491,12 @@ export function BuildViewer({
       io.observe(canvas)
       document.addEventListener('visibilitychange', showing)
       return () => {
+        syncVisibilityRef.current = () => {}
         io.disconnect()
         document.removeEventListener('visibilitychange', showing)
         ro.disconnect()
         r.current = null
+        setReady(false)
         dev.__viewers?.delete(renderer)
         renderer.dispose()
       }
@@ -436,7 +507,7 @@ export function BuildViewer({
       if (shared) releasePack(pack)
       canvas.remove()
     }
-  }, [pack, shared])
+  }, [pack, shared, rendererEpoch])
 
   useEffect(() => {
     const renderer = r.current
@@ -456,6 +527,9 @@ export function BuildViewer({
     overlayFiles.current.clear()
     overlayIds.current = []
     committedOverlayKey.current = ''
+    if (src && loadedSource.current !== src) {
+      latest.current.onStats?.({ src, dims: null, loadMs: 0, bill: null, error: null })
+    }
     setProgress(
       src ? { label: 'Reading ' + decodeURIComponent(src.split('/').pop()!.split('?')[0]) } : null
     )
@@ -470,13 +544,26 @@ export function BuildViewer({
         stale: () => stale,
         signal: ac.signal
       })
-      if (!obj || stale) return
+      if (stale) return
+      if (!obj) {
+        setProgress(null)
+        latest.current.onStats?.({
+          src,
+          dims: null,
+          loadMs: 0,
+          bill: null,
+          error: 'Viewer load interrupted'
+        })
+        return
+      }
       loadedSource.current = src
       box.current = obj.box
       setProgress(null)
       latest.current.onStats?.({
+        src,
         dims: obj.schematic.size,
-        loadMs: Math.round(performance.now() - t0.current)
+        loadMs: Math.round(performance.now() - t0.current),
+        bill: countMaterials(obj.schematic)
       })
       latest.current.onReader?.(reader.current)
       setLoaded((n) => n + 1)
@@ -484,6 +571,7 @@ export function BuildViewer({
       if (stale) return
       setProgress(null)
       setStatus(`failed: ${e}`)
+      latest.current.onStats?.({ src, dims: null, loadMs: 0, bill: null, error: String(e) })
     })
     return () => {
       stale = true
@@ -1269,16 +1357,28 @@ export function BuildViewer({
       <div ref={holder} className="h-full w-full" role="img" aria-label="3D build preview" />
       {gizmo &&
         (gizmoTarget === undefined ? gizmo : gizmoTarget && createPortal(gizmo, gizmoTarget))}
-      {(!ready || progress) && (
+      {contextLost && !contextStuck && <ViewerLoadingCard label="Restoring 3D graphics…" />}
+      {contextLost && contextStuck && (
+        <ViewerErrorCard
+          title="3D graphics were reset"
+          details="The graphics process restarted while rendering."
+          actions={
+            <Button variant="outline" onClick={recoverRenderer}>
+              Reload 3D view
+            </Button>
+          }
+        />
+      )}
+      {!contextLost && (!ready || progress) && (
         <ViewerLoadingCard
           label={!ready ? 'Loading texture pack…' : progress!.label}
           value={ready ? progress?.frac : undefined}
         />
       )}
-      {ready && !progress && placementSrc && placementLoading && (
+      {!contextLost && ready && !progress && placementSrc && placementLoading && (
         <ViewerLoadingCard label="Preparing placement preview…" />
       )}
-      {(status || (placementSrc && placementError)) && (
+      {!contextLost && (status || (placementSrc && placementError)) && (
         <ViewerErrorCard
           title="The preview couldn’t be completed"
           details={status || placementError}
