@@ -108,7 +108,8 @@ export function Stage3D({
   focus,
   onStats,
   onAsk,
-  edit
+  edit,
+  paused = false
 }: {
   a: VersionAnalysis
   view: ViewName
@@ -120,6 +121,7 @@ export function Stage3D({
   onStats: (stats: ViewerStats) => void
   onAsk: () => void
   edit: BlockEditor
+  paused?: boolean
 }): ReactElement {
   const top = Math.max(height - 1, 0)
   const minecraftVersion = a.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
@@ -150,6 +152,7 @@ export function Stage3D({
           onStats={onStats}
           onFps={setFps}
           shared
+          paused={paused}
           onOverlayProgress={(key, progress) =>
             setPartsProgress(`view:${a.source}:${key}`, progress)
           }

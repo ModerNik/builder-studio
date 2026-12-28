@@ -44,7 +44,7 @@ import { autoCropCanvas, downscaleCanvas } from './compose'
 import { closestSun } from '../shaderpack/celestial'
 import { ShaderPipeline } from '../shaderpack/pipeline'
 import type { PackView } from '../shaderpack/uniforms'
-import { buildPackWorld } from '../shaderpack/world'
+import { buildPackWorldAsync } from '../shaderpack/world'
 
 export interface CinematicCameraState {
   projection: Projection
@@ -99,29 +99,45 @@ export class CinematicRenderer {
   private packSun: { key: string; time: number; turn: number } | null = null
   private packLoad = 0
   private packWorldStale = true
+  private packWorldGen = 0
+  private packWorldTask: Promise<void> | null = null
   private packClipTimer = 0
   private dirty = true
   private paused = false
+  private contextLost = false
   private raf = 0
   private resources: Resources | null
   private colors: BlockColorMap | null
   private parser: SchematicParser
   private loadController: AbortController | null = null
   private disposed = false
+  private onContextChange?: (lost: boolean) => void
+  private readonly handleContextLost: (e: Event) => void
+  private readonly handleContextRestored: () => void
 
   constructor(
     readonly canvas: HTMLCanvasElement,
-    opts: { resources: Resources | null; colors?: BlockColorMap | null; parser?: SchematicParser }
+    opts: {
+      resources: Resources | null
+      colors?: BlockColorMap | null
+      parser?: SchematicParser
+      onContextChange?: (lost: boolean) => void
+    }
   ) {
     this.resources = opts.resources
     this.colors = opts.colors ?? null
     this.parser = opts.parser ?? getDefaultSchematicParser()
+    this.onContextChange = opts.onContextChange
     this.gl = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
       alpha: true,
       powerPreference: 'high-performance'
     })
+    this.handleContextLost = (e: Event): void => this.onContextLost(e)
+    this.handleContextRestored = (): void => this.onContextRestored()
+    canvas.addEventListener('webglcontextlost', this.handleContextLost)
+    canvas.addEventListener('webglcontextrestored', this.handleContextRestored)
     this.gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     this.gl.localClippingEnabled = true
     this.gl.outputColorSpace = THREE.LinearSRGBColorSpace
@@ -184,12 +200,36 @@ export class CinematicRenderer {
     this.schedule()
   }
 
+  private onContextLost(e: Event): void {
+    if (this.disposed) return
+    e.preventDefault()
+    this.contextLost = true
+    this.loadController?.abort()
+    this.loadController = null
+    this.packLoad++
+    this.packWorldGen++
+    this.packWorldTask = null
+    cancelAnimationFrame(this.raf)
+    this.raf = 0
+    clearTimeout(this.packClipTimer)
+    this.pack?.dispose()
+    this.pack = null
+    this.packKey = ''
+    this.onContextChange?.(true)
+  }
+
+  private onContextRestored(): void {
+    if (this.disposed) return
+    this.contextLost = false
+    this.onContextChange?.(false)
+  }
+
   // a frame is requested only when something changed, so an idle stage costs no wakeups
   private schedule(): void {
-    if (this.raf || this.paused || !this.dirty) return
+    if (this.raf || this.paused || this.contextLost || !this.dirty) return
     this.raf = requestAnimationFrame(() => {
       this.raf = 0
-      if (!this.paused && this.dirty) this.renderFrame()
+      if (!this.paused && !this.contextLost && this.dirty) this.renderFrame()
     })
   }
 
@@ -218,6 +258,7 @@ export class CinematicRenderer {
   }
 
   resize(): void {
+    if (this.contextLost || this.disposed) return
     const w = this.canvas.clientWidth || this.canvas.width
     const h = this.canvas.clientHeight || this.canvas.height
     if (!w || !h) return
@@ -235,14 +276,25 @@ export class CinematicRenderer {
       transfer?: boolean
     } = {}
   ): Promise<boolean> {
-    if (this.disposed || opts.stale?.() || opts.signal?.aborted) return false
+    if (this.disposed || this.contextLost || opts.stale?.() || opts.signal?.aborted) return false
     this.loadController?.abort()
     const ac = new AbortController()
     this.loadController = ac
     const onExternalAbort = (): void => ac.abort()
     opts.signal?.addEventListener('abort', onExternalAbort, { once: true })
     const isStale = (): boolean =>
-      this.disposed || ac.signal.aborted || this.loadController !== ac || Boolean(opts.stale?.())
+      this.disposed ||
+      this.contextLost ||
+      ac.signal.aborted ||
+      this.loadController !== ac ||
+      Boolean(opts.stale?.())
+
+    // Free previous build & shader-pack geometry before allocating the replacement grid/meshes so peak RAM/VRAM does not double.
+    this.packWorldGen++
+    this.packWorldTask = null
+    this.pack?.dropWorld()
+    this.packWorldStale = true
+    this.clearBuild()
 
     try {
       let schematic: Schematic
@@ -419,6 +471,12 @@ export class CinematicRenderer {
 
   applyLook(look: LookPresetSettings): void {
     this.currentLook = look
+    if (this.contextLost) return
+    // A shader pack replaces Three's lights, shadow map and post-processing; keep them freed while it runs.
+    if (this.pack) {
+      this.invalidate()
+      return
+    }
     const dir = sunDirection(look.sunAzimuth, look.sunElevation)
     const palette = skyPalette(look.sunElevation, look.dimension)
 
@@ -470,7 +528,7 @@ export class CinematicRenderer {
       if (child instanceof THREE.DirectionalLight) this.lights.add(child.target)
     }
 
-    this.emissiveLights.clear()
+    clearLights(this.emissiveLights)
     if (look.emissiveLights && look.emissiveGlow > 0.05 && this.emissiveLayer?.clusters.length) {
       const dist = Math.max(14, this.radius * 0.65)
       for (const c of this.emissiveLayer.clusters) {
@@ -615,12 +673,15 @@ export class CinematicRenderer {
     onProgress?: (done: number) => void
   ): Promise<{ program: string; reason: string }[] | null> {
     const load = ++this.packLoad
-    const stale = (): boolean => this.disposed || load !== this.packLoad
+    const stale = (): boolean => this.disposed || this.contextLost || load !== this.packLoad
     const key = source ? `${source.dimension}|${source.key}` : ''
     if (key === this.packKey) return this.pack?.problems ?? []
     if (!source) {
       this.dropPack()
       return []
+    }
+    if (this.contextLost || this.gl.getContext().isContextLost()) {
+      throw new Error('The graphics context was reset')
     }
     let next: ShaderPipeline | null = null
     try {
@@ -630,10 +691,15 @@ export class CinematicRenderer {
         dimension: source.dimension,
         atlas: this.resources?.texture ?? null,
         stale,
-        onProgress: (done) => onProgress?.(done / 2)
+        onProgress: (done) => onProgress?.(done * 0.45)
       })
-      if (!next || !this.schematicObj) return null
-      this.buildPackWorld(next)
+      if (!next || !this.schematicObj || stale()) return null
+      // Release Three's 4K shadow map before allocating the shader pack's buffers and shadow maps.
+      clearLights(this.lights)
+      clearLights(this.emissiveLights)
+      this.gl.shadowMap.enabled = false
+      if (!(await this.buildPackWorld(next, stale))) return null
+      onProgress?.(0.5)
       const camera = this.cameras.perspective.clone()
       camera.position
         .copy(this.center)
@@ -645,6 +711,7 @@ export class CinematicRenderer {
         ))
       )
         return null
+      if (stale()) return null
       this.pack?.dispose()
       this.pack = next
       this.packKey = key
@@ -661,20 +728,23 @@ export class CinematicRenderer {
   }
 
   private dropPack(): void {
+    this.packWorldGen++
+    this.packWorldTask = null
     this.pack?.dispose()
     this.pack = null
     this.packKey = ''
-    this.invalidate()
+    if (this.currentLook && !this.contextLost) this.applyLook(this.currentLook)
+    else this.invalidate()
   }
 
-  private buildPackWorld(pipeline: ShaderPipeline): void {
-    this.packWorldStale = false
-    const { schematic, group } = this.schematicObj!
+  private async buildPackWorld(pipeline: ShaderPipeline, stale: () => boolean): Promise<boolean> {
+    if (!this.schematicObj || stale()) return false
+    const { schematic, group } = this.schematicObj
     const meshes: THREE.Mesh[] = []
     group.traverse((o) => o instanceof THREE.Mesh && meshes.push(o))
     const { pack } = pipeline
-    pipeline.setWorld(
-      buildPackWorld({
+    const world = await buildPackWorldAsync(
+      {
         meshes,
         schematic,
         resources: this.resources,
@@ -683,8 +753,30 @@ export class CinematicRenderer {
         clipY: this.clipY,
         separateAo: pack.properties.get('separateAo') === 'true',
         aoLevel: pack.number('ambientOcclusionLevel', 1)
-      })
+      },
+      stale
     )
+    if (!world || stale()) return false
+    pipeline.setWorld(world)
+    this.packWorldStale = false
+    return true
+  }
+
+  private ensurePackWorld(pipeline: ShaderPipeline): Promise<void> {
+    if (!this.packWorldStale) return Promise.resolve()
+    if (this.packWorldTask) return this.packWorldTask
+    const gen = ++this.packWorldGen
+    const stale = (): boolean =>
+      this.disposed || this.contextLost || this.pack !== pipeline || gen !== this.packWorldGen
+    const task = this.buildPackWorld(pipeline, stale)
+      .then((ok) => {
+        if (ok && !stale()) this.invalidate()
+      })
+      .finally(() => {
+        if (this.packWorldTask === task) this.packWorldTask = null
+      })
+    this.packWorldTask = task
+    return task
   }
 
   private packView(pipeline: ShaderPipeline, camera = this.cameras.perspective): PackView {
@@ -706,8 +798,12 @@ export class CinematicRenderer {
 
   private renderFrame(): void {
     this.dirty = false
+    if (this.contextLost || this.disposed || this.gl.getContext().isContextLost()) return
     if (this.pack && this.schematicObj) {
-      if (this.packWorldStale) this.buildPackWorld(this.pack)
+      if (this.packWorldStale) {
+        void this.ensurePackWorld(this.pack)
+        return
+      }
       if (this.pack.render(this.packView(this.pack))) {
         this.dirty = true
         this.schedule()
@@ -727,12 +823,16 @@ export class CinematicRenderer {
     this.composer.render()
   }
 
-  captureCanvas(opts: {
+  async captureCanvas(opts: {
     width: number
     height: number
     ssaa?: 1 | 2
     autoCrop?: boolean
-  }): HTMLCanvasElement {
+    stale?: () => boolean
+  }): Promise<HTMLCanvasElement> {
+    if (this.contextLost || this.disposed || this.gl.getContext().isContextLost()) {
+      throw new Error('The graphics context is unavailable')
+    }
     const { pack } = this
     const ssaa = pack ? 1 : (opts.ssaa ?? 1)
     const gpuMax = this.gl.capabilities.maxTextureSize || 4096
@@ -756,15 +856,29 @@ export class CinematicRenderer {
     raw.height = rh
     const ctx = raw.getContext('2d', { willReadFrequently: true })!
 
+    const prevPaused = this.paused
+    this.paused = true
+    cancelAnimationFrame(this.raf)
+    this.raf = 0
     try {
+      if (pack && this.packWorldStale) await this.ensurePackWorld(pack)
+      if (this.contextLost || this.disposed || this.gl.getContext().isContextLost()) {
+        throw new Error('The graphics context was reset during export')
+      }
       this.applySize(rw, rh, 1)
 
       this.configurePassesForCamera()
       if (pack) {
-        if (this.packWorldStale) this.buildPackWorld(pack)
         const view = this.packView(pack)
         pack.restart()
-        while (pack.render(view, ...PACK_EXPORT_FRAMES));
+        // Yield between frames so high-res shader-pack exports do not freeze the UI or trigger GPU TDR.
+        while (pack.render(view, ...PACK_EXPORT_FRAMES)) {
+          if (this.contextLost || this.disposed || this.gl.getContext().isContextLost()) {
+            throw new Error('The graphics context was reset during export')
+          }
+          if (opts.stale?.()) throw new DOMException('Render canceled', 'AbortError')
+          await new Promise((r) => setTimeout(r, 0))
+        }
         ctx.drawImage(this.canvas, 0, 0, rw, rh)
       } else if (transparent) {
         // Pass 1: capture true alpha (build + soft shadow catcher)
@@ -794,9 +908,12 @@ export class CinematicRenderer {
         ctx.drawImage(this.canvas, 0, 0, rw, rh)
       }
     } finally {
-      this.smaaPass.enabled = true
-      this.applySize(prevSize.x, prevSize.y, prevRatio)
-      this.invalidate()
+      this.paused = prevPaused
+      if (!this.contextLost && !this.disposed && !this.gl.getContext().isContextLost()) {
+        this.smaaPass.enabled = true
+        this.applySize(prevSize.x, prevSize.y, prevRatio)
+        this.invalidate()
+      }
     }
 
     let out = downscaleCanvas(raw, opts.width, opts.height)
@@ -805,43 +922,62 @@ export class CinematicRenderer {
     return out
   }
 
-  captureAngles(
+  async captureAngles(
     views: StudioCameraPreset[],
-    opts: { tileWidth: number; tileHeight: number; ssaa: 1 | 2; autoCrop: boolean; fov: number }
-  ): { id: StudioCameraPreset; label: string; canvas: HTMLCanvasElement }[] {
+    opts: {
+      tileWidth: number
+      tileHeight: number
+      ssaa: 1 | 2
+      autoCrop: boolean
+      fov: number
+      stale?: () => boolean
+    }
+  ): Promise<{ id: StudioCameraPreset; label: string; canvas: HTMLCanvasElement }[]> {
     const saved = this.getCameraState()
     const results: { id: StudioCameraPreset; label: string; canvas: HTMLCanvasElement }[] = []
     const tileAspect = opts.tileWidth / Math.max(1, opts.tileHeight)
     try {
       for (const id of views) {
+        if (opts.stale?.() || this.disposed || this.contextLost) {
+          throw new DOMException('Render canceled', 'AbortError')
+        }
         const spec = STUDIO_CAMERA_PRESETS.find((v) => v.id === id)
         if (!spec) continue
         // Frame each angle against the tile's aspect ratio so wide builds are never cropped on export
         this.cameras.setAspect(tileAspect)
         this.framePreset(id, this.pack ? 'perspective' : spec.mode, opts.fov)
-        const canvas = this.captureCanvas({
+        const canvas = await this.captureCanvas({
           width: opts.tileWidth,
           height: opts.tileHeight,
           ssaa: opts.ssaa,
-          autoCrop: opts.autoCrop
+          autoCrop: opts.autoCrop,
+          stale: opts.stale
         })
         results.push({ id, label: spec.short, canvas })
+        await new Promise((r) => setTimeout(r, 0))
       }
     } finally {
-      this.setCameraState(saved)
+      if (!this.disposed && !this.contextLost) this.setCameraState(saved)
     }
     return results
   }
 
   dispose(): void {
     this.disposed = true
+    this.canvas.removeEventListener('webglcontextlost', this.handleContextLost)
+    this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored)
     this.loadController?.abort()
     this.loadController = null
+    this.packLoad++
+    this.packWorldGen++
+    this.packWorldTask = null
     cancelAnimationFrame(this.raf)
     window.clearTimeout(this.packClipTimer)
     this.paused = true // nothing schedules a frame after this
     this.pack?.dispose()
     this.pack = null
+    clearLights(this.lights)
+    clearLights(this.emissiveLights)
     this.clearBuild()
     this.skyDome.dispose()
     this.studioBackdrop.dispose()
@@ -853,6 +989,6 @@ export class CinematicRenderer {
     this.bloomPass.dispose()
     this.composer.dispose()
     this.gl.dispose()
-    this.gl.forceContextLoss()
+    if (!this.contextLost) this.gl.forceContextLoss()
   }
 }

@@ -120,7 +120,7 @@ export function RenderStudioLightbox({
 
   const exportSize = studioExportSize(settings, stageInfo.stageAspect)
 
-  const captureSheet = (
+  const captureSheet = async (
     overrides?: Partial<CaptureSheetOptions>
   ): ReturnType<RenderStageHandle['captureSheet']> => {
     const handle = stageRef.current
@@ -139,17 +139,17 @@ export function RenderStudioLightbox({
     })
   }
 
-  const renderForExport = (): {
+  const renderForExport = async (): Promise<{
     canvas: HTMLCanvasElement
     tiles?: { id: StudioCameraPreset; label: string; canvas: HTMLCanvasElement }[]
-  } | null => {
+  } | null> => {
     const handle = stageRef.current
     if (!handle) return null
     if (settings.shotMode === 'sheet') {
-      const result = captureSheet()
+      const result = await captureSheet()
       return result ? { canvas: result.sheet, tiles: result.tiles } : null
     }
-    const canvas = handle.captureSingle(
+    const canvas = await handle.captureSingle(
       exportSize.width,
       exportSize.height,
       settings.ssaa,
@@ -173,35 +173,40 @@ export function RenderStudioLightbox({
 
   const handleCopy = (): Promise<void> =>
     runAction(async () => {
-      const rendered = renderForExport()
+      const rendered = await renderForExport()
       if (!rendered) throw new Error('Wait for the build to finish loading before copying')
       await onCopyCanvas(rendered.canvas)
     })
 
   const handleSave = (): Promise<void> =>
     runAction(async () => {
-      const rendered = renderForExport()
+      const rendered = await renderForExport()
       if (!rendered) throw new Error('Wait for the build to finish loading before exporting')
       await onSaveCanvas(rendered.canvas, settings.shotMode === 'sheet' ? 'sheet' : undefined)
     })
 
   const handleBatchSave = (): Promise<void> =>
     runAction(async () => {
-      const result = captureSheet()
+      const result = await captureSheet()
       if (!result) throw new Error('Wait for the build to finish loading before exporting')
       await onSaveBatch(result.tiles, result.sheet)
     })
 
   const handleSaveThumbnail = (): Promise<void> =>
     runAction(async () => {
-      const canvas = stageRef.current?.captureSingle(1280, 800, settings.ssaa, settings.autoCrop)
+      const canvas = await stageRef.current?.captureSingle(
+        1280,
+        800,
+        settings.ssaa,
+        settings.autoCrop
+      )
       if (!canvas) throw new Error('Wait for the build to finish loading first')
       await onSaveBuildPreview(canvas, 'thumbnail')
     })
 
   const handleSaveSheet = (): Promise<void> =>
     runAction(async () => {
-      const result = captureSheet({
+      const result = await captureSheet({
         width: 1600,
         height: undefined,
         autoCrop: true,
@@ -344,6 +349,10 @@ export function RenderStudioLightbox({
               initialView={initialView}
               packed={packStatus.active}
               onShaderPack={setPackStatus}
+              onShaderPackFallback={(reason) => {
+                onPatch({ shaderPack: null })
+                toast.error(reason)
+              }}
               onFocusPoint={(dofFocusX, dofFocusY) => onPatch({ dofFocusX, dofFocusY }, true)}
               onProjectionChange={(projection) => onPatch({ projection })}
               onStageInfo={setStageInfo}

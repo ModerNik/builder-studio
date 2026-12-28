@@ -693,6 +693,11 @@ app.whenReady().then(() => {
   perfMark('app-ready')
   electronApp.setAppUserModelId('dev.builder-studio')
   app.on('browser-window-created', (_, w) => optimizer.watchWindowShortcuts(w))
+  app.on('child-process-gone', (_event, details) => {
+    if (details.type === 'GPU') {
+      console.error('[gpu] child process gone:', details.reason, 'exitCode=', details.exitCode)
+    }
+  })
   handleProtocols()
   // versions up to 1.2.1 kept an Anthropic API key here; nothing can use or remove it any more
   rmSync(join(app.getPath('userData'), 'anthropic-key.bin'), { force: true })

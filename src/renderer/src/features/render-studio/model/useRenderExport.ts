@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery, type UseQueryOptions } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import type { RenderImageFormat } from '@shared/api'
@@ -45,6 +45,25 @@ function layerToCells(
   })
 }
 
+function useLayerCells(
+  layer: Layer | null,
+  origin?: readonly [number, number, number]
+): [number, number, number, string][] {
+  const ox = origin?.[0]
+  const oy = origin?.[1]
+  const oz = origin?.[2]
+  return useMemo(
+    () =>
+      layer
+        ? layerToCells(
+            layer,
+            ox !== undefined && oy !== undefined && oz !== undefined ? [ox, oy, oz] : undefined
+          )
+        : EMPTY_EDITS,
+    [layer, ox, oy, oz]
+  )
+}
+
 export interface RenderTargetData {
   launch: RenderStudioLaunch | null
   sessionId: number
@@ -62,6 +81,55 @@ export interface RenderTargetData {
   edits: [number, number, number, string][]
 }
 
+export interface PinnedRenderVersion {
+  sessionId: number
+  path: string
+  mtime: number
+}
+
+/**
+ * Resolves the active version for a Render Studio session while keeping path + mtime pinned
+ * so background agent builds do not rip out and re-mesh the stage mid-edit.
+ */
+export function resolvePinnedRenderVersion(
+  versions: readonly BuildVersion[],
+  requestedPath: string | null,
+  sessionId: number,
+  pinned: PinnedRenderVersion | null
+): {
+  version: BuildVersion | null
+  nextPinned: PinnedRenderVersion | null
+  sourceMtime: number
+} {
+  const pinnedVersion =
+    pinned && pinned.sessionId === sessionId
+      ? (versions.find((v) => v.path === pinned.path) ?? null)
+      : null
+  const requestedVersion = requestedPath
+    ? (versions.find((v) => v.path === requestedPath) ?? null)
+    : null
+  const version =
+    requestedPath && pinnedVersion?.path !== requestedPath
+      ? (requestedVersion ?? versions[0] ?? null)
+      : (pinnedVersion ?? requestedVersion ?? versions[0] ?? null)
+
+  let nextPinned = pinned
+  if (version) {
+    if (!pinned || pinned.sessionId !== sessionId || pinned.path !== version.path) {
+      nextPinned = { sessionId, path: version.path, mtime: version.mtime }
+    }
+  } else {
+    nextPinned = null
+  }
+
+  const sourceMtime =
+    nextPinned && nextPinned.sessionId === sessionId && version && nextPinned.path === version.path
+      ? nextPinned.mtime
+      : (version?.mtime ?? 0)
+
+  return { version, nextPinned, sourceMtime }
+}
+
 export function useRenderTarget(): RenderTargetData {
   const open = useRenderStudio((s) => s.open)
   const sessionId = useRenderStudio((s) => s.sessionId)
@@ -73,7 +141,16 @@ export function useRenderTarget(): RenderTargetData {
   const { data: build } = useBuild(buildName)
   const settings = useSettings().data
   const versions = build?.versions ?? []
-  const version = versions.find((v) => v.path === launch?.versionPath) ?? versions[0] ?? null
+  const requestedPath = launch?.versionPath ?? null
+
+  const [pinned, setPinned] = useState<PinnedRenderVersion | null>(null)
+  const { version, nextPinned, sourceMtime } = resolvePinnedRenderVersion(
+    versions,
+    requestedPath,
+    sessionId,
+    pinned
+  )
+  if (nextPinned !== pinned) setPinned(nextPinned)
   const isNewest = !!version && version.path === versions[0]?.path
 
   const minecraftVersion =
@@ -115,9 +192,9 @@ export function useRenderTarget(): RenderTargetData {
       : diskEdits.build === buildName
         ? diskEdits.layer
         : null
-  const edits = activeLayer ? layerToCells(activeLayer, version?.origin) : EMPTY_EDITS
+  const edits = useLayerCells(activeLayer, version?.origin)
 
-  const sourceUrl = version ? buildUrl(version.path, Math.round(version.mtime)) : null
+  const sourceUrl = version ? buildUrl(version.path, Math.round(sourceMtime)) : null
 
   return {
     launch,
