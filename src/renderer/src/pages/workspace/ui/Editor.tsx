@@ -31,7 +31,7 @@ import {
   versionName,
   type BuildVersion
 } from '@/entities/build/model/workspace'
-import { groupMaterials } from '@/entities/build/model/materials'
+import { groupMaterials, packedAmount } from '@/entities/build/model/materials'
 import { useBlockRegistry } from '@/entities/block/model/blocks'
 import { exportMaterials } from '@/pages/workspace/model/actions'
 import type { VersionAnalysis } from '@/pages/workspace/model/analysis'
@@ -581,12 +581,15 @@ function Materials({ items }: { items: [string, number][] }): ReactElement {
   return (
     <ul aria-label="Materials" className="-mx-1 divide-y divide-border-subtle">
       {items.map(([id, n]) => (
-        <li key={id} className="flex min-h-(--density-row) items-center gap-2 px-1">
-          <Swatch color={colorOf(id)} />
-          <span className="min-w-0 flex-1 font-mono text-sm break-all">{id}</span>
-          <span className="font-mono text-sm text-fg-secondary tabular-nums">
-            {n.toLocaleString()}
-          </span>
+        <li key={id} className="flex min-h-(--density-row) flex-col justify-center px-1 py-1.5">
+          <div className="flex items-center gap-2">
+            <Swatch color={colorOf(id)} />
+            <span className="min-w-0 flex-1 font-mono text-sm break-all">{id}</span>
+            <span className="font-mono text-sm text-fg-secondary tabular-nums">
+              {n.toLocaleString()}
+            </span>
+          </div>
+          <span className="text-end text-sm text-fg-muted tabular-nums">{packedAmount(id, n)}</span>
         </li>
       ))}
     </ul>
