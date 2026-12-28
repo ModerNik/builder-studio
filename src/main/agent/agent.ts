@@ -47,6 +47,7 @@ import { sliceHistoryMessages } from './history-page'
 import { claudeEvents, isStopMarker, startsOwnTurn, stoppedEvent } from './claude-events'
 import { claudeLimits } from './limits'
 import { claudePrerequisites } from './provider-config'
+import { TITLE_SYSTEM, TITLE_TIMEOUT_MS } from './thread-title'
 import { filesText, imageType, splitAttachments } from '../workspace/refs'
 import { toolPath } from '../workspace/paths'
 
@@ -1020,6 +1021,39 @@ export class AgentService {
           : q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true })
       })
     )
+  }
+
+  /** One answer from a small model, outside every session and without tools. */
+  async complete(prompt: string): Promise<string> {
+    const s = this.d.settings()
+    const { query } = await sdk()
+    const q = query({
+      prompt,
+      options: {
+        cwd: homedir(),
+        pathToClaudeCodeExecutable: s.claude,
+        settingSources: [],
+        persistSession: false,
+        strictMcpConfig: true,
+        tools: [],
+        model: 'haiku',
+        maxTurns: 1,
+        systemPrompt: TITLE_SYSTEM,
+        env: claudeEnv(s)
+      }
+    })
+    const timer = setTimeout(() => q.close(), TITLE_TIMEOUT_MS)
+    try {
+      for await (const m of q) {
+        if (m.type !== 'result') continue
+        if (m.subtype === 'success' && !m.is_error) return m.result
+        throw new Error(`Claude Code answered with ${m.subtype}.`)
+      }
+      throw new Error('Claude Code gave no answer.')
+    } finally {
+      clearTimeout(timer)
+      q.close()
+    }
   }
 
   /** Asks the live session, or starts Claude Code only to ask: nothing is sent and no session is saved. */

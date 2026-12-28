@@ -28,6 +28,7 @@ import {
   type StudioCameraPreset,
   type StudioSettings
 } from '@/entities/viewer/lib/cinematic/presets'
+import type { CameraState } from '@/entities/viewer/lib/render/renderer'
 import { RenderStage, type CaptureSheetOptions, type RenderStageHandle } from './RenderStage'
 import { ResolutionPopover } from './ResolutionField'
 import { NO_SHADER_PACK, useShaderPacks } from '../model/shader-packs'
@@ -61,6 +62,7 @@ export function RenderStudioLightbox({
   onPatch,
   onReset,
   initialView,
+  initialCamera,
   initialClipY,
   onCopyCanvas,
   onSaveCanvas,
@@ -86,6 +88,7 @@ export function RenderStudioLightbox({
   onPatch: (partial: Partial<StudioSettings>, markCustom?: boolean) => void
   onReset: () => void
   initialView?: StudioCameraPreset
+  initialCamera?: CameraState
   initialClipY?: number | null
   onCopyCanvas: (canvas: HTMLCanvasElement) => Promise<void>
   onSaveCanvas: (canvas: HTMLCanvasElement, suffix?: string) => Promise<void>
@@ -347,6 +350,7 @@ export function RenderStudioLightbox({
               settings={settings}
               clipY={clipY}
               initialView={initialView}
+              initialCamera={initialCamera}
               packed={packStatus.active}
               onShaderPack={setPackStatus}
               onShaderPackFallback={(reason) => {
@@ -386,7 +390,12 @@ export function RenderStudioHost(): ReactElement | null {
 
   useEffect(() => {
     if (target.open && target.launch?.initialProjection) {
-      patch({ projection: target.launch.initialProjection })
+      const camera = target.launch.initialCamera
+      patch({
+        projection: target.launch.initialProjection,
+        // the same lens too, or the shot would open tighter or wider than it looked
+        ...(camera?.projection === 'perspective' && { fov: camera.fov })
+      })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target.sessionId])
@@ -414,6 +423,7 @@ export function RenderStudioHost(): ReactElement | null {
       onPatch={patch}
       onReset={reset}
       initialView={target.launch.initialView}
+      initialCamera={target.launch.initialCamera}
       initialClipY={target.launch.initialClipY}
       onCopyCanvas={(canvas) =>
         copyCanvasToClipboard(canvas, target.launch!.build, target.version?.path ?? null)

@@ -85,6 +85,9 @@ const routes = [
   createRoute({
     getParentRoute: () => root,
     path: '/build/$name/ship',
+    validateSearch: (search): { version?: string } => ({
+      version: typeof search.version === 'string' ? search.version : undefined
+    }),
     component: lazyRouteComponent(() => import('@/pages/ship/ui/Ship'), 'Ship')
   }),
   createRoute({

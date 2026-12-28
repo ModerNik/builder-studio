@@ -33,12 +33,19 @@ import { CAPABILITIES, PROVIDERS, switchNote } from '@shared/constants'
 import { AgentCheckpoints, type CheckpointPlan } from './agent-checkpoints'
 import { ToolOutputStore } from './tool-output'
 import { ChatLinks, stripHandoff, withHandoff } from './handoff'
+import { parseTitle, titlePrompt, titleTalk } from './thread-title'
 
 const MAX_IDLE = 4 // idle sessions kept live; working ones are never limited
 export type Service = AgentService | CodexAgent | AntigravityAgent
 const working = (s: AgentState): boolean => s.status === 'running' || s.status === 'starting'
 const typed = <M extends AgentMsg | AgentRewindPoint>(m: M): M =>
   'text' in m && (!('type' in m) || m.type === 'user') ? { ...m, text: stripHandoff(m.text!) } : m
+interface Unnamed {
+  build: string
+  text: string
+  title?: string // made, but the session could not take it yet
+  work: Promise<void>
+}
 /** Where the next older page starts; a chat that changed provider goes on in the session before it. */
 const PageCursor = z.object({ ref: SessionRefSchema, cursor: z.string().nullable() })
 
@@ -56,6 +63,8 @@ export class ProviderAgent {
   private links: ChatLinks
   // per thread, the session its new one takes over from, and the new one once it has an id
   private handoffs = new Map<string, { from: SessionRef; id?: string }>()
+  // threads whose chat still goes by its first message
+  private unnamed = new Map<string, Unnamed>()
 
   constructor(
     private d: AgentDeps,
@@ -121,7 +130,10 @@ export class ProviderAgent {
         if (thread && ch === 'agent:state') {
           const state = data as AgentState
           // a turn that ended normally has already finished its capture
-          if (wasWorking && !working(state)) this.checkpoints.cancel(thread)
+          if (wasWorking && !working(state)) {
+            this.checkpoints.cancel(thread)
+            this.nameChat(thread, true)
+          }
           wasWorking = working(state)
           const handoff = this.handoffs.get(thread)
           if (handoff && !handoff.id && state.sessionId) {
@@ -288,9 +300,15 @@ export class ProviderAgent {
     if (capabilities.checkpoints && !isCompact) await this.capture(thread, a.build)
     if (a.steer)
       this.d.emit('agent:msg', { thread, data: { type: 'steer', id: a.steer, state: 'turn' } })
+    const files = a.attachments?.length ? `\n\nAttached files: ${a.attachments.join(', ')}` : ''
+    if (!a.resume && !a.title && !from && !isCompact && !s.state.sessionId)
+      this.unnamed.set(thread, { build: a.build, text: a.text + files, work: Promise.resolve() })
     try {
-      return await s.send(a)
+      const turn = await s.send(a)
+      this.nameChat(thread)
+      return turn
     } catch (e) {
+      this.unnamed.delete(thread)
       this.checkpoints.cancel(thread)
       if (from) {
         const undelivered = this.handoffs.get(thread)?.id
@@ -299,6 +317,42 @@ export class ProviderAgent {
       }
       throw e
     }
+  }
+  /** Names a new chat after its topic: from the first message, or from the whole first turn if that said too little. */
+  private nameChat(thread: string, turnEnded = false): void {
+    const chat = this.unnamed.get(thread)
+    const service = this.threads.get(thread)
+    if (!chat || !service) return
+    const current = (): boolean => this.unnamed.get(thread) === chat // not renamed or closed meanwhile
+    const run = async (): Promise<void> => {
+      if (!current()) return
+      if (!chat.title) {
+        const id = service.state.sessionId
+        const talk = turnEnded && id ? titleTalk(await service.history(id)) : chat.text
+        const made = parseTitle(await service.complete(titlePrompt(chat.build, talk)))
+        if (made.vague && !turnEnded) return
+        chat.title = made.title
+      }
+      const { title } = chat
+      const id = service.state.sessionId
+      if (!current()) return
+      // Claude Code reports its session, and writes the file, only once it reads the message
+      const saved =
+        !!id &&
+        (await service.rename(id, title).then(
+          () => true,
+          () => false
+        ))
+      if (!current()) return
+      if (saved) this.unnamed.delete(thread)
+      this.d.emit('agent:msg', { thread, data: { type: 'title', id: thread, text: title } })
+    }
+    chat.work = chat.work
+      .then(run)
+      .catch((e) => console.error(`thread title: ${e}`)) // the first message stays the title
+      .then(() => {
+        if (turnEnded && current()) this.unnamed.delete(thread)
+      })
   }
   /** The first message of a new session that takes over from `from`, with the conversation in it. */
   private async handOver(from: SessionRef, a: AgentSend): Promise<AgentSend> {
@@ -340,6 +394,7 @@ export class ProviderAgent {
   }
   /** Ends the thread's live session; it stays resumable. */
   close(thread: string): void {
+    this.unnamed.delete(thread)
     this.threads.get(thread)?.close() // may still record a complete turn
     this.checkpoints.cancel(thread)
     this.threads.delete(thread)
@@ -630,6 +685,8 @@ export class ProviderAgent {
     }
   }
   rename(ref: SessionRef, title: string): Promise<void> {
+    const live = this.liveIn(ref.id)
+    if (live) this.unnamed.delete(live)
     return this.primaryOf(ref.provider).rename(ref.id, title)
   }
   async remove(ref: SessionRef): Promise<void> {

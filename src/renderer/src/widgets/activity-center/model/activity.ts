@@ -278,7 +278,7 @@ export function collectActivities(input: ActivitySourcesInput): ActivitySummary 
       id,
       kind: 'job',
       status: job.state,
-      title: JOB_PART_LABEL[job.spec.part],
+      title: job.spec.version ? 'Version export' : JOB_PART_LABEL[job.spec.part],
       subtitle:
         job.state === 'running'
           ? progress?.label
@@ -547,11 +547,11 @@ export function collectActivities(input: ActivitySourcesInput): ActivitySummary 
     const running = input.runtime.status === 'running'
     const dismissible = !running
     if (!dismissible || !dismissed[id]) {
-      const action = input.runtime.action
+      const { action, updating } = input.runtime
       const title = action
         ? action === 'rollback'
           ? RUNTIME_LABELS.rollback
-          : `Install ${RUNTIME_LABELS[action].toLowerCase()}`
+          : `${updating ? 'Update' : 'Install'} ${RUNTIME_LABELS[action].toLowerCase()}`
         : 'Build tools setup'
       const progress = running ? runtimeProgress(input.runtime.state) : undefined
       items.push({
@@ -563,9 +563,9 @@ export function collectActivities(input: ActivitySourcesInput): ActivitySummary 
           input.runtime.status === 'running'
             ? progress?.label
             : input.runtime.status === 'done'
-              ? 'Installed and ready'
+              ? `${updating ? 'Updated' : 'Installed'} and ready`
               : input.runtime.status === 'canceled'
-                ? 'Installation canceled'
+                ? `${updating ? 'Update' : 'Installation'} canceled`
                 : undefined,
         build: null,
         startedAt: input.runtime.startedAt ?? undefined,

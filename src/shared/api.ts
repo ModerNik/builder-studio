@@ -297,6 +297,9 @@ export const SchematicInspectionSchema = z.object({
 export type SchematicInspection = z.infer<typeof SchematicInspectionSchema> & { baseUrl: string }
 export type SchematicCommit = z.infer<typeof SchematicCommitSchema>
 
+/** Repo-relative `.litematic` draft/version path; captures [build, stem]. */
+export const VERSION_PATH = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/([\w.-]+)\.litematic$/
+
 export const JobSpecSchema = z
   .object({
     part: z.enum(['proto', 'check', 'full']),
@@ -319,9 +322,15 @@ export const JobSpecSchema = z
     // full .litematic: one subregion per group of parts; {part: subregion} moves parts out of their automatic group
     subregions: z.record(z.string(), z.string().trim().min(1)).optional(),
     ship: z.boolean().optional(), // full: finalize into a staging folder, not the game's (ship:finalize copies it)
+    // ship: export this saved out/<stem>.litematic as it is instead of running build.py
+    version: z.string().regex(VERSION_PATH).optional(),
     noRender: z.boolean().optional()
   })
   .refine((s) => !s.noRender || s.part !== 'check', 'Only draft and full builds support no preview')
+  .refine(
+    (s) => !s.version || (s.ship && VERSION_PATH.exec(s.version)?.[1] === s.build),
+    'Only a saved version of this build can be exported'
+  )
 export type JobSpec = z.infer<typeof JobSpecSchema>
 
 const Xyz = Int3Schema
@@ -463,7 +472,7 @@ export type McbEvent =
     }
   | { v: number; event: 'sheet'; path: string }
   | { v: number; event: 'bill'; total: number; top: [string, number][] }
-  | { v: number; event: 'copied'; path: string }
+  | { v: number; event: 'copied'; path: string; shape?: [number, number, number] } // shape: `version` exports only
   | { v: number; event: 'done'; seconds: number }
 
 export type JobState = 'running' | 'done' | 'failed' | 'canceled'
@@ -969,6 +978,8 @@ export type AgentMsg =
     }
   | { type: 'note' | 'turn-end'; id: string; text: string; error?: boolean; timestamp?: number }
   | { type: 'suggestion'; id: string; text: string | null }
+  /** The chat's name, made from its topic. */
+  | { type: 'title'; id: string; text: string }
 
 export const WORLD_DIMENSIONS = ['overworld', 'nether', 'end'] as const
 export const WorldDimensionSchema = z.enum(WORLD_DIMENSIONS)
@@ -1078,6 +1089,12 @@ export const RenderSaveImageSchema = z.object({
   format: RenderImageFormatSchema,
   data: NonEmptyBytes
 })
+export const MaterialsSaveSchema = z.object({
+  defaultName: z.string().min(1).max(200),
+  format: z.enum(['csv', 'txt']),
+  text: z.string()
+})
+export type MaterialsFormat = z.infer<typeof MaterialsSaveSchema>['format']
 export const RenderSaveBatchSchema = z.object({
   files: z
     .array(
@@ -1308,6 +1325,10 @@ export interface StudioApi {
     /** Every block of a Minecraft version; null without build tools or for a version they do not know. */
     list(minecraftVersion: string): Promise<BlockInfo[] | null>
   }
+  materials: {
+    /** Asks where to save; the saved path, or null when canceled. */
+    save(defaultName: string, format: MaterialsFormat, text: string): Promise<string | null>
+  }
   edits: {
     read(build: string): Promise<EditsFile | null>
     save(build: string, edits: EditsFile): Promise<void> // no cells removes the file
@@ -1452,6 +1473,7 @@ export type Channel =
   | 'refs:update'
   | 'refs:remove'
   | 'blocks:list'
+  | 'materials:save'
   | 'edits:read'
   | 'edits:save'
   | 'site:worlds'

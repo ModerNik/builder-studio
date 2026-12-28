@@ -21,7 +21,7 @@ import {
 } from 'lucide-react'
 import type { WorkbenchPanel } from '@/widgets/workbench-shell/ui/Dock'
 import { deleteVersion, useReportWorkspace } from '../model/actions'
-import { cancelJob, lastOf, PART_LABEL, useJobs } from '@/entities/job/model/jobs'
+import { cancelJob, lastOf, jobLabel, useJobs } from '@/entities/job/model/jobs'
 import { useAvailability } from '@/entities/availability/model/availability'
 import {
   clearShow,
@@ -47,9 +47,9 @@ import {
 import { useResolvedTheme } from '@/shared/lib/theme'
 import { buildUrl } from '@/shared/lib/urls'
 import { useVersionAnalysis } from '@/pages/workspace/model/analysis'
-import type { Cell, ViewerStats } from '@/entities/viewer/ui/BuildViewer'
+import type { Cell, ViewerCamera, ViewerStats } from '@/entities/viewer/ui/BuildViewer'
 import type { ViewName } from '@/entities/viewer/model/look'
-import { useProjection } from '@/entities/viewer/model/projection'
+import { setPerspective, useProjection } from '@/entities/viewer/model/projection'
 import type { StudioCameraPreset } from '@/entities/viewer/lib/cinematic/presets'
 import {
   openRenderStudio,
@@ -140,6 +140,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     if (importDraftFailed)
       toast.error('Part imported. Generate a draft to see it in 3D.', { id: importDraft })
   }, [importDraft, importDraftFailed])
+  const viewerCamera = useRef<ViewerCamera>(null)
   const moreTrigger = useRef<HTMLButtonElement>(null)
   const editorPanel = usePortalHost()
   const activityPanel = usePortalHost('h-full min-h-0')
@@ -294,6 +295,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
       versionPath: version.path,
       initialView: STUDIO_PRESET_VIEWS.has(view) ? (view as StudioCameraPreset) : 'iso_se',
       initialProjection: useProjection.getState().projection,
+      initialCamera: (tab === '3d' && viewerCamera.current?.moved()) || undefined,
       initialClipY: clipY
     })
   }
@@ -303,9 +305,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     openSheetViewer({ build: name, path: latestRender.path, mtime: latestRender.mtime })
   }
   const perspective = useProjection((s) => s.projection === 'perspective')
-  const toggleProjection = (): void => {
-    useProjection.setState({ projection: perspective ? 'isometric' : 'perspective' })
-  }
+  const freeCamera = useProjection((s) => s.freeCamera)
 
   useCommands([
     {
@@ -362,7 +362,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
       icon: Pyramid,
       order: 6,
       when: () => tab === '3d',
-      run: toggleProjection
+      run: () => setPerspective(!perspective)
     },
     {
       id: COMMAND_IDS.buildRender,
@@ -567,6 +567,8 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
                   onStats={setStats}
                   onAsk={askAgent}
                   edit={edit}
+                  freeCamera={freeCamera}
+                  cameraRef={viewerCamera}
                   paused={studioOpen}
                 />
               )}
@@ -627,7 +629,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         }
       />
       <StopJob
-        what={job ? PART_LABEL[job.spec.part] : 'Build'}
+        what={job ? jobLabel(job.spec) : 'Build'}
         open={stopAsk && running}
         onOpenChange={setStopAsk}
         onStop={() => job && cancelJob(job.id)}

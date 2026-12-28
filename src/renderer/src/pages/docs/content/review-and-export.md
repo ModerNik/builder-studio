@@ -63,6 +63,11 @@ Click **Export build**: the app builds the schematic, saves it to your folder, a
 before anything is saved. If the build fails, the error and its log appear on the screen and nothing
 is saved to your folder.
 
+To export an earlier version, pick it in the version menu beside **Options**. **Fresh build**, the
+default, runs the build's code again; any other entry saves that version exactly as it is, for the
+Minecraft version it was made for. **Export** in the Workspace selects the version you are looking at,
+unless it is the newest one.
+
 The defaults suit most builds. Open **Options** to change:
 
 - **Export format:** adapts to the build's target Minecraft version — `.litematic` (Litematica,
@@ -71,7 +76,8 @@ The defaults suit most builds. Open **Options** to change:
 - **Split into subregions** (`.litematic` only): saves each group of parts as its own Litematica
   subregion, so you can turn them on and off in game. Parts are grouped by name: `left: base` and
   `left: roof` go to `left`, `cane hall walls` and `cane hall roof` to `cane hall`, and blocks outside
-  any part to `Other`. To change the groups, drag parts of the newest draft between subregions
+  any part to `Other`. To change the groups, drag parts of the chosen version (the
+  newest draft for a fresh build) between subregions
   (`Ctrl`+click selects several), or right-click a part and choose **Move to**. Dropping a subregion on
   another one merges them. The pencil renames a subregion, the cross deletes it, and **New subregion**
   adds one; a subregion without parts is not exported. Parts of a deleted subregion wait under

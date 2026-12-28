@@ -204,6 +204,9 @@ const studio: StudioApi = {
   blocks: {
     list: (minecraftVersion) => invoke('blocks:list', minecraftVersion)
   },
+  materials: {
+    save: (defaultName, format, text) => invoke('materials:save', { defaultName, format, text })
+  },
   edits: {
     read: (build) => invoke('edits:read', build),
     save: (build, edits) => invoke('edits:save', { build, edits })

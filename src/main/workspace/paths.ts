@@ -2,9 +2,6 @@ import { randomUUID } from 'crypto'
 import { dirname, isAbsolute, relative, resolve, sep } from 'path'
 import { existsSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'fs'
 
-/** Repo-relative `.litematic` draft/version path; captures [build, stem]. */
-export const VERSION_PATH = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/([\w.-]+)\.litematic$/
-
 export const isMissing = (e: unknown): boolean => (e as NodeJS.ErrnoException)?.code === 'ENOENT'
 
 export const ignoreMissing =

@@ -373,28 +373,16 @@ const metaEqual = (prev: ResolvedCommand, next: ResolvedCommand): boolean =>
   sameList(prev.keywords, next.keywords) &&
   sameList(prev.altKeys, next.altKeys)
 
-/** Returns the effective newest active entry for each command ID (in newest-first stack order). */
-function effectiveEntriesNewestFirst(): Entry[] {
-  const seen = new Set<string>()
-  const result: Entry[] = []
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const entry = entries[i]
-    if (seen.has(entry.def.id)) continue
-    if (!evalActive(entry.def)) continue
-    seen.add(entry.def.id)
-    result.push(entry)
-  }
-  return result
+/** The active entry that runs for `id`: the newest, but a page's own beats the app-wide `build` one, which can
+ * register after the page does. */
+function findEffectiveEntry(id: string): Entry | null {
+  const active = entries.filter((e) => e.def.id === id && evalActive(e.def))
+  return active.findLast((e) => e.def.scope !== 'build') ?? active.at(-1) ?? null
 }
 
-function findEffectiveEntry(id: string): Entry | null {
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const entry = entries[i]
-    if (entry.def.id !== id) continue
-    if (!evalActive(entry.def)) continue
-    return entry
-  }
-  return null
+/** Returns the effective active entry for each command ID (in newest-first stack order). */
+function effectiveEntriesNewestFirst(): Entry[] {
+  return entries.filter((e) => findEffectiveEntry(e.def.id) === e).reverse()
 }
 
 function contextFromTarget(
@@ -458,7 +446,7 @@ const onKey = (e: KeyboardEvent): void => {
   if (!e.defaultPrevented && !e.repeat) dispatchCommandKey(e)
 }
 
-/** Registers a command and returns its cleanup function. Newest active registration for an ID wins. */
+/** Registers a command and returns its cleanup function. The newest active one for an ID wins; see `findEffectiveEntry`. */
 export function registerCommand(def: CommandDefinition): () => void {
   const entry: Entry = { token: {}, def }
   if (entries.length === 0 && typeof window !== 'undefined') {

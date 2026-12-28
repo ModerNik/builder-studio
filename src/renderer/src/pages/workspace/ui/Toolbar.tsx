@@ -5,6 +5,7 @@ import {
   Camera,
   Columns2,
   Diff as ChangesIcon,
+  Drone,
   MoreHorizontal,
   Pyramid,
   Rocket
@@ -33,7 +34,8 @@ import {
 import { COMMAND_IDS, useCommandKeys } from '@/shared/lib/commands'
 import { ariaKeyShortcuts, formatKeysText } from '@/shared/lib/keys'
 import { versionName, type BuildVersion } from '@/entities/build/model/workspace'
-import { useProjection } from '@/entities/viewer/model/projection'
+import { FREE_CAMERA_HINT } from '@/entities/viewer/lib/free-camera'
+import { setFreeCamera, setPerspective, useProjection } from '@/entities/viewer/model/projection'
 import type { ComparisonMode } from '@/widgets/version-compare/ui/Compare'
 
 export type WorkspaceView = '3d' | 'compare'
@@ -181,6 +183,7 @@ export function WorkspaceToolbar({
 }): ReactElement {
   const others = versions.filter((v) => v.path !== version?.path)
   const perspective = useProjection((s) => s.projection === 'perspective')
+  const freeCamera = useProjection((s) => s.freeCamera)
   const renderKeys = useCommandKeys(COMMAND_IDS.buildRender, 'Ctrl+Shift+E')
   const latestRenderKeys = useCommandKeys(COMMAND_IDS.buildLatestRender, 'Ctrl+Shift+L')
   const draftKeys = useCommandKeys(COMMAND_IDS.buildDraft, 'Ctrl+Enter')
@@ -206,18 +209,28 @@ export function WorkspaceToolbar({
           ))}
         </SegmentedControl>
         {view === '3d' && (
-          <Tip label="Perspective">
-            <Toggle
-              size="sm"
-              aria-label="Perspective"
-              pressed={perspective}
-              onPressedChange={(on) =>
-                useProjection.setState({ projection: on ? 'perspective' : 'isometric' })
-              }
-            >
-              <Pyramid aria-hidden="true" />
-            </Toggle>
-          </Tip>
+          <>
+            <Tip label="Perspective">
+              <Toggle
+                size="sm"
+                aria-label="Perspective"
+                pressed={perspective}
+                onPressedChange={setPerspective}
+              >
+                <Pyramid aria-hidden="true" />
+              </Toggle>
+            </Tip>
+            <Tip label={`Free camera: ${FREE_CAMERA_HINT}`}>
+              <Toggle
+                size="sm"
+                aria-label="Free camera"
+                pressed={freeCamera}
+                onPressedChange={setFreeCamera}
+              >
+                <Drone aria-hidden="true" />
+              </Toggle>
+            </Tip>
+          </>
         )}
         {view === 'compare' && (
           <SegmentedControl
@@ -267,7 +280,11 @@ export function WorkspaceToolbar({
           </Button>
         </Tip>
         <Button size="sm" variant="primary" asChild>
-          <Link to="/build/$name/ship" params={{ name: buildId }}>
+          <Link
+            to="/build/$name/ship"
+            params={{ name: buildId }}
+            search={{ version: version?.path === versions[0]?.path ? undefined : version?.path }}
+          >
             <Rocket aria-hidden="true" /> Export
           </Link>
         </Button>

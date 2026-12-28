@@ -61,10 +61,11 @@ import {
   type BuildState,
   type Sort
 } from '@/entities/build/model/gallery'
-import { type BuildSummary } from '@shared/api'
+import { type Availability, type BuildSummary } from '@shared/api'
 import { PROJECT_NAME_MAX_LENGTH } from '@shared/constants'
 import { plain } from '@/shared/lib/format'
 import { STARTUP_MARKS, markStartupOnce, scheduleFirstUsableFrame } from '@/shared/lib/startup'
+import { isEngineOutdated } from '@shared/availability'
 import { useFixIssue } from '@/entities/availability/model/setupFix'
 import {
   openSetup,
@@ -353,6 +354,13 @@ export function Gallery(): ReactElement {
   )
 }
 
+const newBuildNeeds = (availability: Availability | undefined): string =>
+  !isEngineOutdated(availability?.requirements.engine)
+    ? 'New builds need the build engine and Git'
+    : availability?.requirements.git.ok
+      ? 'New builds need a build engine update'
+      : 'New builds need a build engine update and Git'
+
 function NewBuildButton({
   onClick,
   className
@@ -360,7 +368,8 @@ function NewBuildButton({
   onClick: () => void
   className?: string
 }): ReactElement {
-  const ok = useAvailability().data?.features.newBuild.ok
+  const availability = useAvailability().data
+  const ok = availability?.features.newBuild.ok
   const button = (
     <Button
       variant="primary"
@@ -372,7 +381,7 @@ function NewBuildButton({
       New build
     </Button>
   )
-  return ok ? button : <Tip label="New builds need the build engine and Git">{button}</Tip>
+  return ok ? button : <Tip label={newBuildNeeds(availability)}>{button}</Tip>
 }
 
 function EngineBanner(): ReactElement | null {
@@ -391,7 +400,9 @@ function EngineBanner(): ReactElement | null {
         <span className="flex flex-wrap gap-2">
           {engine && (
             <Button size="sm" variant="primary" onClick={() => fix('engine')}>
-              Install build engine
+              {isEngineOutdated(availability.requirements.engine)
+                ? 'Update build engine'
+                : 'Install build engine'}
             </Button>
           )}
           {git && (
@@ -402,7 +413,7 @@ function EngineBanner(): ReactElement | null {
         </span>
       }
     >
-      New builds need the build engine and Git. Opening and reviewing builds works now.
+      {newBuildNeeds(availability)}. Opening and reviewing builds works now.
     </Alert>
   )
 }

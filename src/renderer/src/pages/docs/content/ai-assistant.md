@@ -156,6 +156,9 @@ show a diff. A subagent has its own row with its steps inside.
   If that ends background work, a note in the chat or variant says so.
 - A warning appears when two threads work on the same
   build, since their edits can collide.
+- A new thread gets a short title for its topic a few seconds after your first message, or after the first turn when
+  the message alone does not say it. The thread's own provider writes it, which uses a little of your plan (Claude
+  uses Haiku). **Rename** replaces it.
 - The thread picker lists this build's threads from every provider. Open one to read and continue it. Its **⋯**
   menu has **Rename**, **Fork** (a copy to try another direction) and **Delete** or **Archive**. **+** starts a new
   thread, and **All projects** shows the threads of every build.

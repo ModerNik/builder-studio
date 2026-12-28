@@ -1119,3 +1119,30 @@ describe('Codex app-server provider', () => {
     })
   })
 })
+
+it('answers one prompt in an unsaved side thread, apart from the running turn', async () => {
+  const t = setup('codex', null, {
+    'thread/start': { thread: { id: ID2, turns: [] }, model: 'fixture' }
+  })
+  writeFileSync(
+    join(t.settings.workspace, '.mcp.json'),
+    JSON.stringify({ mcpServers: { docs: { command: 'docs' } } })
+  )
+  const answer = t.agent.complete('Name it')
+  await vi.waitFor(() => expect(t.callsFor('turn/start')).toHaveLength(1))
+  expect(t.callsFor('thread/start')[0]).toMatchObject({
+    ephemeral: true,
+    sandbox: 'read-only',
+    config: { 'mcp_servers.docs.enabled': false }
+  })
+  const item = { type: 'agentMessage', id: 'a', text: '{"title":"Gate"}' }
+  t.notify('item/completed', { threadId: ID2, item })
+  t.notify('turn/completed', { threadId: ID2, turn: { id: 'x', status: 'completed' } })
+  await expect(answer).resolves.toBe('{"title":"Gate"}')
+  expect(t.messages()).toEqual([])
+
+  const cut = t.agent.complete('Name it')
+  await vi.waitFor(() => expect(t.callsFor('turn/start')).toHaveLength(2))
+  t.agent.close()
+  await expect(cut).rejects.toThrow('closed')
+})

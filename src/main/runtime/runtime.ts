@@ -13,6 +13,7 @@ import type {
   RuntimeState,
   Settings
 } from '@shared/api'
+import { ENGINE_OUTDATED } from '@shared/availability'
 import { DEFAULT_MINECRAFT_VERSION, MINECRAFT_VERSIONS } from '@shared/minecraft'
 import { runtimeEnv } from '../app/locations'
 import { killTree } from '../engine/kill-tree'
@@ -189,7 +190,7 @@ async function smoke(s: Settings, signal?: AbortSignal): Promise<void> {
         input.manifestSha256 === receipt.engine?.input?.manifestSha256
     )
   )
-    throw new Error('Runtime engine provenance mismatch')
+    throw new Error(ENGINE_OUTDATED)
   const env = runtimeEnv(s)
   // Never use development imports to validate an installation, or load code from the workspace.
   env.PYTHONPATH = ''

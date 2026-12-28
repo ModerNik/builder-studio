@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { Link, useParams } from '@tanstack/react-router'
+import { Link, useParams, useSearch } from '@tanstack/react-router'
 import { Camera, ChevronDown, FolderOpen, Rocket, RotateCcw } from 'lucide-react'
 import { EXPORT_FORMAT_INFO, type ExportFormat } from '@shared/minecraft'
 import { cn } from '@/shared/lib/utils'
@@ -13,26 +13,39 @@ import {
 } from '@/shared/ui/primitives/collapsible'
 import { Field } from '@/shared/ui/primitives/field'
 import { RadioCard, RadioGroup } from '@/shared/ui/primitives/radio-group'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue
+} from '@/shared/ui/primitives/select'
 import { Skeleton } from '@/shared/ui/primitives/skeleton'
 import { Switch } from '@/shared/ui/primitives/switch'
 import { Alert } from '@/shared/ui/feedback/Alert'
 import { PageHeader } from '@/shared/ui/layout/PageHeader'
 import { LogViewer } from '@/shared/ui/code/LogViewer'
 import { JobStageIndicator } from '@/shared/ui/status/JobStageIndicator'
-import { EXPORT_STAGES, exceedsVanillaStructureLimit } from '../model/ship'
+import { EXPORT_STAGES, VERSION_STAGES, exceedsVanillaStructureLimit } from '../model/ship'
 import { useExport } from '../model/useExport'
 import { Subregions } from './Subregions'
-import { errorText } from '@/entities/build/model/workspace'
+import { errorText, versionName } from '@/entities/build/model/workspace'
 import { openRenderStudio } from '@/features/render-studio/model/store'
 
 export function Ship(): ReactElement {
   const { name } = useParams({ from: '/build/$name/ship' })
-  return <Export key={name} name={name} />
+  const { version } = useSearch({ from: '/build/$name/ship' })
+  return <Export key={`${name}:${version}`} name={name} initialVersion={version} />
 }
 
-function Export({ name }: { name: string }): ReactElement {
+const FRESH = 'fresh' // a Select item can't have an empty value
+
+function Export({ name, initialVersion }: { name: string; initialVersion?: string }): ReactElement {
   const {
     build,
+    version,
+    setVersion,
     minecraftVersion,
     supportedFormats,
     format,
@@ -55,7 +68,7 @@ function Export({ name }: { name: string }): ReactElement {
     exportBuild,
     cancelExport,
     revealExported
-  } = useExport(name)
+  } = useExport(name, initialVersion)
   const [optionsOpen, setOptionsOpen] = useState(false)
 
   if (!build) {
@@ -76,14 +89,14 @@ function Export({ name }: { name: string }): ReactElement {
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6 sm:px-6">
         <PageHeader
           title="Export"
-          description={`Builds ${displayName} and saves the schematic to your folder. The export is also logged in DESIGN.md and committed to Git.`}
+          description={`${version ? `Saves ${versionName(version.path)} of ${displayName} to your folder as it is, without building again.` : `Builds ${displayName} and saves the schematic to your folder.`} The export is also logged in DESIGN.md and committed to Git.`}
         />
 
         <Card className="gap-4 p-5">
           {running ? (
             <JobStageIndicator
               title="Export"
-              stages={EXPORT_STAGES}
+              stages={version ? VERSION_STAGES : EXPORT_STAGES}
               current={saving ? 'save' : job?.stage}
               state="running"
               onStop={saving ? undefined : () => void cancelExport()}
@@ -91,7 +104,7 @@ function Export({ name }: { name: string }): ReactElement {
           ) : (
             <Collapsible open={optionsOpen || !exportDir} onOpenChange={setOptionsOpen}>
               <div className="flex flex-wrap items-center gap-3">
-                <div className="min-w-0 flex-[1_1_16rem]">
+                <div className="min-w-0 flex-[1_1_12rem]">
                   <p className="font-medium">
                     {EXPORT_FORMAT_INFO[format].label}{' '}
                     <span className="font-mono text-sm text-fg-secondary">
@@ -102,6 +115,26 @@ function Export({ name }: { name: string }): ReactElement {
                     {exportDir || 'No destination folder configured'}
                   </p>
                 </div>
+                {build.versions.length > 0 && (
+                  <Select
+                    value={version?.path ?? FRESH}
+                    disabled={busy}
+                    onValueChange={(v) => setVersion(v === FRESH ? undefined : v)}
+                  >
+                    <SelectTrigger aria-label="Version to export" className="w-40">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={FRESH}>Fresh build</SelectItem>
+                      <SelectSeparator />
+                      {build.versions.map((v) => (
+                        <SelectItem key={v.path} value={v.path} className="font-mono">
+                          {versionName(v.path)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
                 {exportDir && (
                   <CollapsibleTrigger asChild>
                     <Button variant="ghost">
@@ -123,7 +156,7 @@ function Export({ name }: { name: string }): ReactElement {
                   onClick={() => void exportBuild()}
                 >
                   <Rocket aria-hidden="true" />
-                  {outcome ? 'Export again' : 'Export build'}
+                  {outcome ? 'Export again' : version ? 'Export version' : 'Export build'}
                 </Button>
               </div>
               {unassigned > 0 && (
@@ -190,8 +223,9 @@ function Export({ name }: { name: string }): ReactElement {
                     {split.on &&
                       (!tagged || parts.data?.parts === null ? (
                         <p className="text-sm text-fg-muted">
-                          Parts are grouped by their names. Build a draft with named parts to see
-                          and change the groups.
+                          {version
+                            ? 'This version has no named parts, so it exports as one region.'
+                            : 'Parts are grouped by their names. Build a draft with named parts to see and change the groups.'}
                         </p>
                       ) : parts.error ? (
                         <Alert tone="danger" title="Couldn’t read the parts">
@@ -282,7 +316,8 @@ function Export({ name }: { name: string }): ReactElement {
             }
           >
             <p className="font-mono text-sm tabular-nums">
-              {outcome.shape.join(' × ')} · paste at {outcome.paste.join(', ')}
+              {outcome.shape.join(' × ')}
+              {outcome.paste && ` · paste at ${outcome.paste.join(', ')}`}
             </p>
             {nbtOversize && (
               <p className="mt-1 text-sm text-warning-text">

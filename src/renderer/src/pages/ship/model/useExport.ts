@@ -24,16 +24,22 @@ export interface ExportOutcome {
   path: string
   format: ExportFormat
   shape: [number, number, number]
-  paste: [number, number, number]
+  paste?: [number, number, number] // unknown for a saved version
   recordWarning?: string
 }
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- the screen reads most of this state
-export function useExport(name: string) {
+export function useExport(name: string, initialVersion?: string) {
   const { data: build } = useBuild(name)
+  const [versionPath, setVersionPath] = useState(initialVersion)
+  /** The saved version to export; undefined runs a fresh build. */
+  const version = build?.versions.find((v) => v.path === versionPath)
   const settings = useSettings().data
   const minecraftVersion =
-    build?.minecraftVersion ?? settings?.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
+    version?.minecraftVersion ??
+    build?.minecraftVersion ??
+    settings?.minecraftVersion ??
+    DEFAULT_MINECRAFT_VERSION
   const targetPack = useMinecraftPack(minecraftVersion)
   const jobs = useJobs((s) => s.jobs)
   const logs = useJobs((s) => s.logs)
@@ -46,7 +52,11 @@ export function useExport(name: string) {
 
   const [split, setSplitState] = useState(() => readSplit(name))
   const splitting = split.on && format === 'litematic'
-  const tagged = build?.versions.find((v) => v.parts)
+  const tagged = version
+    ? version.parts
+      ? version
+      : undefined
+    : build?.versions.find((v) => v.parts)
   const engine = !!useAvailability().data?.features.engine.ok
   const parts = useQuery({
     queryKey: ['parts', tagged?.path, tagged?.mtime, minecraftVersion], // shared with the Workspace
@@ -76,6 +86,12 @@ export function useExport(name: string) {
 
   const job = jobId !== null ? jobs.find((j) => j.id === jobId) : undefined
   const log = job ? (logs[job.id] ?? job.log) : []
+
+  function setVersion(path: string | undefined): void {
+    setVersionPath(path)
+    setOutcome(null)
+    setError(null)
+  }
 
   async function pickExportDir(): Promise<void> {
     try {
@@ -150,10 +166,14 @@ export function useExport(name: string) {
         ship: true,
         format: format === defaultFmt ? undefined : format,
         subregions: splitting ? exportedMoves(split.moved) : undefined,
-        noRender: !targetPack.data || !checked.requirements.browser.ok
+        version: version?.path,
+        noRender: !!version || !targetPack.data || !checked.requirements.browser.ok
       })
       if (!built || canceled.current || built.state === 'canceled') return
-      const wrote = lastOf(built).wrote
+      const copied = built.events.findLast((e) => e.event === 'copied')
+      const wrote = version
+        ? copied?.shape && { path: version.path, shape: copied.shape, paste: undefined }
+        : lastOf(built).wrote
       if (built.state !== 'done' || !wrote) {
         const lines = useJobs.getState().logs[built.id] ?? built.log
         const lastLine = lines.at(-1)
@@ -164,7 +184,7 @@ export function useExport(name: string) {
             : format !== defaultFmt &&
                 lines.some((line) => line.includes('unrecognized arguments: --format'))
               ? `This build’s own script or an older engine runtime can’t export ${EXPORT_FORMAT_INFO[format].extension}. Choose ${EXPORT_FORMAT_INFO[defaultFmt].extension} instead.`
-              : `Build failed (exit ${built.code ?? '?'})${lastLine ? `: ${lastLine}` : ''}`
+              : `${version ? 'Export' : 'Build'} failed (exit ${built.code ?? '?'})${lastLine ? `: ${lastLine}` : ''}`
         )
         return
       }
@@ -209,6 +229,8 @@ export function useExport(name: string) {
 
   return {
     build,
+    version,
+    setVersion,
     minecraftVersion,
     supportedFormats,
     format,

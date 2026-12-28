@@ -374,7 +374,7 @@ function RailItem({
       <RadioGroup.Item
         value={value}
         aria-label={label}
-        className="focus-ring relative flex aspect-square w-full shrink-0 cursor-pointer items-center justify-center rounded-md text-fg-secondary after:absolute after:right-0 after:h-5 after:w-0.75 after:rounded-full can-hover:hover:bg-surface-hover aria-checked:bg-surface-active aria-checked:text-fg aria-checked:after:bg-primary-solid"
+        className="focus-ring flex aspect-square w-full shrink-0 cursor-pointer items-center justify-center rounded-md text-fg-secondary can-hover:hover:bg-surface-hover aria-checked:bg-surface-active aria-checked:text-fg"
       >
         <span className={cn('flex', dimmed && 'opacity-50')}>{children}</span>
       </RadioGroup.Item>

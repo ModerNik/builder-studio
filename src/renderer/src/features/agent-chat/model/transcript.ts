@@ -92,7 +92,7 @@ function makeTextItem(
 }
 
 function makeSimpleItem(
-  m: Exclude<AgentMsg, { type: 'suggestion' | 'steer' | 'tool-result' | 'text' }>,
+  m: Exclude<AgentMsg, { type: 'suggestion' | 'steer' | 'title' | 'tool-result' | 'text' }>,
   previous: Item | undefined
 ): Item {
   if (m.type === 'tool') {
@@ -274,7 +274,7 @@ export class TranscriptBuilder {
   }
 
   push(m: AgentMsg): this {
-    if (m.type === 'suggestion' || m.type === 'steer') return this
+    if (m.type === 'suggestion' || m.type === 'steer' || m.type === 'title') return this
     if (m.type === 'tool-result') {
       const at = this.idx.toolById.get(m.id)
       if (at === undefined) return this
@@ -403,7 +403,8 @@ export function buildTranscript(msgs: Iterable<AgentMsg>, initial?: readonly Ite
 
 /** A message as it arrives live: without its own time it keeps the one its item has, else gets `now`. */
 function stamp(m: AgentMsg, now: number, find: (id: string) => Item | null | undefined): AgentMsg {
-  if (m.type === 'suggestion' || m.type === 'steer' || m.type === 'tool-result') return m
+  if (m.type === 'suggestion' || m.type === 'steer' || m.type === 'title') return m
+  if (m.type === 'tool-result') return m
   if (m.timestamp !== undefined) return m
   if (m.type === 'user') return { ...m, timestamp: now }
   const existing = find(m.type === 'text' && m.replaceLive ? liveId(m) : m.id)
@@ -411,7 +412,7 @@ function stamp(m: AgentMsg, now: number, find: (id: string) => Item | null | und
 }
 
 function reduceIndexed(items: Item[], m: AgentMsg): Item[] {
-  if (m.type === 'suggestion' || m.type === 'steer') return items
+  if (m.type === 'suggestion' || m.type === 'steer' || m.type === 'title') return items
   if (m.type === 'tool-result') {
     const readIdx = getOrCreateIndex(items)
     const at = readIdx.toolById.get(m.id)

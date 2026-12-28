@@ -11,7 +11,50 @@ export { killTree }
 
 const LOG_BATCH_MS = 100 // one IPC message per batch: a chatty build sent thousands per second
 
+/** Exports a saved version without running build.py. It reports `copied` but not `wrote`: no version was written.
+ *  The app pins the exact engine, so the bridge's private readers are safe to use here. */
+const EXPORT_VERSION = String.raw`
+import json, re, sys, tempfile
+from pathlib import Path
+from mcb import ROOT
+from mcb.bridge import _load, _tags
+from mcb.canvas import Canvas
+from mcb.config import MC_VERSION
+from mcb.events import emit
+from mcb.export import default_format, finalize, write_for_game
+
+path, fmt, groups = sys.argv[1], sys.argv[2] or default_format(), json.loads(sys.argv[3])
+source = ROOT / path
+build = source.parent.parent
+# the folder a full build exports to
+code = build / "build.py"
+sub = re.search(r"""^FINAL_SUB\s*=\s*["']([^"'\n]+)["']""", code.read_text("utf-8") if code.exists() else "", re.M)
+sub = sub[1] if sub else build.name
+emit("stage", name="write")
+data, states = _load(path)
+if fmt == "litematic" and groups is None and MC_VERSION == "26.3":
+    dest = finalize(source, sub)
+else:
+    found = _tags(path)[2] if groups is not None else None
+    if found:
+        canvas = Canvas(data.shape)
+        canvas.data[:], canvas.tags[:], canvas.ops[:] = data, found[0], found[1]
+        data = canvas.data
+    with tempfile.TemporaryDirectory() as temporary:
+        dest = finalize(write_for_game(data, states, Path(temporary) / source.name, fmt=fmt, subregions=groups), sub)
+print("copied to", dest)
+emit("copied", path=dest, shape=data.shape)
+`
+
 export function jobArgs(spec: JobSpec): string[] {
+  if (spec.version)
+    return [
+      '-c',
+      EXPORT_VERSION,
+      spec.version,
+      spec.format ?? '',
+      JSON.stringify(spec.subregions ?? null)
+    ]
   const args = [`builds/${spec.build}/build.py`, spec.part]
   if (spec.noRender) args.push('--no-render')
   if (spec.part === 'full' && spec.format) args.push('--format', spec.format)
