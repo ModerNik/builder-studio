@@ -21,7 +21,7 @@ const MOVES: Record<string, readonly [number, number, number]> = {
 const LOOK_BUTTONS = 2 | 4 // `buttons` bits of the right and the middle button
 const UP = new THREE.Vector3(0, 1, 0)
 
-/** Flies a viewer's camera from the keyboard and mouse until disposed, which gives the orbit controls back. */
+/** Flies a viewer's camera from the keyboard and mouse until disposed, which gives the orbit controls back, aimed at the block ahead. */
 export class FreeCamera {
   private readonly held = new Set<string>()
   private readonly abort = new AbortController()
@@ -85,6 +85,7 @@ export class FreeCamera {
     // disabled orbit controls mean another drag (a stroke, a handle) has the pointer
     const looks = e.pointerType !== 'touch' && e.button !== 0 && this.cameras.controls.enabled
     this.look = looks ? { x: e.clientX, y: e.clientY } : null
+    if (!looks && this.cameras.controls.enabled) this.cameras.aim() // a left-drag or a touch orbits
   }
 
   private onPointerMove = (e: PointerEvent): void => {
@@ -98,7 +99,8 @@ export class FreeCamera {
 
   private onWheel = (e: WheelEvent): void => {
     e.preventDefault()
-    this.rate = THREE.MathUtils.clamp(this.rate * Math.exp(-e.deltaY / 1000), 0.1, 10)
+    const delta = e.deltaY || e.deltaX // Shift, held to fly down, turns the wheel sideways
+    this.rate = THREE.MathUtils.clamp(this.rate * Math.exp(-delta / 1000), 0.1, 10)
     this.onSpeed(this.speed)
   }
 
@@ -108,5 +110,6 @@ export class FreeCamera {
     const { controls } = this.cameras
     Object.assign(controls.mouseButtons, this.orbit)
     controls.enableZoom = true
+    this.cameras.aim()
   }
 }

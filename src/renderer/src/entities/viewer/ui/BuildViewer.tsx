@@ -12,7 +12,7 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { createPortal } from 'react-dom'
 import { countMaterials, Renderer, type BlockColorMap, type Resources } from '../lib/render'
 import { flightSpeed, FREE_CAMERA_HINT, FreeCamera } from '../lib/free-camera'
-import type { CameraState } from '../lib/render/renderer'
+import { pickBlock, type CameraState } from '../lib/render/renderer'
 import { clipPlane, disposeObject, pointerToNdc } from '../lib/render/three-utils'
 import { acquirePack, applyAxisColors, fetchBlockColors, loadPack, releasePack } from '../lib/pack'
 import {
@@ -155,7 +155,6 @@ interface Props {
   paused?: boolean
 }
 
-const MARKERS = 'studio-markers'
 type Box = CellBounds
 
 interface TransformHandleSpec {
@@ -320,7 +319,6 @@ export function BuildViewer({
     src,
     view,
     look,
-    clipY,
     onPick,
     onHover,
     onStroke,
@@ -334,7 +332,6 @@ export function BuildViewer({
       src,
       view,
       look,
-      clipY,
       onPick,
       onHover,
       onStroke,
@@ -343,7 +340,7 @@ export function BuildViewer({
       onStats,
       onFps
     }
-  }, [src, view, look, clipY, onPick, onHover, onStroke, onReader, edits, onStats, onFps])
+  }, [src, view, look, onPick, onHover, onStroke, onReader, edits, onStats, onFps])
   // Unique ids keep a late load from reporting an older file as the current build.
   const mainId = useRef('build-0')
   const loadSequence = useRef(0)
@@ -420,7 +417,14 @@ export function BuildViewer({
   const moved = useRef(false) // since the last framing
   useImperativeHandle(
     cameraRef,
-    () => ({ moved: () => (moved.current && r.current?.cameras.state) || null }),
+    () => ({
+      moved: () => {
+        const cm = r.current?.cameras
+        if (!moved.current || !cm) return null
+        cm.aim()
+        return cm.state
+      }
+    }),
     []
   )
   const [status, setStatus] = useState('')
@@ -1014,7 +1018,6 @@ export function BuildViewer({
     const list = JSON.parse(markerKey) as Marker[]
     if (!renderer || !obj || !loaded || !list.length) return
     const group = new THREE.Group()
-    group.name = MARKERS
     const geo = new THREE.BoxGeometry(1.08, 1.08, 1.08)
     const edges = new THREE.EdgesGeometry(geo)
     const mats = new Map<string, THREE.Material>()
@@ -1140,17 +1143,8 @@ export function BuildViewer({
       const ray = new THREE.Raycaster()
       ray.setFromCamera(ndc, renderer.cameras.active)
       // the build and the overlays share one coordinate space, so a hit on either is a cell of the build
-      const meshes: THREE.Object3D[] = []
-      for (const s of [obj, ...overlayIds.current.map((id) => renderer.getSchematic(id))])
-        if (s?.visible)
-          s.group.traverse(
-            (o) =>
-              (o as THREE.Mesh).isMesh && o.visible && o.parent?.name !== MARKERS && meshes.push(o)
-          )
-      const clip = latest.current.clipY
-      const hit = ray
-        .intersectObjects(meshes, false)
-        .find((h) => clip === null || h.point.y <= clip + 0.5 + 1e-3)
+      const overlays = overlayIds.current.map((id) => renderer.getSchematic(id))
+      const hit = pickBlock(ray, [obj, ...overlays])
       if (!hit?.face) return null
       const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld)
       const p = hit.point.clone().addScaledVector(n, -0.5)
