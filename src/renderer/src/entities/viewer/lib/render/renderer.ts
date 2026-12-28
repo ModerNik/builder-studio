@@ -188,6 +188,20 @@ export class SchematicObject {
   }
 }
 
+/** The nearest block of the visible builds that `ray` meets, past the layers their clipping planes cut away. */
+export function pickBlock(
+  ray: THREE.Raycaster,
+  builds: (SchematicObject | null | undefined)[]
+): THREE.Intersection | undefined {
+  // a build's block meshes hang right under its group; the grid, axes and markers are lines or sit deeper
+  const meshes = builds.flatMap((b) =>
+    b?.visible ? b.group.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh) : []
+  )
+  return ray
+    .intersectObjects<THREE.Mesh<THREE.BufferGeometry, THREE.Material>>(meshes, false)
+    .find((h) => !h.object.material.clippingPlanes?.some((p) => p.distanceToPoint(h.point) < 0))
+}
+
 /** Closer to the center than this, a camera counts as inside a build of that radius. */
 const insideRadius = (radius: number): number => Math.max(radius, 1) * 1.2 + 5
 
@@ -236,8 +250,14 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
   private aspect = 1
   private bounds: { center: THREE.Vector3; radius: number } | null = null
   private autoClip = true
+  private flown = false // the target is the stand-in `fly` keeps ahead
 
-  constructor(dom: HTMLElement) {
+  constructor(
+    dom: HTMLElement,
+    /** The nearest block a ray meets, for `aim`. */
+    private readonly pick: (ray: THREE.Raycaster) => THREE.Intersection | undefined = () =>
+      undefined
+  ) {
     super()
     this.controls = new OrbitControls(this.perspective, dom)
     this.controls.mouseButtons.MIDDLE = THREE.MOUSE.ROTATE // the wheel zooms; the middle button orbits
@@ -331,6 +351,7 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
   /** Look from `dir` (pointing from the box to the camera) and fit the box in view, in the given projection. */
   frame(box: THREE.Box3, dir: THREE.Vector3, projection: Projection = this.projection): void {
     this.autoClip = true
+    this.flown = false
     this.setProjection(projection)
     const d = dir.clone().normalize()
     const center = box.getCenter(new THREE.Vector3())
@@ -377,6 +398,7 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
   }
   lookAt(pos: THREE.Vector3, target: THREE.Vector3, opts?: { keepClip?: boolean }): void {
     if (opts?.keepClip !== undefined) this.autoClip = !opts.keepClip
+    this.flown = false
     this.active.position.copy(pos)
     this.controls.target.copy(target)
     this.active.lookAt(target)
@@ -386,6 +408,7 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
   }
   /** Orbit around the target as the orbit controls do: `yaw` turns around +Y, `pitch` raises the camera. */
   orbitBy(yaw: number, pitch: number): void {
+    this.aim()
     const s = new THREE.Spherical().setFromVector3(this.active.position.clone().sub(this.target))
     s.theta -= yaw
     s.phi = THREE.MathUtils.clamp(s.phi - pitch, 0.01, Math.PI - 0.01)
@@ -404,13 +427,27 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
     s.phi = THREE.MathUtils.clamp(s.phi - pitch, 0.01, Math.PI - 0.01)
     const dir = new THREE.Vector3().setFromSpherical(s)
     const pos = this.active.position.clone().add(move)
-    // The target stays ahead for orbiting: level with the build from outside, close by from inside, where
+    // The target only stands in until `aim`: level with the build from outside, close by from inside, where
     // the near plane shrinks with its distance.
-    const toCenter = (this.bounds?.center ?? pos).clone().sub(pos)
-    const inside = toCenter.length() <= insideRadius(this.radius)
-    const reach = inside ? FLY_REACH : Math.max(FLY_REACH, toCenter.dot(dir))
+    const inside = pos.distanceTo(this.bounds?.center ?? pos) <= insideRadius(this.radius)
+    const reach = inside ? FLY_REACH : this.reachCenter(pos, dir)
     this.active.up.set(0, 1, 0)
     this.lookAt(pos, pos.clone().addScaledVector(dir, reach))
+    this.flown = true
+  }
+  /** After a flight, orbit around the block in the middle of the view, or level with the build if there is none. */
+  aim(): void {
+    if (!this.flown) return
+    this.active.updateMatrixWorld()
+    const ray = new THREE.Raycaster()
+    ray.setFromCamera(new THREE.Vector2(), this.active)
+    const { origin, direction } = ray.ray
+    const reach = this.pick(ray)?.distance ?? this.reachCenter(origin, direction)
+    this.lookAt(origin, origin.clone().addScaledVector(direction, reach))
+  }
+  /** How far along `dir` the build's center is, at least FLY_REACH. */
+  private reachCenter(pos: THREE.Vector3, dir: THREE.Vector3): number {
+    return Math.max(FLY_REACH, (this.bounds?.center ?? pos).clone().sub(pos).dot(dir))
   }
   dispose(): void {
     this.controls.dispose()
@@ -495,7 +532,7 @@ export class Renderer {
     this.gl.setPixelRatio(opts.pixelRatio ?? window.devicePixelRatio)
     this.gl.localClippingEnabled = true
     this.gl.outputColorSpace = THREE.LinearSRGBColorSpace // the game look: no sRGB encode
-    this.cameras = new CameraManager(canvas)
+    this.cameras = new CameraManager(canvas, (ray) => pickBlock(ray, this.getAllSchematics()))
     this.cameras.addEventListener('change', () => {
       this.interactingUntil = performance.now() + INTERACT_HOLD_MS
       this.reprioritizeActiveLoads()

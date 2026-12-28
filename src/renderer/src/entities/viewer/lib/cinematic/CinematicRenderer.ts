@@ -8,6 +8,7 @@ import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js'
 import { N8AOPass } from 'n8ao'
 import {
   CameraManager,
+  pickBlock,
   SchematicObject,
   type CameraState,
   type Projection
@@ -140,7 +141,7 @@ export class CinematicRenderer {
     // the sun is fitted to the build, not the camera: redraw shadows only when the build, clip or look change
     this.gl.shadowMap.autoUpdate = false
 
-    this.cameras = new CameraManager(canvas)
+    this.cameras = new CameraManager(canvas, (ray) => pickBlock(ray, [this.schematicObj]))
     this.cameras.addEventListener('change', () => this.invalidate())
 
     this.scene.add(this.lights)
@@ -913,6 +914,7 @@ export class CinematicRenderer {
       stale?: () => boolean
     }
   ): Promise<{ id: StudioCameraPreset; label: string; canvas: HTMLCanvasElement }[]> {
+    this.cameras.aim()
     const saved = this.cameras.state
     const results: { id: StudioCameraPreset; label: string; canvas: HTMLCanvasElement }[] = []
     const tileAspect = opts.tileWidth / Math.max(1, opts.tileHeight)
