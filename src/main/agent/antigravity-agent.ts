@@ -31,6 +31,7 @@ import { bindChat, unbindChat } from './mcp'
 import { StdioRpc, type RpcMessage } from './codex-rpc'
 import { accountEnv } from './provider-setup'
 import { sliceHistoryMessages } from './history-page'
+import { TITLE_TIMEOUT_MS } from './thread-title'
 
 const Index = z.record(
   z.uuid(),
@@ -165,7 +166,7 @@ export class AntigravityAgent {
     delete index[id]
     writeAtomic(this.indexPath, JSON.stringify(index))
   }
-  private connect(s: Settings, live: boolean): StdioRpc {
+  private connect(s: Settings, live: boolean, heard?: (m: RpcMessage) => void): StdioRpc {
     const file = findAntigravity()
     if (!file) throw new Error('Install Antigravity CLI first.')
     mkdirSync(this.home, { recursive: true })
@@ -179,6 +180,7 @@ export class AntigravityAgent {
             if (this.rpc === rpc) this.fail(e)
           })
         else if (m.id !== undefined) rpc.reject(m.id, 'No active turn')
+        else heard?.(m)
       },
       (e) => {
         if (this.rpc === rpc) this.fail(e)
@@ -258,6 +260,26 @@ export class AntigravityAgent {
         isDefault: m.modelId === models.currentModelId
       }))
     } finally {
+      rpc.close()
+    }
+  }
+  /** One answer from a connection of its own; every permission it asks for is refused. */
+  async complete(prompt: string): Promise<string> {
+    const s = this.d.settings()
+    let answer = ''
+    const rpc = this.connect(s, false, (m) => {
+      if (m.method !== 'session/update') return
+      const u = parseAcpUpdate(m.params.update)
+      const text = u.sessionUpdate === 'agent_message_chunk' && input(u.content).text
+      if (typeof text === 'string') answer += text
+    })
+    const timer = setTimeout(() => rpc.close(), TITLE_TIMEOUT_MS)
+    try {
+      const { sessionId } = await this.open(rpc, s, null)
+      await rpc.request('session/prompt', { sessionId, prompt: [{ type: 'text', text: prompt }] })
+      return answer
+    } finally {
+      clearTimeout(timer)
       rpc.close()
     }
   }

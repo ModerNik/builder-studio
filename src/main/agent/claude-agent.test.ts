@@ -16,6 +16,8 @@ const sdk = vi.hoisted(() => ({
   options: {} as {
     settings?: unknown
     persistSession?: boolean
+    tools?: string[]
+    settingSources?: string[]
     allowedTools?: string[]
     hooks?: { PreToolUse: { hooks: ((input: unknown) => Promise<unknown>)[] }[] }
   },
@@ -126,6 +128,19 @@ const planner = (
     addRule: vi.fn(),
     tools
   })
+it("answers one prompt outside every session, without tools or the user's settings", async () => {
+  sdk.messages.push({
+    type: 'result',
+    subtype: 'success',
+    is_error: false,
+    result: '{"title":"Gate"}'
+  })
+  await expect(planner().complete('Name it')).resolves.toBe('{"title":"Gate"}')
+  expect(sdk.options).toMatchObject({ persistSession: false, tools: [], settingSources: [] })
+  sdk.messages.push({ type: 'result', subtype: 'error_during_execution', is_error: true })
+  await expect(planner().complete('Name it')).rejects.toThrow('error_during_execution')
+})
+
 const callTool = (
   name: string,
   input: Record<string, unknown>,

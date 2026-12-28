@@ -454,3 +454,23 @@ it.each([
     .find((m) => m.type === 'turn-end')
   expect(turnEnd).toMatchObject({ type: 'turn-end', error: true })
 })
+
+it('answers one prompt on a connection of its own', async () => {
+  const agent = setup()
+  const answer = agent.complete('Name it')
+  await vi.waitFor(() =>
+    expect(stub.request).toHaveBeenCalledWith('session/prompt', expect.anything())
+  )
+  for (const text of ['{"title":', '"Gate"}'])
+    stub.receive({
+      method: 'session/update',
+      params: {
+        sessionId: id,
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
+      }
+    })
+  stub.complete()
+  await expect(answer).resolves.toBe('{"title":"Gate"}')
+  expect(stub.close).toHaveBeenCalledTimes(1)
+  expect(stub.emit).not.toHaveBeenCalled()
+})

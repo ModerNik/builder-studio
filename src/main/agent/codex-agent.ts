@@ -49,6 +49,7 @@ import { isMissing, toolPath, writeAtomic } from '../workspace/paths'
 import { laneGuard } from './lanes'
 import { guard, outsideRef } from './permissions'
 import { codexLimits, type CodexRateLimits } from './limits'
+import { TITLE_SYSTEM, TITLE_TIMEOUT_MS } from './thread-title'
 
 const SavedSession = z.object({
   workspace: z.string(),
@@ -109,6 +110,9 @@ export class CodexAgent {
   private tier: string | null = null // the live Codex thread's sticky service tier
   private applying: Promise<void> = Promise.resolve()
   private threadPlanMode = false // true while the live Codex thread may be in sticky plan collaboration mode
+
+  // turns of unsaved side threads (complete()), by thread id
+  private side = new Map<string, { answer: string; end(error?: string): void }>()
 
   /** lane: a parallel variant (main/variants.ts), held to its own files; null for the Agent panel. */
   constructor(
@@ -528,6 +532,7 @@ export class CodexAgent {
     this.loginId = null
     this.loginStarting = false
     this.edits.clear()
+    for (const { end } of [...this.side.values()]) end('Codex connection closed.')
     this.dropSteers()
     this.threadPlanMode = false
     this.set(offState(this.provider))
@@ -797,6 +802,17 @@ export class CodexAgent {
         if (rpc === this.rpc)
           rpc.respond(m.id, { action: allowed ? 'accept' : 'decline', content: null, _meta: null })
       } else rpc.reject(m.id, 'Unsupported server request; no permissions granted')
+      return
+    }
+    const side = this.side.get(String(p.threadId))
+    if (side) {
+      const item = p.item as CodexItem | undefined
+      if (m.method === 'item/completed' && item?.type === 'agentMessage')
+        side.answer = String(item.text)
+      if (m.method === 'turn/completed') {
+        const turn = p.turn as { status: string; error?: { message: string } }
+        side.end(turn.status === 'completed' ? undefined : (turn.error?.message ?? turn.status))
+      }
       return
     }
     if (p.threadId !== this.state.sessionId) return
@@ -1090,6 +1106,45 @@ export class CodexAgent {
       if (epoch === this.epoch) this.fail(e)
       throw e
     }
+  }
+  /** One answer from an unsaved side thread, read-only and without MCP servers. */
+  async complete(prompt: string): Promise<string> {
+    const s = this.d.settings()
+    const local = this.provider === 'ollama'
+    const servers = codexMcp(s.workspace).args.flatMap(
+      (arg) => /^mcp_servers\.[\w-]+(?=\.(?:command|url)=)/.exec(arg)?.[0] ?? []
+    )
+    const rpc = await this.ready()
+    const { thread } = await rpc.request<ThreadResult>('thread/start', {
+      ephemeral: true,
+      cwd: this.d.home,
+      approvalPolicy: 'never',
+      sandbox: 'read-only',
+      model: local ? s.ollamaModel : this.state.model,
+      modelProvider: local ? 'builder_ollama' : 'openai',
+      baseInstructions: TITLE_SYSTEM,
+      config: Object.fromEntries(servers.map((server) => [`${server}.enabled`, false]))
+    })
+    return new Promise((resolve, reject) => {
+      const side = {
+        answer: '',
+        end: (error?: string): void => {
+          clearTimeout(timer)
+          this.side.delete(thread.id)
+          if (error) reject(new Error(error))
+          else resolve(side.answer)
+        }
+      }
+      const timer = setTimeout(() => side.end('Codex took too long to answer.'), TITLE_TIMEOUT_MS)
+      this.side.set(thread.id, side)
+      rpc
+        .request('turn/start', {
+          threadId: thread.id,
+          input: [{ type: 'text', text: prompt, text_elements: [] }],
+          ...(local ? {} : { effort: 'low' })
+        })
+        .catch((e) => side.end(String(e)))
+    })
   }
   async rename(id: string, title: string): Promise<void> {
     const session = this.owned(id)

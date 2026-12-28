@@ -427,6 +427,10 @@ function settleSteer(id: string, m: Extract<AgentMsg, { type: 'steer' }>): void 
 studio.agent.onMsg(({ thread, data }) => {
   if (thread) {
     if (data.type === 'steer') return settleSteer(thread, data)
+    if (data.type === 'title') {
+      setThreadTitle(thread, data.text)
+      return void queryClient.invalidateQueries({ queryKey: ['agent-sessions'] })
+    }
     if (data.type === 'suggestion')
       patch(thread, (t) => ({
         suggestion: !busy(t.state) && !t.asks.length ? data.text : null

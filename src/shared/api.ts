@@ -969,6 +969,8 @@ export type AgentMsg =
     }
   | { type: 'note' | 'turn-end'; id: string; text: string; error?: boolean; timestamp?: number }
   | { type: 'suggestion'; id: string; text: string | null }
+  /** The chat's name, made from its topic. */
+  | { type: 'title'; id: string; text: string }
 
 export const WORLD_DIMENSIONS = ['overworld', 'nether', 'end'] as const
 export const WorldDimensionSchema = z.enum(WORLD_DIMENSIONS)

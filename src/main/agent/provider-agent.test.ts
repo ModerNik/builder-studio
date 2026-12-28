@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CAPABILITIES,
   SettingsSchema,
@@ -33,7 +33,9 @@ const fake = vi.hoisted(() => ({
   sessions: vi.fn<(build: string) => Promise<{ id: string }[]>>(async () => []),
   remove: vi.fn<(id: string) => Promise<void>>(async () => undefined),
   sent: vi.fn<(a: AgentSend) => Promise<void>>(async () => undefined),
-  history: vi.fn<(id: string) => Promise<AgentMsg[]>>(async () => [])
+  history: vi.fn<(id: string) => Promise<AgentMsg[]>>(async () => []),
+  rename: vi.fn<(id: string, title: string) => Promise<void>>(async () => undefined),
+  complete: vi.fn<(prompt: string) => Promise<string>>(() => new Promise(() => {}))
 }))
 vi.mock('./agent', () => ({
   AgentService: class {
@@ -74,6 +76,8 @@ vi.mock('./agent', () => ({
       return 'turn-1'
     }
     history = fake.history
+    rename = fake.rename
+    complete = fake.complete
     async historyPage(id: string): Promise<HistoryPage> {
       return { messages: await fake.history(id), cursor: null, hasMore: false }
     }
@@ -645,4 +649,71 @@ it('hands a chat over to another provider and still shows it as one', async () =
   await agent.remove({ provider: 'claude', id: fifth })
   expect(codex.remove).toHaveBeenCalledWith(codexRef.id)
   vi.restoreAllMocks()
+})
+
+describe('thread titles', () => {
+  const titles = (emitted: Emitted[]): unknown[] =>
+    emitted.flatMap(({ payload }) => {
+      const data = payload.data as unknown as AgentMsg
+      return data.type === 'title' ? [data.text] : []
+    })
+  const reply = (title: string, vague = false): string => JSON.stringify({ title, vague })
+  const service = (agent: Awaited<ReturnType<typeof pool>>['agent']): (typeof fake.made)[number] =>
+    fake.made.find((m) => m.state === agent.state().threads.t1)!
+  beforeEach(() => {
+    fake.rename.mockClear()
+    fake.complete.mockReset()
+  })
+
+  it('names a new chat after its first message, and a resumed one never', async () => {
+    const { agent, emitted, send } = await pool()
+    fake.complete.mockResolvedValue(reply('Stone gate'))
+    await send('t1')
+    await vi.waitFor(() => expect(titles(emitted)).toEqual(['Stone gate']))
+    expect(fake.rename.mock.calls).toEqual([[agent.state().threads.t1.sessionId, 'Stone gate']])
+    await service(agent).completeTurn!('turn-1')
+    await send('t2', S1)
+    expect(fake.complete).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the whole first turn when the message was too vague', async () => {
+    const { agent, emitted, send } = await pool()
+    fake.complete
+      .mockResolvedValueOnce(reply('Unclear request', true))
+      .mockResolvedValueOnce(reply('Broken roof'))
+    fake.history.mockResolvedValueOnce([
+      { type: 'user', id: 'u', text: 'fix this' },
+      { type: 'text', id: 'a', text: 'The roof had a hole.', parent: null }
+    ])
+    await send('t1')
+    await service(agent).completeTurn!('turn-1')
+    await vi.waitFor(() => expect(titles(emitted)).toEqual(['Broken roof']))
+    expect(fake.complete.mock.lastCall![0]).toContain('The roof had a hole.')
+  })
+
+  it('saves a title the session could not take yet when the turn ends', async () => {
+    const { agent, emitted, send } = await pool()
+    fake.complete.mockResolvedValue(reply('Stone gate'))
+    fake.rename.mockRejectedValueOnce(new Error('Session not found'))
+    await send('t1')
+    await vi.waitFor(() => expect(titles(emitted)).toHaveLength(1))
+    await service(agent).completeTurn!('turn-1')
+    await vi.waitFor(() => expect(fake.rename).toHaveBeenCalledTimes(2))
+    expect(fake.complete).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves a name the user gave meanwhile, and a closed thread, alone', async () => {
+    const { agent, emitted, send } = await pool()
+    const answers: ((v: string) => void)[] = []
+    fake.complete.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    await send('t1')
+    await send('t2')
+    await vi.waitFor(() => expect(answers).toHaveLength(2))
+    await agent.rename({ provider: 'claude', id: agent.state().threads.t1.sessionId! }, 'Mine')
+    agent.close('t2')
+    answers.forEach((answer) => answer(reply('Stone gate')))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(fake.rename.mock.calls.map(([, title]) => title)).toEqual(['Mine'])
+    expect(titles(emitted)).toEqual([])
+  })
 })
