@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'http'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { MCP_PORT } from '@shared/api'
+import { MCP_PORT, type Settings } from '@shared/api'
 import { assertRoundHeading, resolveReviewVariants } from '../services/review-service'
 import { VERSION_PATH } from '../workspace/paths'
 import { defineTool, text, type McpDeps, type StudioTool } from './studio-tool'
@@ -116,13 +116,20 @@ export const STUDIO_TOOLS: readonly StudioTool[] = [
   ...variantTools
 ]
 
-const INSTRUCTIONS =
+/** The tools an agent is offered: none of a feature that is off in Settings → Experimental. */
+export const offeredTools = (s: Settings): readonly StudioTool[] =>
+  s.experimental.variants ? STUDIO_TOOLS : STUDIO_TOOLS.filter((t) => !variantTools.includes(t))
+
+const instructions = (s: Settings): string =>
   'Builder Studio is the desktop app where the user designs Minecraft builds (Python drawings exported as ' +
   'schematics, checked by render sheets). Call guide first: it gives the workspace (use it as your cwd), the ' +
   'Python command and the build workflow. Then use show and sheet to put results in front of the user, status to ' +
-  'see what they have open, and request_review to get their pick and notes on variants. When the user asks for ' +
-  'it, use the refs, brief, location and variants tools to manage the reference board, write the brief, place the ' +
-  'build in a world and draft several directions at once.'
+  'see what they have open, and request_review to get their pick and notes on versions. When the user asks for ' +
+  (s.experimental.variants
+    ? 'it, use the refs, brief, location and variants tools to manage the reference board, write the brief, place the ' +
+      'build in a world and draft several directions at once.'
+    : 'it, use the refs, brief and location tools to manage the reference board, write the brief and place the build in ' +
+      'a world.')
 
 // The MCP SDK (and express, hono, ajv under it) loads on the first client request, not at app start
 let sdk:
@@ -145,9 +152,10 @@ function tools(
   guide: () => string,
   signal?: AbortSignal
 ): McpServer {
+  const settings = d.build.settings()
   const s = new McpServerClass(
     { name: 'builder-studio', version: '0.3.0' },
-    { instructions: INSTRUCTIONS }
+    { instructions: instructions(settings) }
   )
   s.registerTool(
     'guide',
@@ -158,7 +166,7 @@ function tools(
     },
     async () => text(guide())
   )
-  for (const t of STUDIO_TOOLS) {
+  for (const t of offeredTools(settings)) {
     if (!t.mcpName || (t.name === 'ask_questions' && !d.questions)) continue
     // always a schema, even an empty one: without it the SDK leaves out the args parameter
     const config = { description: t.description, inputSchema: t.shape }

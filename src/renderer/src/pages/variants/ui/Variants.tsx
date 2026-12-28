@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { useNavigate, useParams } from '@tanstack/react-router'
+import { Navigate, useNavigate, useParams } from '@tanstack/react-router'
 import { Columns3, Paperclip, Send, Square } from 'lucide-react'
 import { type Ref } from '@shared/api'
 import { CAPABILITIES, DEFAULT_LINTER_SETTINGS } from '@shared/constants'
@@ -35,7 +35,7 @@ import { versionName, type BuildVersion } from '@/entities/build/model/workspace
 import { openSheetViewer } from '@/features/render-studio/model/store'
 import { variantArtifactScope } from '@/features/agent-chat/model/turn-artifacts'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
-import { useSettings } from '@/entities/settings/model/settings'
+import { useSettings, useVariantsEnabled } from '@/entities/settings/model/settings'
 import {
   busy,
   copyToolOutput,
@@ -59,6 +59,7 @@ import { hasEnabledLintRule, lintProblems } from '@/shared/lib/format'
 
 export function Variants(): ReactElement {
   const { name } = useParams({ from: '/build/$name/variants' })
+  if (!useVariantsEnabled()) return <Navigate to="/build/$name" params={{ name }} replace />
   return <BuildVariants key={name} name={name} />
 }
 

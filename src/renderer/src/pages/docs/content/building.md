@@ -21,7 +21,7 @@ shipped build, full build, or latest draft), sorted by the most recent change.
 ## The build workspace
 
 Opening a build (`/build/<name>`) shows its versions, a large 3D view and the **Editor** panel. The
-screen tabs (Workspace, Review, Variants, Location, Refs, Log, Export) open the build's other screens,
+screen tabs (Workspace, Review, Location, Refs, Log, Export) open the build's other screens,
 and the **Editor** and **Chat** buttons beside them show and hide those panels. The bar chart button next
 to **Chat** opens your AI providers' [usage limits](ai-assistant.md#usage-limits). `Ctrl \`` shows
 and hides the **Activity** panel.
@@ -222,7 +222,7 @@ results; use the **Checks** tab before exporting.
 | Ctrl ,                    | Open Settings                                                                   |
 | Ctrl − / Ctrl + / Ctrl 0  | Decrease / increase / reset interface size                                      |
 | ?                         | Show keyboard shortcuts overlay                                                 |
-| Ctrl 1 – Ctrl 7           | Switch build screens (Workspace, Review, Variants, Location, Refs, Log, Export) |
+| Ctrl 1 – Ctrl 7           | Switch screens in tab order (Ctrl 3 works only when Variants is on in Settings) |
 | Ctrl Tab / Ctrl Shift Tab | Next / previous build screen                                                    |
 | F6 / Shift F6             | Move focus to next / previous workbench region                                  |
 | Ctrl J                    | AI assistant panel                                                              |

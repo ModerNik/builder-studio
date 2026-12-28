@@ -10,6 +10,7 @@ export const SECTIONS = [
   'ai',
   'agents',
   'tools',
+  'experimental',
   'advanced'
 ] as const
 export type Section = (typeof SECTIONS)[number]

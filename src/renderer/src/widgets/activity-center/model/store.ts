@@ -6,7 +6,7 @@ import { useJobs } from '@/entities/job/model/jobs'
 import { useReview } from '@/entities/review/model/review'
 import { useRuntime } from '@/entities/availability/model/runtime'
 import { useAgent } from '@/features/agent-chat/model/agent'
-import { useVariants } from '@/features/agent-chat/model/variants'
+import { useShownVariants } from '@/features/agent-chat/model/variants'
 import { useRenderExports } from '@/features/render-studio/model/exports'
 import { collectActivities, type ActivitySummary } from './activity'
 
@@ -61,7 +61,7 @@ const EMPTY_BUILDS: readonly Pick<BuildSummary, 'name' | 'displayName'>[] = []
 export function useActivitySummary(currentBuild: string | null): ActivitySummary {
   const jobs = useJobs((s) => s.jobs)
   const threads = useAgent((s) => s.threads)
-  const variants = useVariants((s) => s.builds)
+  const variants = useShownVariants()
   const renderExports = useRenderExports((s) => s.exports)
   const reviews = useReview((s) => s.drafts)
   const runtime = useRuntime()

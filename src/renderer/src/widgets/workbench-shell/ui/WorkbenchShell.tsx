@@ -34,8 +34,6 @@ interface Remembered extends DockState {
   sizes: Record<string, number> // px: right columns by their first panel, `bottom` for the bottom dock
 }
 
-const SCREEN_KEYS = ['1', '2', '3', '4', '5', '6', '7']
-
 export function WorkbenchShell({
   layoutId,
   titleBar,
@@ -168,7 +166,7 @@ export function WorkbenchShell({
           },
           ...screens.slice(0, 7).map((s, i) => ({
             id: screenCommandId(s.id),
-            keys: `Ctrl+${SCREEN_KEYS[i]}`,
+            keys: `Ctrl+${s.digit ?? i + 1}`,
             label: s.label,
             category: 'Screens' as const,
             scope: 'build' as const,
@@ -342,7 +340,7 @@ export function WorkbenchShell({
                   ? [
                       {
                         keys: `Ctrl+1`,
-                        label: `Screen by position (Ctrl 1 to ${Math.min(screens.length, 7)})`,
+                        label: `Screen by position (Ctrl 1 to ${screens.at(-1)!.digit ?? Math.min(screens.length, 7)})`,
                         group: 'Screens'
                       }
                     ]

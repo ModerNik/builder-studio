@@ -2,17 +2,14 @@ import type { ReactElement } from 'react'
 import { CircleCheck, CircleDashed, CircleX, TriangleAlert } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
 import { Field } from '@/shared/ui/primitives/field'
-import { NumberField } from '@/shared/ui/primitives/number-field'
 import { RadioCard, RadioGroup } from '@/shared/ui/primitives/radio-group'
 import { LoadingText } from '@/shared/ui/primitives/spinner'
 import { StatusBadge } from '@/shared/ui/status/StatusBadge'
-import { SettingsPanel, SettingsRow } from '@/entities/settings/ui/Settings'
 import { PROVIDER_TEXT } from '@/features/agent-chat/model/providers'
 import { type Provider, type ProviderDiagnostic, type Settings } from '@shared/api'
 import { PROVIDERS } from '@shared/constants'
 import { ErrorNotice, SettingInput } from './bits'
-import { clampCap } from '@/entities/settings/model/cap'
-import { RELOAD_HINT, useSaveSettings } from '@/entities/settings/model/save'
+import { reloadHint, useSaveSettings } from '@/entities/settings/model/save'
 import { useProviderChecks } from '@/features/agent-chat/model/composer'
 import { useProviderActions, useProviderBusy } from '../model/ai'
 
@@ -66,7 +63,6 @@ export function Ai({ settings }: { settings: Settings }): ReactElement {
   const save = useSaveSettings()
   const checks = useProviderChecks()
   const active = useProviderBusy()
-  const cap = clampCap(settings.variantCap)
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
@@ -94,28 +90,12 @@ export function Ai({ settings }: { settings: Settings }): ReactElement {
           })}
         </RadioGroup>
         <p className="text-sm text-fg-secondary">
-          New threads and variants use this provider. You can pick another one, its model and
-          reasoning in the message box at any time.
+          {settings.experimental.variants ? 'New threads and variants' : 'New threads'} use this
+          provider. You can pick another one, its model and reasoning in the message box at any
+          time.
         </p>
         <ErrorNotice error={save.error ?? checks.error} />
       </div>
-      <SettingsPanel>
-        <SettingsRow
-          title="Variants drafted at once"
-          htmlFor="variant-cap"
-          detail={`When you ask for options, this many are drafted side by side for each build, 2 to 6. More is faster but uses more of your AI plan.`}
-        >
-          <NumberField
-            id="variant-cap"
-            className="w-32"
-            min={2}
-            max={6}
-            value={cap}
-            disabled={save.isPending}
-            onValueChange={(v) => v != null && save.mutate({ variantCap: clampCap(v) })}
-          />
-        </SettingsRow>
-      </SettingsPanel>
     </div>
   )
 }
@@ -206,7 +186,7 @@ function OllamaFields({ settings }: { settings: Settings }): ReactElement {
       <Field
         id="setting-ollamaEndpoint"
         label="Server address"
-        hint={`Saves when you leave it. ${RELOAD_HINT}`}
+        hint={`Saves when you leave it. ${reloadHint(settings)}`}
       >
         <SettingInput
           setting="ollamaEndpoint"
@@ -215,7 +195,7 @@ function OllamaFields({ settings }: { settings: Settings }): ReactElement {
           onBlurOnly
         />
       </Field>
-      <Field id="setting-ollamaModel" label="Model" hint={RELOAD_HINT}>
+      <Field id="setting-ollamaModel" label="Model" hint={reloadHint(settings)}>
         <SettingInput
           setting="ollamaModel"
           value={settings.ollamaModel}

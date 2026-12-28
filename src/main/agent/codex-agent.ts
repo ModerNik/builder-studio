@@ -18,7 +18,8 @@ import {
   type McpStatus,
   type PermissionAsk,
   type Permit,
-  type ProviderUsage
+  type ProviderUsage,
+  type Settings
 } from '@shared/api'
 import type { AgentDeps } from './agent'
 import { offState } from '@shared/constants'
@@ -41,7 +42,7 @@ import {
 } from './provider-config'
 import { CodexRpc, type CodexConnection, type RpcMessage } from './codex-rpc'
 import { codexEvents, type CodexItem } from './codex-events'
-import { LANE_TOOLS, STUDIO_TOOLS } from './mcp'
+import { LANE_TOOLS, offeredTools, STUDIO_TOOLS } from './mcp'
 import { pythonEnv } from '../app/settings'
 import { filesText, splitAttachments } from '../workspace/refs'
 import { isMissing, toolPath, writeAtomic } from '../workspace/paths'
@@ -69,12 +70,13 @@ const policy = (mode: AgentMode | undefined, lane: string | null): string =>
   lane ? 'untrusted' : !mode || mode === 'default' ? 'on-request' : 'never'
 type Skill = { name: string; description: string; path: string; enabled: boolean }
 const Item = z.looseObject({ type: z.string(), id: z.string() })
-const codexTools = STUDIO_TOOLS.map((t) => ({
-  type: 'function',
-  name: t.name,
-  description: t.description,
-  inputSchema: z.toJSONSchema(z.object(t.shape))
-}))
+const codexTools = (s: Settings): { name: string; [key: string]: unknown }[] =>
+  offeredTools(s).map((t) => ({
+    type: 'function',
+    name: t.name,
+    description: t.description,
+    inputSchema: z.toJSONSchema(z.object(t.shape))
+  }))
 
 export interface CodexDeps extends AgentDeps {
   home: string
@@ -368,8 +370,8 @@ export class CodexAgent {
                 ...options,
                 // a lane leaves the viewer, the log and Review to the Variants screen
                 dynamicTools: this.lane
-                  ? codexTools.filter((t) => LANE_TOOLS.has(t.name))
-                  : codexTools
+                  ? codexTools(s).filter((t) => LANE_TOOLS.has(t.name))
+                  : codexTools(s)
               }
         )
         if (epoch !== this.epoch) throw new Error('Agent start canceled')

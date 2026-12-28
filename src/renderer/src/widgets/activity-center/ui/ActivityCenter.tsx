@@ -335,7 +335,7 @@ export function ActivityCenterContent({
             title={filter === 'all' ? 'All quiet' : `No ${filter} activity`}
           >
             {filter === 'all'
-              ? 'Build jobs, agent sessions, variant lanes, render exports, approvals, reviews, and setup tasks appear here.'
+              ? 'Build jobs, agent sessions, render exports, approvals, reviews, and setup tasks appear here.'
               : 'Switch back to All to inspect recent completed tasks.'}
           </EmptyState>
         ) : (

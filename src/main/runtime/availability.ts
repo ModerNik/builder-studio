@@ -68,6 +68,7 @@ export class AvailabilityService {
       appearance: undefined,
       linter: undefined,
       variantCap: undefined,
+      experimental: undefined,
       importSource: undefined,
       previousRuntime: undefined
     })
@@ -151,6 +152,11 @@ export class AvailabilityService {
   async requireFor(settings: Settings | undefined, ...features: Feature[]): Promise<void> {
     const current = this.d.settings()
     const s = settings ?? current
+    const requireSwitch = (): void => {
+      if (features.includes('variants') && !this.d.settings().experimental.variants)
+        throw new Error('Variants is off. The user can turn it on in Settings → Experimental.')
+    }
+    requireSwitch()
     const key = this.signature(current)
     const generation = this.generation
     for (const feature of features)
@@ -163,6 +169,7 @@ export class AvailabilityService {
       }
     if (key !== this.signature(this.d.settings()) || generation !== this.generation)
       throw new Error('Configuration changed during checks; retry the operation')
+    requireSwitch() // the user can turn it off while a slow check runs
   }
   async get(refresh = false): Promise<Availability> {
     if (refresh) this.invalidate(false)

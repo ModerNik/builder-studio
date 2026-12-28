@@ -17,6 +17,9 @@ export const useSettings = (): UseQueryResult<Settings> =>
       return s
     }
   })
+/** Variants is an experimental feature: every trace of it is hidden while its switch is off. */
+export const useVariantsEnabled = (): boolean => useSettings().data?.experimental.variants ?? false
+
 export function reloadWorkspace(): void {
   localStorage.removeItem('run-options')
   for (const key of Object.keys(localStorage))

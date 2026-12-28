@@ -264,7 +264,8 @@ beforeEach(async () => {
     provider: 'ollama',
     codex: 'codex.exe',
     ollamaModel: 'existing-model',
-    agentAllow: { starter: ['Read'] }
+    agentAllow: { starter: ['Read'] },
+    experimental: { variants: true }
   })
   Object.assign(state, {
     jobs: [],
@@ -354,6 +355,26 @@ it('parks finished variants instead of refusing workspace, tool, program and eng
   await parks(() => invoke('settings:set', { ...state.settings, git: 'D:/git.exe' }))
   await parks(() => invoke('settings:set', { ...state.settings, codex: 'other-codex.exe' }))
   await parks(() => state.runtimeSave!({ ...state.settings!, runtime: 'D:/new-engine' }))
+})
+
+it('turns Variants off only when none run, and then starts no more', async () => {
+  const off = { ...state.settings!, experimental: { variants: false } }
+  state.variants = [{ build: 'starter', lane: 'A', data: { status: 'running' } }]
+  await expect(invoke('settings:set', off)).rejects.toThrow('Stop the running variants')
+  expect(state.settings!.experimental.variants).toBe(true)
+  state.variants = [{ build: 'starter', lane: 'A', data: { status: 'idle' } }]
+  await invoke('settings:set', off)
+  expect(state.park).toHaveBeenCalled()
+  await expect(
+    invoke('variants:start', {
+      build: 'starter',
+      lanes: [{ lane: 'A', text: 'hello' }],
+      from: null,
+      model: null,
+      effort: null
+    })
+  ).rejects.toThrow('Settings → Experimental')
+  expect(state.variantStart).not.toHaveBeenCalled()
 })
 
 it('creates builds while other builds work, one at a time, without closing their sessions', async () => {

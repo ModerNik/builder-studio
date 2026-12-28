@@ -3,14 +3,18 @@ import type { Settings } from '@shared/api'
 import {
   resetAllShortcutOverrides,
   resetShortcutOverride,
+  screenCommandId,
   setShortcutOverride,
   setShortcutOverrides,
   useShortcutOverrides,
   type ShortcutOverrides
 } from '@/shared/lib/commands'
 import { useSaveSettings } from '@/entities/settings/model/save'
+import { COMMAND_CATALOG } from '@/features/shortcuts/model/catalog'
 import { ShortcutsManager } from '@/features/shortcuts/ui/ShortcutsManager'
 import { ErrorNotice } from './bits'
+
+const WITHOUT_VARIANTS = COMMAND_CATALOG.filter((c) => c.id !== screenCommandId('variants'))
 
 export function Shortcuts({ settings }: { settings: Settings }): ReactElement {
   const save = useSaveSettings()
@@ -56,6 +60,7 @@ export function Shortcuts({ settings }: { settings: Settings }): ReactElement {
       <ErrorNotice error={save.error} />
       <ShortcutsManager
         overrides={overrides}
+        catalog={settings.experimental.variants ? COMMAND_CATALOG : WITHOUT_VARIANTS}
         disabled={save.isPending}
         onSetOverride={onSetOverride}
         onResetOne={onResetOne}
