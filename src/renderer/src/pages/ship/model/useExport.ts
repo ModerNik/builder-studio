@@ -157,12 +157,13 @@ export function useExport(name: string) {
       if (built.state !== 'done' || !wrote) {
         const lines = useJobs.getState().logs[built.id] ?? built.log
         const lastLine = lines.at(-1)
+        // an older engine rejects these options, and so does a build.py with its own main()
         setError(
           splitting && lines.some((line) => /unrecognized arguments:.*--subregions/.test(line))
-            ? 'Splitting into subregions requires a newer engine runtime. Turn off the split to export one region.'
+            ? 'This build’s own script or an older engine runtime can’t split into subregions. Turn off the split to export one region.'
             : format !== defaultFmt &&
                 lines.some((line) => line.includes('unrecognized arguments: --format'))
-              ? `Export format ${EXPORT_FORMAT_INFO[format].extension} requires a newer engine runtime (default ${EXPORT_FORMAT_INFO[defaultFmt].extension} is available).`
+              ? `This build’s own script or an older engine runtime can’t export ${EXPORT_FORMAT_INFO[format].extension}. Choose ${EXPORT_FORMAT_INFO[defaultFmt].extension} instead.`
               : `Build failed (exit ${built.code ?? '?'})${lastLine ? `: ${lastLine}` : ''}`
         )
         return
