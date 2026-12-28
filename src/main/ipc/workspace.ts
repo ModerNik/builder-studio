@@ -1,4 +1,5 @@
 import { app, shell } from 'electron'
+import { existsSync } from 'fs'
 import { join } from 'path'
 import { z } from 'zod'
 import {
@@ -10,19 +11,21 @@ import {
   SchematicCommitSchema,
   SchematicInspectSchema,
   SiteSaveMetaSchema,
-  ImportRequestSchema
+  ImportRequestSchema,
+  type Settings
 } from '@shared/api'
 import {
   ALL_BUILD_AREAS,
   archiveBuild,
   buildDir,
   deleteVersion,
+  draftMinecraftVersion,
   listBuilds,
   outSize,
   projectMinecraftVersion,
   renameBuild
 } from '../workspace/projects'
-import { writeAtomic } from '../workspace/paths'
+import { toolPath, writeAtomic } from '../workspace/paths'
 import { getSettings, projectSettings, pythonEnv, resolved } from '../app/settings'
 import { MINECRAFT_VERSIONS } from '@shared/minecraft'
 import { savesDirs } from '../workspace/site'
@@ -215,12 +218,19 @@ export function registerWorkspace(ctx: IpcContext, handle: Handle): void {
   })
   handle('builds:outSize', z.string(), (name) => outSize(resolved().workspace, name))
   handle('jobs:run', JobSpecSchema, async (spec) => {
-    const s = projectSettings(spec.build)
+    // a saved version keeps the Minecraft version it was made for, even after the project moved on
+    const target = (): Settings =>
+      spec.version
+        ? resolved(getSettings(), draftMinecraftVersion(resolved().workspace, spec.version))
+        : projectSettings(spec.build)
+    const s = target()
+    if (spec.version && !existsSync(toolPath(s.workspace, spec.version)))
+      throw new Error('This version no longer exists. Choose another one.')
     if (await hasSchematicParts(s.workspace, spec.build))
       await requireSchematicEngine(s, pythonEnv(s))
     if (s.workspace !== resolved().workspace || s.python !== resolved().python)
       throw new Error('Settings changed. Start the job again.')
-    if (s.minecraftVersion !== projectSettings(spec.build).minecraftVersion)
+    if (s.minecraftVersion !== target().minecraftVersion)
       throw new Error('The project Minecraft version changed. Start the job again.')
     workspaceReady()
     return jobs.run(spec, s)

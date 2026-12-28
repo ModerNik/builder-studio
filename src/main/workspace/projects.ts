@@ -5,6 +5,7 @@ import { setTimeout as sleep } from 'timers/promises'
 import {
   ProjectMetaSchema,
   ProjectNameSchema,
+  VERSION_PATH,
   type BuildChange,
   type BuildChangeArea,
   type BuildChangeEventKind,
@@ -14,7 +15,7 @@ import {
 } from '@shared/api'
 import { normalizeProjectName } from '@shared/project-name'
 import { DEFAULT_MINECRAFT_VERSION, isMinecraftVersion } from '@shared/minecraft'
-import { isMissing, toolPath, under, VERSION_PATH, writeAtomic } from './paths'
+import { isMissing, toolPath, under, writeAtomic } from './paths'
 
 const PROJECT_META_FILE = 'project.json'
 const ISO_VIEWS = ['preview.png', 'iso_se.png', 'iso_sw.png', 'iso_ne.png', 'iso_nw.png'] as const

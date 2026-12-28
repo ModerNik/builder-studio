@@ -86,10 +86,13 @@ export function lastOf(job: Job | undefined): {
   }
 }
 
-export const PART_LABEL: Record<Job['spec']['part'], string> = {
+const PART_LABEL: Record<Job['spec']['part'], string> = {
   proto: 'Draft generation',
   check: 'Build check',
   full: 'Full build'
 }
+
+export const jobLabel = (spec: Job['spec']): string =>
+  spec.version ? 'Version export' : PART_LABEL[spec.part]
 
 export const cancelJob = (id: number): void => void studio.jobs.cancel(id)

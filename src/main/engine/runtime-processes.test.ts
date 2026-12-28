@@ -1,7 +1,7 @@
 import { EventEmitter } from 'events'
 import { join, resolve } from 'path'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { MAX_JOB_LOG, SettingsSchema, type Settings } from '@shared/api'
+import { JobSpecSchema, MAX_JOB_LOG, SettingsSchema, type Settings } from '@shared/api'
 import { resolveLocations, runtimeEnv } from '../app/locations'
 import { JobService } from './jobs'
 
@@ -81,6 +81,20 @@ it('runs jobs in the workspace with the shared environment and stages shipping i
     '--format',
     'schem'
   ])
+  const version = 'builds/starter/out/v1.litematic'
+  jobs.run({ build: 'starter', part: 'full', ship: true, version, format: 'schem' })
+  const [flag, , ...rest] = mock.spawn.mock.calls[2][1]
+  expect([flag, ...rest]).toEqual(['-c', version, 'schem', 'null'])
+  expect(jobs.list()[0].staging).toContain(join(mock.settings!.cache, 'ship'))
+})
+
+it('accepts only a saved version of the same build, and only for an export', () => {
+  const job = { build: 'starter', part: 'full', ship: true }
+  const ok = (extra: object): boolean => JobSpecSchema.safeParse({ ...job, ...extra }).success
+  expect(ok({ version: 'builds/starter/out/v1.litematic' })).toBe(true)
+  expect(ok({ version: 'builds/other/out/v1.litematic' })).toBe(false)
+  expect(ok({ version: 'builds/starter/out/../v1.litematic' })).toBe(false)
+  expect(ok({ version: 'builds/starter/out/v1.litematic', ship: undefined })).toBe(false)
 })
 
 it('batches job log lines, in order with events, and keeps the last MAX_JOB_LOG lines', () => {

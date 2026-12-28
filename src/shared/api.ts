@@ -297,6 +297,9 @@ export const SchematicInspectionSchema = z.object({
 export type SchematicInspection = z.infer<typeof SchematicInspectionSchema> & { baseUrl: string }
 export type SchematicCommit = z.infer<typeof SchematicCommitSchema>
 
+/** Repo-relative `.litematic` draft/version path; captures [build, stem]. */
+export const VERSION_PATH = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/([\w.-]+)\.litematic$/
+
 export const JobSpecSchema = z
   .object({
     part: z.enum(['proto', 'check', 'full']),
@@ -319,9 +322,15 @@ export const JobSpecSchema = z
     // full .litematic: one subregion per group of parts; {part: subregion} moves parts out of their automatic group
     subregions: z.record(z.string(), z.string().trim().min(1)).optional(),
     ship: z.boolean().optional(), // full: finalize into a staging folder, not the game's (ship:finalize copies it)
+    // ship: export this saved out/<stem>.litematic as it is instead of running build.py
+    version: z.string().regex(VERSION_PATH).optional(),
     noRender: z.boolean().optional()
   })
   .refine((s) => !s.noRender || s.part !== 'check', 'Only draft and full builds support no preview')
+  .refine(
+    (s) => !s.version || (s.ship && VERSION_PATH.exec(s.version)?.[1] === s.build),
+    'Only a saved version of this build can be exported'
+  )
 export type JobSpec = z.infer<typeof JobSpecSchema>
 
 const Xyz = Int3Schema
@@ -463,7 +472,7 @@ export type McbEvent =
     }
   | { v: number; event: 'sheet'; path: string }
   | { v: number; event: 'bill'; total: number; top: [string, number][] }
-  | { v: number; event: 'copied'; path: string }
+  | { v: number; event: 'copied'; path: string; shape?: [number, number, number] } // shape: `version` exports only
   | { v: number; event: 'done'; seconds: number }
 
 export type JobState = 'running' | 'done' | 'failed' | 'canceled'

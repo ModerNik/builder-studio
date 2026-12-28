@@ -12,6 +12,9 @@ export const EXPORT_STAGES: Stage[] = [
   { id: 'save', label: 'Saving to your folder' }
 ]
 
+/** A saved version is only converted and copied. */
+export const VERSION_STAGES = EXPORT_STAGES.filter((s) => s.id === 'write' || s.id === 'save')
+
 export function exceedsVanillaStructureLimit(
   format: ExportFormat,
   shape: readonly number[] | undefined
@@ -23,7 +26,7 @@ export function exportResultsRows(input: {
   file: string
   format: ExportFormat
   shape: readonly number[]
-  paste: readonly number[]
+  paste?: readonly number[]
   exportedTo: string
 }): [string, string][] {
   const fmt = EXPORT_FORMAT_INFO[input.format]
@@ -31,7 +34,7 @@ export function exportResultsRows(input: {
     ['File', input.file],
     ['Format', `${fmt.extension} (${fmt.label})`],
     ['Shape', input.shape.join(' × ')],
-    ['Paste at', input.paste.join(', ')],
+    ...(input.paste ? [['Paste at', input.paste.join(', ')] as [string, string]] : []),
     ['Exported to', input.exportedTo]
   ]
 }

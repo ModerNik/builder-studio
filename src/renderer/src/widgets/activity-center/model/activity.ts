@@ -278,7 +278,7 @@ export function collectActivities(input: ActivitySourcesInput): ActivitySummary 
       id,
       kind: 'job',
       status: job.state,
-      title: JOB_PART_LABEL[job.spec.part],
+      title: job.spec.version ? 'Version export' : JOB_PART_LABEL[job.spec.part],
       subtitle:
         job.state === 'running'
           ? progress?.label

@@ -21,7 +21,7 @@ import {
 } from 'lucide-react'
 import type { WorkbenchPanel } from '@/widgets/workbench-shell/ui/Dock'
 import { deleteVersion, useReportWorkspace } from '../model/actions'
-import { cancelJob, lastOf, PART_LABEL, useJobs } from '@/entities/job/model/jobs'
+import { cancelJob, lastOf, jobLabel, useJobs } from '@/entities/job/model/jobs'
 import { useAvailability } from '@/entities/availability/model/availability'
 import {
   clearShow,
@@ -627,7 +627,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         }
       />
       <StopJob
-        what={job ? PART_LABEL[job.spec.part] : 'Build'}
+        what={job ? jobLabel(job.spec) : 'Build'}
         open={stopAsk && running}
         onOpenChange={setStopAsk}
         onStop={() => job && cancelJob(job.id)}
