@@ -1,8 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { create } from 'zustand'
-import { type BridgeMethods, type LinterSettings } from '@shared/api'
-import { DEFAULT_LINTER_SETTINGS } from '@shared/constants'
+import {
+  type BillResult,
+  type BridgeMethods,
+  type LinterSettings,
+  type LintRule
+} from '@shared/api'
+import { DEFAULT_LINTER_SETTINGS, LINT_RULES } from '@shared/constants'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 import type { Cell, Marker, ViewerOverlayFile } from '@/entities/viewer/ui/BuildViewer'
 import { partsCall } from '@/entities/parts/model/parts-progress'
@@ -11,11 +16,11 @@ import { queryClient, studio } from '@/shared/api/studio'
 import { buildUrl } from '@/shared/lib/urls'
 import { useMinecraftPack } from '@/entities/settings/model/settings'
 import { cssColor } from '@/shared/lib/theme'
-import { hasEnabledLintRule } from '@/shared/lib/format'
+import { hasEnabledLintRule, isLintRuleEnabled } from '@/shared/lib/format'
 import {
-  AUTO_LINT_BYTES,
   CHECK_COLORS,
   locatableChecks,
+  shouldAutoAnalyze,
   type BuildVersion
 } from '@/entities/build/model/workspace'
 
@@ -28,6 +33,71 @@ type Bridged<M extends keyof BridgeMethods> = {
 export const useFps = create(() => ({ fps: 0 }))
 export const setFps = (fps: number): void => useFps.setState({ fps })
 
+/** Runs `bridge:call('lint')`, passing `rules` when narrowed and falling back on older engines that reject it. */
+export async function callLint(
+  call: typeof studio.bridge.call,
+  opts: {
+    path: string
+    anchor?: 'edges'
+    dark: boolean
+    enabledRules: readonly LintRule[]
+    minecraftVersion?: string
+  }
+): Promise<BridgeMethods['lint']['result']> {
+  const baseParams = { path: opts.path, n: 25, anchor: opts.anchor, dark: opts.dark }
+  if (opts.enabledRules.length < LINT_RULES.length) {
+    try {
+      return await call(
+        'lint',
+        { ...baseParams, rules: [...opts.enabledRules] },
+        undefined,
+        opts.minecraftVersion
+      )
+    } catch (e) {
+      if (!(e instanceof Error) || !/bad_params[\s\S]*rules/i.test(e.message)) throw e
+    }
+  }
+  return call('lint', baseParams, undefined, opts.minecraftVersion)
+}
+
+export function analysisTriggers(opts: {
+  version: BuildVersion | null
+  engine: boolean
+  editorTab?: 'edit' | 'parts' | 'checks' | 'materials'
+  viewerMounted: boolean
+  hasPack: boolean
+  viewerFailed: boolean
+  dims?: Cell | null
+  viewerBill?: BillResult | null
+  forced: boolean
+  partsView: boolean
+  hasSelection: boolean
+}): {
+  expectViewer: boolean
+  waitingForDims: boolean
+  auto: boolean
+  wantParts: boolean
+  wantBridgeBill: boolean
+} {
+  const expectViewer = !!opts.version && opts.viewerMounted && opts.hasPack && !opts.viewerFailed
+  const waitingForDims = expectViewer && !opts.dims && !opts.forced
+  const auto =
+    !!opts.version &&
+    (opts.forced || (!waitingForDims && shouldAutoAnalyze(opts.version.size, opts.dims)))
+  const wantParts =
+    opts.editorTab === undefined ||
+    opts.editorTab === 'parts' ||
+    opts.partsView ||
+    opts.hasSelection
+  const wantBridgeBill =
+    !opts.viewerBill &&
+    !expectViewer &&
+    (opts.editorTab === undefined || opts.editorTab === 'materials') &&
+    auto &&
+    opts.engine
+  return { expectViewer, waitingForDims, auto, wantParts, wantBridgeBill }
+}
+
 /** Selected parts are tracked by name so the selection carries over across versions. */
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- VersionAnalysis below is this inferred shape
 export function useVersionAnalysis({
@@ -36,7 +106,12 @@ export function useVersionAnalysis({
   jobCounts,
   anchor,
   theme,
-  linter = DEFAULT_LINTER_SETTINGS
+  linter = DEFAULT_LINTER_SETTINGS,
+  editorTab,
+  viewerMounted = false,
+  dims,
+  viewerBill,
+  viewerFailed = false
 }: {
   version: BuildVersion | null
   engine: boolean
@@ -46,6 +121,13 @@ export function useVersionAnalysis({
   /** Read the marker colors again when it changes. */
   theme: string
   linter?: LinterSettings
+  editorTab?: 'edit' | 'parts' | 'checks' | 'materials'
+  viewerMounted?: boolean
+  /** Unpacked dimensions from the 3D viewer once loaded. */
+  dims?: Cell | null
+  /** Material counts computed directly from the 3D viewer's parsed schematic. */
+  viewerBill?: BillResult | null
+  viewerFailed?: boolean
 }) {
   const source = version ? buildUrl(version.path, Math.round(version.mtime)) : null
   const minecraftVersion = version
@@ -54,38 +136,6 @@ export function useVersionAnalysis({
   const pack = useMinecraftPack(minecraftVersion)
   const [force, setForce] = useState<string | null>(null)
   const [highlightChecks, setHighlightChecks] = useState(false)
-  const auto = !!version && (version.size < AUTO_LINT_BYTES || force === source)
-  const lintActive = linter.enabled && hasEnabledLintRule(linter.rules)
-  const wantDark = linter.rules.dark
-  // Parts has its own serial worker so lint cannot delay selection.
-  const canParts = !!version?.parts && engine
-  const key = [version?.path, version?.mtime, minecraftVersion]
-  const progressKey = (kind: string, subset?: string[]): string =>
-    JSON.stringify([kind, ...key, subset])
-  const parts = useQuery({
-    queryKey: ['parts', ...key],
-    queryFn: () =>
-      partsCall(progressKey('parts'), 'parts', { path: version!.path }, minecraftVersion),
-    enabled: canParts
-  })
-  const lint = useQuery({
-    queryKey: ['lint', ...key, anchor, wantDark],
-    queryFn: () =>
-      studio.bridge.call(
-        'lint',
-        { path: version!.path, n: 25, anchor, dark: wantDark },
-        undefined,
-        minecraftVersion
-      ),
-    enabled: lintActive && auto && engine
-  })
-  const bill = useQuery({
-    queryKey: ['bill', ...key],
-    queryFn: () =>
-      studio.bridge.call('bill', { path: version!.path, top: 100000 }, undefined, minecraftVersion),
-    enabled: auto && engine
-  })
-
   const [selected, selectParts] = useState<string[]>([])
   const selectionRevision = useRef(0)
   const pickQueue = useRef(Promise.resolve())
@@ -95,6 +145,64 @@ export function useVersionAnalysis({
   }
   const [partsView, setPartsView] = useState(false)
   const [isolateOn, setIsolate] = useState(false)
+  const { expectViewer, waitingForDims, auto, wantParts, wantBridgeBill } = analysisTriggers({
+    version,
+    engine,
+    editorTab,
+    viewerMounted,
+    hasPack: !pack.error && (!!pack.data || pack.isLoading),
+    viewerFailed,
+    dims,
+    viewerBill,
+    forced: force === source,
+    partsView,
+    hasSelection: selected.length > 0
+  })
+  const lintActive = linter.enabled && hasEnabledLintRule(linter.rules)
+  const wantDark = linter.rules.dark
+  const enabledRules = useMemo(
+    () => LINT_RULES.filter((r) => isLintRuleEnabled(r, linter.rules)),
+    [linter.rules]
+  )
+  // Parts has its own serial worker so lint cannot delay selection; defer loading until Parts is used.
+  const canParts = !!version?.parts && engine
+  const key = [version?.path, version?.mtime, minecraftVersion]
+  const progressKey = (kind: string, subset?: string[]): string =>
+    JSON.stringify([kind, ...key, subset])
+
+  const parts = useQuery({
+    queryKey: ['parts', ...key],
+    queryFn: () =>
+      partsCall(progressKey('parts'), 'parts', { path: version!.path }, minecraftVersion),
+    enabled: canParts && wantParts
+  })
+  const lint = useQuery({
+    queryKey: ['lint', ...key, anchor, wantDark, enabledRules],
+    queryFn: () =>
+      callLint(studio.bridge.call, {
+        path: version!.path,
+        anchor,
+        dark: wantDark,
+        enabledRules,
+        minecraftVersion
+      }),
+    enabled: lintActive && auto && engine
+  })
+  const bridgeBill = useQuery({
+    queryKey: ['bill', ...key],
+    queryFn: () =>
+      studio.bridge.call('bill', { path: version!.path, top: 100000 }, undefined, minecraftVersion),
+    enabled: wantBridgeBill
+  })
+  const bill = viewerBill
+    ? { data: viewerBill, isFetching: false, error: null as Error | null }
+    : expectViewer
+      ? { data: undefined as BillResult | undefined, isFetching: true, error: null as Error | null }
+      : {
+          data: bridgeBill.data,
+          isFetching: bridgeBill.isFetching,
+          error: bridgeBill.error
+        }
   const partList = parts.data?.parts ?? null
   const chosen = useMemo(
     () => (partList ?? []).filter((p) => selected.includes(p.name)),
@@ -102,6 +210,8 @@ export function useVersionAnalysis({
   )
   const names = useMemo(() => chosen.map((p) => p.name), [chosen])
   if (isolateOn && partList && !names.length) setIsolate(false) // the next pick shouldn't hide the build
+  if (partsView && (!canParts || (parts.isFetched && !parts.error && !partList?.length)))
+    setPartsView(false)
   const isolating = isolateOn && names.length > 0
   const selectionKey = JSON.stringify([source, names])
   const [settledSelection, settleSelection] = useState(selectionKey)
@@ -189,11 +299,14 @@ export function useVersionAnalysis({
     })
   const partsBusy =
     canParts &&
-    ((names.length > 0 && (!settled || (partsView ? isoColors.isFetching : partFile.isFetching))) ||
+    (((partsView || selected.length > 0) && parts.isFetching) ||
+      (names.length > 0 &&
+        (!settled || (partsView ? isoColors.isFetching : partFile.isFetching))) ||
       (partsView && !isolating && colors.isFetching))
-  const partsFailed = !!(partsView
-    ? isoColors.error || (!isolating && colors.error)
-    : partFile.error)
+  const partsFailed = !!(
+    ((partsView || selected.length > 0) && parts.error) ||
+    (partsView ? isoColors.error || (!isolating && colors.error) : partFile.error)
+  )
   const complete =
     !partsBusy &&
     !partsFailed &&
@@ -260,6 +373,9 @@ export function useVersionAnalysis({
     packLoading: pack.isLoading,
     packError: pack.error,
     auto,
+    waitingForDims,
+    dims: dims ?? null,
+    canParts,
     analyze: () => setForce(source),
     highlightChecks,
     setHighlightChecks,

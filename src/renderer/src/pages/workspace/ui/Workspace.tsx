@@ -45,6 +45,7 @@ import {
   useRegisterScreenPanels
 } from '@/widgets/workbench-shell/model/screenPanels'
 import { useResolvedTheme } from '@/shared/lib/theme'
+import { buildUrl } from '@/shared/lib/urls'
 import { useVersionAnalysis } from '@/pages/workspace/model/analysis'
 import type { Cell, ViewerStats } from '@/entities/viewer/ui/BuildViewer'
 import type { ViewName } from '@/entities/viewer/model/look'
@@ -169,7 +170,9 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
     [editorPanel.content, activityPanel.content]
   )
   useRegisterScreenPanels(panels)
-  const height = stats.dims?.[1] ?? 0
+  const versionSource = version ? buildUrl(version.path, Math.round(version.mtime)) : null
+  const versionStats = stats.src === versionSource ? stats : EMPTY_STATS
+  const height = versionStats.dims?.[1] ?? 0
 
   const wrote = lastOf(job).wrote?.path
   const [previousWrite, setPreviousWrite] = useState(wrote)
@@ -200,13 +203,19 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
   const theme = useResolvedTheme()
   const linter = settings?.linter ?? DEFAULT_LINTER_SETTINGS
   const saveSettings = useSaveSettings()
+  const viewerMounted = !buildError && !isLoading && !!build && !!version
   const a = useVersionAnalysis({
     version,
     engine,
     jobCounts,
     anchor: writer?.spec.sx != null ? 'edges' : undefined,
     theme,
-    linter
+    linter,
+    editorTab,
+    viewerMounted,
+    dims: versionStats.dims,
+    viewerBill: versionStats.bill ?? null,
+    viewerFailed: !!versionStats.error
   })
   const { setSelected } = a
   useEffect(() => {
@@ -580,7 +589,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         </div>
       </div>
       {editorPanel.portal(editor)}
-      {activityPanel.portal(<ActivityPane job={job} stats={stats} />)}
+      {activityPanel.portal(<ActivityPane job={job} stats={versionStats} />)}
       <DraftSettings
         open={draftOpen}
         onOpenChange={setDraftOpen}

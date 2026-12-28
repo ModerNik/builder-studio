@@ -182,8 +182,10 @@ export function Editor({
           </div>
         ) : !engine ? (
           <SetupHint text="Build checks need the build tools." section="tools" />
+        ) : version && a.waitingForDims ? (
+          <LoadingState label="Reading build dimensions" rows={4} />
         ) : version && !a.auto ? (
-          <AnalysisRequest size={version.size} onRun={a.analyze} />
+          <AnalysisRequest size={version.size} dims={a.dims} kind="checks" onRun={a.analyze} />
         ) : (
           <ChecksList
             a={a}
@@ -202,16 +204,16 @@ export function Editor({
             </span>
           )}
         </PaneHead>
-        {!engine ? (
-          <SetupHint text="Counting materials needs the build tools." section="tools" />
-        ) : version && !a.auto ? (
-          <AnalysisRequest size={version.size} onRun={a.analyze} />
+        {a.bill.data ? (
+          <Materials states={a.bill.data.top} />
         ) : a.bill.isFetching ? (
           <LoadingState label="Counting materials" rows={6} />
         ) : a.bill.error ? (
           <ErrorState title="Materials could not be counted." error={a.bill.error} />
-        ) : a.bill.data ? (
-          <Materials states={a.bill.data.top} />
+        ) : !engine ? (
+          <SetupHint text="Counting materials needs the build tools." section="tools" />
+        ) : version && !a.auto ? (
+          <AnalysisRequest size={version.size} dims={a.dims} kind="materials" onRun={a.analyze} />
         ) : (
           <p className="text-fg-secondary">Select a version to see its materials.</p>
         )}
@@ -279,12 +281,25 @@ export function SetupHint({ text, section }: { text: string; section: Section })
   )
 }
 
-function AnalysisRequest({ size, onRun }: { size: number; onRun: () => void }): ReactElement {
+function AnalysisRequest({
+  size,
+  dims,
+  kind = 'checks',
+  onRun
+}: {
+  size: number
+  dims?: Cell | null
+  kind?: 'checks' | 'materials'
+  onRun: () => void
+}): ReactElement {
+  const detail = dims
+    ? `${dims[0]} × ${dims[1]} × ${dims[2]} (${((dims[0] * dims[1] * dims[2]) / 1e6).toFixed(1)}M cells)`
+    : `${(size / 1e6).toFixed(1)} MB`
+  const action = kind === 'materials' ? 'Counting materials' : 'Running checks'
   return (
     <div className="space-y-3">
       <p className="text-fg-secondary">
-        This is a large file ({(size / 1e6).toFixed(1)} MB). Checking it and counting materials may
-        take a while.
+        This is a large build ({detail}). {action} may take a while.
       </p>
       <Button variant="outline" onClick={onRun}>
         Analyze this version

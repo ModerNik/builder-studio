@@ -171,7 +171,7 @@ export function Stage3D({
         />
       )}
       {a.pack && edit.hud && <ToolHud {...edit.hud} />}
-      {(!!a.partList?.length || a.parts.isFetching) && (
+      {a.canParts && (!a.parts.isFetched || !!a.partList?.length || a.partsFailed) && (
         // pointer-events-none: clicks between the overlays reach the build
         <div className="pointer-events-none absolute top-(--viewer-inset) right-[calc(var(--viewer-gizmo-size)+2*var(--viewer-inset))] left-[calc(var(--viewer-inset)+var(--viewer-rail-size))] z-floating flex flex-wrap items-center gap-1.5 *:pointer-events-auto">
           <PartsToolbar

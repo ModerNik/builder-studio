@@ -15,8 +15,15 @@ import { fetchImageBytes } from '@/shared/lib/image-clipboard'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 export { errorMessage as errorText } from '@/shared/ui/feedback/errors'
 
-/** Files over this size are checked and counted only when asked: the bridge reads the whole array. */
+/** Files over this size are checked only when asked when dimensions are not yet known. */
 export const AUTO_LINT_BYTES = 512 * 1024
+/** Unpacked builds over this many cells are checked only when asked, even if gzipped small. */
+export const AUTO_LINT_CELLS = 10_000_000
+
+export function shouldAutoAnalyze(size: number, dims?: readonly number[] | null): boolean {
+  if (dims && dims.length === 3) return dims[0] * dims[1] * dims[2] <= AUTO_LINT_CELLS
+  return size < AUTO_LINT_BYTES
+}
 
 export type BuildVersion = {
   path: string
