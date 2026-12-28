@@ -2,6 +2,7 @@ import { useState, type ReactElement, type ReactNode } from 'react'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import {
   ArrowDownToLine,
+  BrickWall,
   Compass,
   FolderOpen,
   Globe,
@@ -557,6 +558,24 @@ function Location({ name }: { name: string }): ReactElement {
                 <Sun />
               </Toggle>
             </Tip>
+
+            {loc.dimension === 'nether' && (
+              <Tip
+                side="bottom"
+                label={
+                  loc.netherRoof ? 'Hide bedrock roof and above' : 'Show bedrock roof and above'
+                }
+              >
+                <Toggle
+                  size="sm"
+                  aria-label="Bedrock roof and above"
+                  pressed={loc.netherRoof}
+                  onPressedChange={loc.setNetherRoof}
+                >
+                  <BrickWall />
+                </Toggle>
+              </Tip>
+            )}
 
             <Tip side="bottom" label={loc.locked ? 'Unlock position' : 'Lock position'}>
               <Toggle

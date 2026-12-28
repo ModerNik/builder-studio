@@ -49,6 +49,7 @@ export interface FlyTarget {
   seq: number
 }
 
+const NETHER_ROOF_TOP = 128
 const DEFAULT_ORIENTATION: Orientation = [0, 0, 0, 1]
 
 interface MiniEmitter<T> {
@@ -353,6 +354,8 @@ export function WorldMapViewport({
 
   useEffect(() => {
     streamerRef.current?.setSource(source)
+    // from below, the roof hides everything
+    sceneRef.current?.setTargetFloor(source?.roof ? NETHER_ROOF_TOP : -Infinity)
   }, [source])
 
   useEffect(() => {

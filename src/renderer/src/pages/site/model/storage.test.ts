@@ -51,6 +51,7 @@ describe('Location site state persistence', () => {
       versionPath: 'builds/keep/out/v3.litematic',
       cameraMode: 'iso',
       lighting: 'game',
+      netherRoof: true,
       areaBox: [-20, -10, 40, 50],
       origin: [12, 69, -4],
       rotation: 270,

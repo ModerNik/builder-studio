@@ -105,10 +105,15 @@ export class WorldWorkerPool {
     rx: number,
     rz: number,
     cacheRoot: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    roof = false
   ): Promise<Uint8Array | null> {
     const shard = regionShard(worldPath, dim, rx, rz, this.poolSize)
-    return this.enqueue(shard, { kind: 'lowres', worldPath, dim, x: rx, z: rz, cacheRoot }, signal)
+    return this.enqueue(
+      shard,
+      { kind: 'lowres', worldPath, dim, x: rx, z: rz, cacheRoot, roof },
+      signal
+    )
   }
 
   readHires(
@@ -117,10 +122,15 @@ export class WorldWorkerPool {
     cx: number,
     cz: number,
     cacheRoot: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    roof = false
   ): Promise<Uint8Array | null> {
     const shard = regionShard(worldPath, dim, cx >> 5, cz >> 5, this.poolSize)
-    return this.enqueue(shard, { kind: 'hires', worldPath, dim, x: cx, z: cz, cacheRoot }, signal)
+    return this.enqueue(
+      shard,
+      { kind: 'hires', worldPath, dim, x: cx, z: cz, cacheRoot, roof },
+      signal
+    )
   }
 
   private enqueue(
