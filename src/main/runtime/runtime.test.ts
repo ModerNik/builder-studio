@@ -144,7 +144,11 @@ async function setup() {
 it.skipIf(process.platform !== 'win32')(
   'compresses only managed tool folders and keeps their files readable',
   async () => {
-    const root = await mkdtemp(join(tmpdir(), 'studio tools среда '))
+    // Release CI points TEMP at the runner's D: scratch drive, which on Windows Server lacks WOF
+    // compression; LOCALAPPDATA\Temp stays on the OS volume where managed tools actually live.
+    const tempBase = process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'Temp') : tmpdir()
+    await mkdir(tempBase, { recursive: true })
+    const root = await mkdtemp(join(tempBase, 'studio tools среда '))
     roots.push(root)
     const text = 'import numpy\n'.repeat(40_000)
     const files = [`engine-${randomUUID()}/Lib`, 'browser-aB3dE6', 'my-tools'].map((dir) =>
