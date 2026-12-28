@@ -41,6 +41,7 @@ function Export({ name }: { name: string }): ReactElement {
     setSplit,
     tagged,
     parts,
+    unassigned,
     exportDir,
     isCustomDir,
     pickExportDir,
@@ -117,13 +118,20 @@ function Export({ name }: { name: string }): ReactElement {
                 )}
                 <Button
                   variant="primary"
-                  disabled={busy || !exportDir}
+                  disabled={busy || !exportDir || unassigned > 0}
+                  aria-describedby={unassigned ? 'export-blocked' : undefined}
                   onClick={() => void exportBuild()}
                 >
                   <Rocket aria-hidden="true" />
                   {outcome ? 'Export again' : 'Export build'}
                 </Button>
               </div>
+              {unassigned > 0 && (
+                <p id="export-blocked" className="mt-3 text-sm text-warning-text">
+                  {unassigned === 1 ? '1 part has' : `${unassigned} parts have`} no subregion.
+                  Assign every part under Options to export.
+                </p>
+              )}
               <CollapsibleContent className="mt-4 flex flex-col gap-4 border-t border-border-subtle pt-4">
                 <div className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -198,8 +206,8 @@ function Export({ name }: { name: string }): ReactElement {
                       ) : (
                         <Subregions
                           parts={parts.data.parts}
-                          moved={split.moved}
-                          onMoved={(moved) => setSplit({ ...split, moved })}
+                          split={split}
+                          onSplit={setSplit}
                           disabled={busy}
                         />
                       ))}
