@@ -1,6 +1,6 @@
 import { PartsProgress } from '@/entities/parts/ui/PartsProgress'
 import { useState, type ReactElement } from 'react'
-import { RotateCw } from 'lucide-react'
+import { Drone, RotateCw } from 'lucide-react'
 import {
   ViewerStage,
   ViewerStatusToast,
@@ -14,7 +14,11 @@ import { PinMarker } from '@/entities/viewer/ui/PinMarker'
 import { ToolHud } from '@/widgets/block-editor/ui/ToolHud'
 import { ToolRail } from '@/widgets/block-editor/ui/ToolRail'
 import type { ToolId } from '@/entities/block-edit/model/edit'
+import { flightSpeed, FREE_CAMERA_HINT } from '@/entities/viewer/lib/free-camera'
+import { ViewerOverlay } from '@/entities/viewer/ui/ViewerOverlay'
+import { Tip } from '@/shared/ui/common/Tip'
 import { Button } from '@/shared/ui/primitives/button'
+import { Toggle } from '@/shared/ui/primitives/toggle'
 import { BridgeSketch } from './shell-demo/WorkspaceCanvas'
 import { anglesOf, orbit, orient } from './shell-demo/data'
 import { Specimen } from './shell-demo/Specimen'
@@ -28,6 +32,8 @@ export default function ViewerOverlaysDemo(): ReactElement {
   const [colorBy, setColorBy] = useState<ColorBy>('blocks')
   const [isolate, setIsolate] = useState(false)
   const [selected, setSelected] = useState(0)
+  const [flying, setFlying] = useState(true)
+  const [speed, setSpeed] = useState({ text: null as string | null, at: 0 })
   const [tool, setTool] = useState<ToolId>('place')
   const [edits, setEdits] = useState({ made: 3, cursor: 2 })
   return (
@@ -141,6 +147,46 @@ export default function ViewerOverlaysDemo(): ReactElement {
             summary="12 4 7 · oak_stairs[facing=north,half=bottom]"
             keys={[{ keys: ['Del'], label: 'erase' }]}
           />
+        </ViewerStage>
+      </Specimen>
+      <Specimen
+        label="Free camera: the Workspace toolbar's toggle and the Render Studio's button. On the view, the wheel announces the flight speed."
+        className="h-40 w-[30rem] max-w-full p-0"
+      >
+        <ViewerStage aria-label="3D view with the free camera">
+          <div className="absolute inset-x-(--viewer-inset) bottom-(--viewer-inset) z-floating flex items-center justify-center gap-3">
+            <ViewerOverlay className="flex items-center gap-1 px-1.5 py-1">
+              <Tip label={`Free camera: ${FREE_CAMERA_HINT}`}>
+                <Toggle
+                  size="sm"
+                  aria-label="Free camera"
+                  pressed={flying}
+                  onPressedChange={setFlying}
+                >
+                  <Drone aria-hidden="true" />
+                </Toggle>
+              </Tip>
+              <Tip label={`Free camera: ${FREE_CAMERA_HINT}`}>
+                <Button
+                  size="xs"
+                  variant={flying ? 'secondary' : 'ghost'}
+                  aria-label="Free camera"
+                  aria-pressed={flying}
+                  onClick={() => setFlying(!flying)}
+                >
+                  <Drone aria-hidden="true" />
+                </Button>
+              </Tip>
+            </ViewerOverlay>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setSpeed({ text: flightSpeed(12), at: Date.now() })}
+            >
+              Turn the wheel
+            </Button>
+          </div>
+          <ViewerStatusToast message={speed.text} at={speed.at} />
         </ViewerStage>
       </Specimen>
       <Specimen label="Parts generation: measured stage and unknown duration">

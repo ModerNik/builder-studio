@@ -188,6 +188,9 @@ export class SchematicObject {
   }
 }
 
+/** Closer to the center than this, a camera counts as inside a build of that radius. */
+const insideRadius = (radius: number): number => Math.max(radius, 1) * 1.2 + 5
+
 export function computeClipPlanes(
   projection: Projection,
   distToCenter: number,
@@ -211,6 +214,19 @@ export function computeClipPlanes(
   const far = Math.max(200, reach + safeR * 2.5, near * 20)
   return { near, far }
 }
+
+export interface CameraState {
+  projection: Projection
+  position: [number, number, number]
+  target: [number, number, number]
+  zoom: number
+  orthoTop: number
+  orthoNear: number
+  orthoFar: number
+  fov: number
+}
+
+const FLY_REACH = 8 // blocks
 
 export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
   readonly perspective = new THREE.PerspectiveCamera(60, 1, 0.05, 5000)
@@ -237,6 +253,23 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
   }
   get target(): THREE.Vector3 {
     return this.controls.target
+  }
+  /** Of the sphere around the build. */
+  get radius(): number {
+    return this.bounds?.radius ?? 1
+  }
+  get state(): CameraState {
+    const cam = this.active
+    return {
+      projection: this.projection,
+      position: cam.position.toArray(),
+      target: this.target.toArray(),
+      zoom: cam instanceof THREE.OrthographicCamera ? cam.zoom : 1,
+      orthoTop: this.ortho.top,
+      orthoNear: this.ortho.near,
+      orthoFar: this.ortho.far,
+      fov: this.perspective.fov
+    }
   }
   setBounds(box: THREE.Box3): void {
     if (box.isEmpty()) {
@@ -361,6 +394,23 @@ export class CameraManager extends THREE.EventDispatcher<{ change: object }> {
     this.active.lookAt(this.target)
     this.controls.update()
     this.changed()
+  }
+  /** Move by `move` and turn on the spot: `yaw` turns right, `pitch` looks up. */
+  fly(move: THREE.Vector3, yaw = 0, pitch = 0): void {
+    const s = new THREE.Spherical().setFromVector3(
+      this.active.getWorldDirection(new THREE.Vector3())
+    )
+    s.theta -= yaw
+    s.phi = THREE.MathUtils.clamp(s.phi - pitch, 0.01, Math.PI - 0.01)
+    const dir = new THREE.Vector3().setFromSpherical(s)
+    const pos = this.active.position.clone().add(move)
+    // The target stays ahead for orbiting: level with the build from outside, close by from inside, where
+    // the near plane shrinks with its distance.
+    const toCenter = (this.bounds?.center ?? pos).clone().sub(pos)
+    const inside = toCenter.length() <= insideRadius(this.radius)
+    const reach = inside ? FLY_REACH : Math.max(FLY_REACH, toCenter.dot(dir))
+    this.active.up.set(0, 1, 0)
+    this.lookAt(pos, pos.clone().addScaledVector(dir, reach))
   }
   dispose(): void {
     this.controls.dispose()

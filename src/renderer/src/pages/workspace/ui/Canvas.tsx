@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode } from 'react'
+import { type ReactElement, type ReactNode, type Ref } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Box, FolderX, Play } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
@@ -14,7 +14,12 @@ import { setFps, type VersionAnalysis } from '@/pages/workspace/model/analysis'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 import { setPartsProgress, usePartsProgress } from '@/entities/parts/model/parts-progress'
 import { PartsProgress } from '@/entities/parts/ui/PartsProgress'
-import { BuildViewer, type Cell, type ViewerStats } from '@/entities/viewer/ui/BuildViewer'
+import {
+  BuildViewer,
+  type Cell,
+  type ViewerCamera,
+  type ViewerStats
+} from '@/entities/viewer/ui/BuildViewer'
 import type { ViewName } from '@/entities/viewer/model/look'
 import type { Section } from '@/entities/availability/model/setupIssues'
 import type { BlockEditor } from '@/widgets/block-editor/model/editor'
@@ -109,6 +114,8 @@ export function Stage3D({
   onStats,
   onAsk,
   edit,
+  freeCamera,
+  cameraRef,
   paused = false
 }: {
   a: VersionAnalysis
@@ -121,6 +128,8 @@ export function Stage3D({
   onStats: (stats: ViewerStats) => void
   onAsk: () => void
   edit: BlockEditor
+  freeCamera: boolean
+  cameraRef: Ref<ViewerCamera>
   paused?: boolean
 }): ReactElement {
   const top = Math.max(height - 1, 0)
@@ -152,6 +161,8 @@ export function Stage3D({
           onStats={onStats}
           onFps={setFps}
           shared
+          freeCamera={freeCamera}
+          cameraRef={cameraRef}
           paused={paused}
           onOverlayProgress={(key, progress) =>
             setPartsProgress(`view:${a.source}:${key}`, progress)
