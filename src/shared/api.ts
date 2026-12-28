@@ -214,6 +214,8 @@ export const SettingsSchema = z.object({
     })
     .default({ theme: 'dark', scale: 1 }),
   linter: LinterSettingsSchema.default(DEFAULT_LINTER_SETTINGS),
+  // unfinished features, each off until the user turns it on; a flag goes when its feature ships or is dropped
+  experimental: z.object({ variants: z.boolean().default(false) }).default({ variants: false }),
   shortcuts: z.record(z.string().min(1).max(128), z.string().min(1).max(64).nullable()).default({})
 })
 export type Settings = z.infer<typeof SettingsSchema>
@@ -996,6 +998,7 @@ export const SitePlacementSchema = z.object({
   versionPath: z.string().optional(),
   cameraMode: z.enum(['3d', 'iso', 'top']).optional(),
   lighting: z.enum(['sun', 'game']).optional(),
+  netherRoof: z.boolean().optional(),
   clipY: z.int32().min(0).nullable().optional(),
   ground: z
     .object({
@@ -1027,7 +1030,10 @@ export type Detected = {
 }
 
 export interface PathCheck {
-  name: Exclude<keyof Settings, 'agentAllow' | 'variantCap' | 'version' | 'importSource' | 'setup'>
+  name: Exclude<
+    keyof Settings,
+    'agentAllow' | 'variantCap' | 'experimental' | 'version' | 'importSource' | 'setup'
+  >
   path: string
   ok: boolean
 }

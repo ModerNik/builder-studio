@@ -51,9 +51,9 @@ Work with **Claude** (Claude Code account), **Codex** (ChatGPT sign-in), **Antig
 
 Compare up to four versions side by side, pick a favorite, approve finished parts so later drafts preserve them, and drop numbered pins directly on blocks or preview sheets with notes. Saving a review writes structured feedback (`round_N.json` + `DESIGN.md` gist) and sends it straight back to the assistant.
 
-### 🔀 Parallel variants
+### 🔀 Parallel variants (experimental)
 
-Explore 2 to 6 directions simultaneously from a single brief or review. Each lane runs in isolation on its own script copy, and you can send every finished variant into one Review to pick the winner.
+Off by default while it is being reworked: turn it on in **Settings → Experimental**. Explore 2 to 6 directions simultaneously from a single brief or review. Each lane runs in isolation on its own script copy, and you can send every finished variant into one Review to pick the winner.
 
 ### 🗺️ Fit builds to your world
 
@@ -109,7 +109,7 @@ Full documentation lives in [`src/renderer/src/pages/docs/content/`](src/rendere
 | [Workspace and files](src/renderer/src/pages/docs/content/workspace.md)                   | Workspace layout, build files, `DESIGN.md`, Git history, importing builds               |
 | [Building and viewing](src/renderer/src/pages/docs/content/building.md)                   | Gallery, 3D viewer, hand editor, Compare/Diff, Parts, Checks, keyboard shortcuts        |
 | [Review, design log and export](src/renderer/src/pages/docs/content/review-and-export.md) | Visual reviews, block pins, Design log, automatic 1-button Export                       |
-| [Planning tools](src/renderer/src/pages/docs/content/planning-tools.md)                   | Build location (site picker), References board, parallel Variants, Labs                 |
+| [Planning tools](src/renderer/src/pages/docs/content/planning-tools.md)                   | Build location (site picker), References board, Variants (experimental), Labs           |
 | [Providers](src/renderer/src/pages/docs/content/ai-assistant.md)                          | Claude, Codex, Antigravity, Ollama, permissions, sessions, slash commands, studio tools |
 | [External agents (MCP)](src/renderer/src/pages/docs/content/external-agents.md)           | Loopback MCP server setup for Claude Code, Codex CLI, and Claude Desktop                |
 | [Settings reference](src/renderer/src/pages/docs/content/settings.md)                     | Every Settings section, override, and `settings.json` key with its default              |

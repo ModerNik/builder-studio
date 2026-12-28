@@ -111,10 +111,11 @@ export function handleProtocols(): void {
         if (x === null || z === null) {
           return new Response('bad params', { status: 400, headers: cors })
         }
+        const roof = url.searchParams.get('roof') === '1'
         const pool = getWorldPool()
         const bytes = await (isLowres
-          ? pool.readLowres(world, dimRes.data, x, z, cache, req.signal)
-          : pool.readHires(world, dimRes.data, x, z, cache, req.signal))
+          ? pool.readLowres(world, dimRes.data, x, z, cache, req.signal, roof)
+          : pool.readHires(world, dimRes.data, x, z, cache, req.signal, roof))
         if (!bytes) return new Response(null, { status: 204, headers: cors })
         return new Response(toExactArrayBuffer(bytes), {
           status: 200,

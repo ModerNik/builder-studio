@@ -66,6 +66,9 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
   const [lightingOverride, setLightingOverride] = useState<LightingMode | null>(
     initialStored?.lighting ?? null
   )
+  const [netherRoofOverride, setNetherRoofOverride] = useState<boolean | null>(
+    initialStored?.netherRoof ?? null
+  )
   const [rotationOverride, setRotationOverride] = useState<RotationDeg | null>(
     initialStored?.rotation ?? null
   )
@@ -122,6 +125,7 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
   const meta = !initialStored ? savedMeta.data : null
   const cameraMode: CameraMode = cameraModeOverride ?? meta?.cameraMode ?? '3d'
   const lighting: LightingMode = lightingOverride ?? meta?.lighting ?? 'sun'
+  const netherRoof: boolean = netherRoofOverride ?? meta?.netherRoof ?? false
   const rotation: RotationDeg = rotationOverride ?? meta?.rotation ?? 0
   const margin: number = marginOverride ?? meta?.margin ?? DEFAULT_MARGIN
   const clipY: number | null = clipYOverride !== undefined ? clipYOverride : (meta?.clipY ?? null)
@@ -209,6 +213,7 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
       versionPath: versionOverride,
       cameraMode,
       lighting,
+      netherRoof,
       areaBox,
       origin: hasResolvedOrigin ? origin : null,
       rotation,
@@ -227,6 +232,7 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
     versionOverride,
     cameraMode,
     lighting,
+    netherRoof,
     areaBox,
     overrideMatchesKey,
     placementOverride.origin,
@@ -239,8 +245,8 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
 
   const source: WorldDataSource | null = useMemo(() => {
     if (!worldInfo.data) return null
-    return createWorldUrlSource(worldInfo.data, dimension)
-  }, [worldInfo.data, dimension])
+    return createWorldUrlSource(worldInfo.data, dimension, dimension === 'nether' && netherRoof)
+  }, [worldInfo.data, dimension, netherRoof])
 
   const activeBox: Box2D | null = useMemo(() => {
     if (mode === 'build') return buildBoxFromOrigin(origin, buildSize, rotation)
@@ -374,6 +380,7 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
         versionPath: mode === 'build' ? (activeVersionPath ?? undefined) : undefined,
         cameraMode,
         lighting,
+        netherRoof,
         clipY,
         ground: groundStats ?? undefined
       }
@@ -415,6 +422,8 @@ export function useSiteLocation(name: string, target: string, versions: BuildVer
     setCameraMode: setCameraModeOverride,
     lighting,
     setLighting: setLightingOverride,
+    netherRoof,
+    setNetherRoof: setNetherRoofOverride,
     source,
     areaBox,
     setAreaBox,

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { AgentState, PermissionAsk, VariantRound } from '@shared/api'
 import { queryClient, studio } from '@/shared/api/studio'
 import { errorMessage } from '@/shared/ui/feedback/errors'
+import { useVariantsEnabled } from '@/entities/settings/model/settings'
 import {
   appendTranscriptItem,
   findToolById,
@@ -121,6 +122,14 @@ studio.variants.onAsk(({ build, lane, data: a }) =>
         : [...l.asks.filter((x) => x.id !== a.id), a]
   }))
 )
+const NONE: Record<string, BuildVariants> = {}
+/** The variants to show: none while the feature is off, whatever an earlier round left. */
+export function useShownVariants(): Record<string, BuildVariants> {
+  const enabled = useVariantsEnabled()
+  const builds = useVariants((s) => s.builds)
+  return enabled ? builds : NONE
+}
+
 // an agent did what the user can do on the Variants screen; main has done or is doing the work itself
 studio.variants.onAct((a) => {
   if (a.act === 'start') begin(a.build, a.prompts, a.round)

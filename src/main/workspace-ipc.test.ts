@@ -47,16 +47,24 @@ const state = vi.hoisted(() => ({
   bridgeCall: vi.fn(async () => ({})),
   send: vi.fn(async () => {}),
   variantStart: vi.fn(async () => {}),
-  tools: null as McpDeps | null
+  tools: null as McpDeps | null,
+  packaged: false,
+  exit: vi.fn(),
+  appOn: vi.fn(),
+  focus: vi.fn()
 }))
 vi.mock('electron', () => ({
   app: {
     whenReady: () => Promise.resolve(),
-    on: vi.fn(),
+    on: state.appOn,
+    exit: state.exit,
+    requestSingleInstanceLock: () => false,
     getPath: () => 'D:/app-data',
     getAppPath: () => process.cwd(),
     getVersion: () => '1.0.3',
-    isPackaged: false
+    get isPackaged() {
+      return state.packaged
+    }
   },
   safeStorage: {
     isEncryptionAvailable: () => false,
@@ -78,7 +86,7 @@ vi.mock('electron', () => ({
     maximize = vi.fn()
     unmaximize = vi.fn()
     close = vi.fn()
-    focus = vi.fn()
+    focus = state.focus
     setBackgroundColor = vi.fn()
   },
   nativeTheme: { themeSource: 'system', shouldUseDarkColors: true, on: vi.fn() },
@@ -256,7 +264,8 @@ beforeEach(async () => {
     provider: 'ollama',
     codex: 'codex.exe',
     ollamaModel: 'existing-model',
-    agentAllow: { starter: ['Read'] }
+    agentAllow: { starter: ['Read'] },
+    experimental: { variants: true }
   })
   Object.assign(state, {
     jobs: [],
@@ -346,6 +355,26 @@ it('parks finished variants instead of refusing workspace, tool, program and eng
   await parks(() => invoke('settings:set', { ...state.settings, git: 'D:/git.exe' }))
   await parks(() => invoke('settings:set', { ...state.settings, codex: 'other-codex.exe' }))
   await parks(() => state.runtimeSave!({ ...state.settings!, runtime: 'D:/new-engine' }))
+})
+
+it('turns Variants off only when none run, and then starts no more', async () => {
+  const off = { ...state.settings!, experimental: { variants: false } }
+  state.variants = [{ build: 'starter', lane: 'A', data: { status: 'running' } }]
+  await expect(invoke('settings:set', off)).rejects.toThrow('Stop the running variants')
+  expect(state.settings!.experimental.variants).toBe(true)
+  state.variants = [{ build: 'starter', lane: 'A', data: { status: 'idle' } }]
+  await invoke('settings:set', off)
+  expect(state.park).toHaveBeenCalled()
+  await expect(
+    invoke('variants:start', {
+      build: 'starter',
+      lanes: [{ lane: 'A', text: 'hello' }],
+      from: null,
+      model: null,
+      effort: null
+    })
+  ).rejects.toThrow('Settings → Experimental')
+  expect(state.variantStart).not.toHaveBeenCalled()
 })
 
 it('creates builds while other builds work, one at a time, without closing their sessions', async () => {
@@ -693,5 +722,22 @@ it('finalizes into a custom targetDir while enforcing workspace checks and scope
     await expect(invoke('ship:reveal', 'relative/file.litematic')).rejects.toThrow('absolute')
   } finally {
     rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('exits a second launch of the installed app and brings the running window forward', async () => {
+  expect(state.exit).not.toHaveBeenCalled() // a development run ignores the lock
+  state.appOn.mock.calls.find(([name]) => name === 'second-instance')![1]()
+  expect(state.focus).toHaveBeenCalledOnce()
+
+  vi.resetModules()
+  state.packaged = true
+  state.exit.mockImplementationOnce(() => {
+    throw new Error('exited')
+  })
+  try {
+    await expect(import('./index')).rejects.toThrow('exited')
+  } finally {
+    state.packaged = false
   }
 })

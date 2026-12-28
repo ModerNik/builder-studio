@@ -14,6 +14,7 @@ export const SiteStoredStateSchema = z.object({
   versionPath: z.string().nullable().default(null),
   cameraMode: z.enum(['3d', 'iso', 'top']).default('3d'),
   lighting: z.enum(['sun', 'game']).default('sun'),
+  netherRoof: z.boolean().default(false),
   areaBox: Box2DSchema.nullable().default(null),
   origin: Vec3Schema.nullable().default(null),
   rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).default(0),

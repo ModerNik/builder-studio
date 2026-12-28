@@ -402,17 +402,21 @@ async function removeStaleTiles(current: string): Promise<void> {
   )
 }
 
+/** `roof` keeps the Nether's bedrock roof and everything above it, which is cut off by default. */
 export async function readLowresTile(
   worldPath: string,
   dim: WorldDimension,
   rx: number,
   rz: number,
-  cacheRoot: string
+  cacheRoot: string,
+  roof = false
 ): Promise<Uint8Array | null> {
   const snap = await ensureRegionSnapshot(worldPath, dim, rx, rz, cacheRoot)
   if (!snap) return null
 
-  const tilePath = `${snap.path}.${snap.stamp}.wlo`
+  // prefixed, not suffixed: removeStaleTiles matches by name start and must not mix the two views
+  const tileName = `${roof ? 'roof.' : ''}${basename(snap.path)}.${snap.stamp}.wlo`
+  const tilePath = join(dirname(snap.path), tileName)
   if (existsSync(tilePath)) {
     return await readFile(tilePath)
   }
@@ -429,7 +433,7 @@ export async function readLowresTile(
     const { palette, intern: internRaw } = makePalette()
     const intern = (raw: string): number => internRaw(stripProps(raw))
 
-    const nether = dim === 'nether'
+    const cutRoof = dim === 'nether' && !roof
 
     for (let lcz = 0; lcz < 32; lcz++) {
       for (let lcx = 0; lcx < 32; lcx++) {
@@ -440,8 +444,8 @@ export async function readLowresTile(
 
         const { bySecY, minY: secMinY, maxY: secMaxY } = indexSections(sections)
 
-        const wsHm = nether ? null : readHeightmap(chunk, 'WORLD_SURFACE')
-        const ofHm = nether ? null : readHeightmap(chunk, 'OCEAN_FLOOR')
+        const wsHm = cutRoof ? null : readHeightmap(chunk, 'WORLD_SURFACE')
+        const ofHm = cutRoof ? null : readHeightmap(chunk, 'OCEAN_FLOOR')
         const bPreset = biomePreset(readChunkBiome(chunk)) << 4
 
         for (let dz = 0; dz < 16; dz += LOWRES_STEP) {
@@ -455,7 +459,7 @@ export async function readLowresTile(
             let floorY = NO_HEIGHT
             let floorState = 'minecraft:air'
 
-            if (nether) {
+            if (cutRoof) {
               // Slice off Nether bedrock roof: scan down from the first open air pocket below Y=118
               const scanStart = scanBelowNetherRoof(bySecY, dx, dz, Math.min(118, secMaxY), 28)
               const hit = scanColumnDownLazy(bySecY, dx, dz, scanStart, Math.max(0, secMinY))
@@ -546,7 +550,8 @@ export async function readHiresChunk(
   dim: WorldDimension,
   cx: number,
   cz: number,
-  cacheRoot: string
+  cacheRoot: string,
+  roof = false
 ): Promise<Uint8Array | null> {
   const rx = cx >> 5
   const rz = cz >> 5
@@ -560,13 +565,13 @@ export async function readHiresChunk(
 
   const { bySecY, minY: chunkBot, maxY: chunkTop } = indexSections(lazySections)
 
-  const nether = dim === 'nether'
+  const cutRoof = dim === 'nether' && !roof
   const surfaceY = new Int16Array(256).fill(NO_HEIGHT)
-  const roofCut = nether ? new Int16Array(256).fill(NO_HEIGHT) : null
+  const roofCut = cutRoof ? new Int16Array(256).fill(NO_HEIGHT) : null
   let minBandY = chunkTop
   let maxBandY = chunkBot
 
-  if (nether) {
+  if (cutRoof) {
     // Open Nether view: slice off bedrock roof above Y=118, include lava sea down to Y=24
     minBandY = Math.max(chunkBot, 24)
     maxBandY = Math.min(chunkTop, 118)

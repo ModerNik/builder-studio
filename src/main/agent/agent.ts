@@ -30,7 +30,7 @@ import {
   type ProviderUsage,
   type Settings
 } from '@shared/api'
-import { LANE_TOOLS, STUDIO_TOOLS, type McpDeps } from './mcp'
+import { LANE_TOOLS, offeredTools, STUDIO_TOOLS, type McpDeps } from './mcp'
 import { offState } from '@shared/constants'
 import {
   AskQueue,
@@ -452,7 +452,7 @@ export class AgentService {
     const studio = createSdkMcpServer({
       name: 'studio',
       version: '0.3.0',
-      tools: STUDIO_TOOLS.map((t) =>
+      tools: offeredTools(s).map((t) =>
         tool(
           t.name,
           t.description,

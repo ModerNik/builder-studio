@@ -66,6 +66,10 @@ if (!app.isPackaged && !process.env['VITEST']) {
 // the default profile's settings and `.env*` unless BS_CLEAN_PROFILE=1; set before anything below reads userData.
 if (process.env['BS_USER_DATA']) app.setPath('userData', resolve(process.env['BS_USER_DATA']))
 
+// One app per profile: a second launch exits here and the running app's window comes forward instead.
+// Installed builds only, so a development run can start next to the installed app.
+if (app.isPackaged && !app.requestSingleInstanceLock()) app.exit()
+
 const state = {
   win: null as BrowserWindow | null,
   appState: null as AppState | null,
@@ -120,6 +124,7 @@ const front = (): void => {
   if (state.win?.isMinimized()) state.win.restore()
   state.win?.focus()
 }
+app.on('second-instance', front)
 const projects = new ProjectService((event) => broadcast('builds:changed', event))
 const reviews = new ReviewQueue(
   (req) => {
@@ -477,6 +482,9 @@ const saveSettings = (s: Settings, checked = false): Settings => {
   const programChanged = (['codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const).some(
     (key) => old[key] !== next[key]
   )
+  const variantsOff = old.experimental.variants && !next.experimental.variants
+  if (variantsOff && variants.busy())
+    throw new Error('Stop the running variants before turning Variants off.')
   if (programChanged && (agent.busy() || variants.busy() || reviews.list().length))
     throw new Error(
       'Stop running agents and variants, and finish reviews/sign-in before changing provider programs.'
@@ -495,6 +503,7 @@ const saveSettings = (s: Settings, checked = false): Settings => {
     agent.reset()
     variants.park(() => true)
   } else if (providerChanged) agent.select()
+  if (variantsOff) variants.park(() => true)
   if (changed) disposeBridges()
   if (old.workspace !== now.workspace) {
     agent.closeAll()

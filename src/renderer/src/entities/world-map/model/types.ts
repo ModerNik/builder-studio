@@ -29,21 +29,29 @@ export interface StreamStats {
 export interface WorldDataSource {
   key: string
   dimension: WorldDimension
+  /** The Nether's bedrock roof and above are shown. */
+  roof?: boolean
   /** Available region coordinates [rx, rz] in this dimension (null = unbounded procedural source). */
   regions: [number, number][] | null
   fetchLowres(rx: number, rz: number, signal: AbortSignal): Promise<ArrayBuffer | null>
   fetchHires(cx: number, cz: number, signal: AbortSignal): Promise<ArrayBuffer | null>
 }
 
-export function createWorldUrlSource(info: WorldInfo, dimension: WorldDimension): WorldDataSource {
+/** `roof` shows the Nether's bedrock roof and above, which is cut off by default. */
+export function createWorldUrlSource(
+  info: WorldInfo,
+  dimension: WorldDimension,
+  roof = false
+): WorldDataSource {
   const base = `world://tile`
   const regions = info.regions[dimension] ?? []
   const qs = (kind: 'lowres' | 'hires', a: string, b: string, av: number, bv: number): string =>
-    `${base}/${kind}?world=${encodeURIComponent(info.path)}&dim=${dimension}&${a}=${av}&${b}=${bv}`
+    `${base}/${kind}?world=${encodeURIComponent(info.path)}&dim=${dimension}&${a}=${av}&${b}=${bv}${roof ? '&roof=1' : ''}`
 
   return {
-    key: `${info.path}::${dimension}`,
+    key: `${info.path}::${dimension}${roof ? '::roof' : ''}`,
     dimension,
+    roof,
     regions,
     async fetchLowres(rx, rz, signal) {
       const res = await fetch(qs('lowres', 'rx', 'rz', rx, rz), { signal })

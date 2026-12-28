@@ -117,6 +117,9 @@ export function chunksAround(size: Vec3, cells: Vec3[]): Set<number> {
   return out
 }
 
+// batch ids share one pool, so a per-mesher count would let one mesher cancel another's chunks
+let nextBatch = 1
+
 export class Mesher {
   private infos: BlockInfo[] = [] // per palette entry, made as the palette grows (used by cap & sync fallback)
   private templates = new Map<number, Template>()
@@ -233,7 +236,7 @@ export class Mesher {
     const canUsePool = this.res === null || typeof this.res.toWorkerResources === 'function'
     const workerBacked = canUsePool && (pool.usesWorkers ? pool.usesWorkers(this.res) : true)
     const initialHint = opts?.priorityHint ?? extractCameraHint(opts?.camera, opts?.tier ?? 1)
-    const batchId = opts?.batchId ?? `mesh-${this.nextGen++}`
+    const batchId = opts?.batchId ?? `mesh-${nextBatch++}`
     this.activeBatchId = batchId
     this.activeHint = initialHint
     let seenHintVersion = this.activeHintVersion

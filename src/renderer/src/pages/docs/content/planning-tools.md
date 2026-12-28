@@ -3,7 +3,7 @@
 > Place a build in a real world, collect references, draft several directions at once, and look up
 > blocks and prefabs.
 
-Open **Location**, **Refs** and **Variants** from a build's screen tabs (`Ctrl 5`, `Ctrl 6`, `Ctrl 3`). Open **Labs** from the flask icon in the title bar.
+Open **Location** and **Refs** from a build's screen tabs (`Ctrl 4`, `Ctrl 5`). Open **Labs** from the flask icon in the title bar.
 
 ## Build location (3D world map)
 
@@ -14,8 +14,9 @@ Open **Location**, **Refs** and **Variants** from a build's screen tabs (`Ctrl 5
 3. The right rail adapts automatically:
    - **Scout terrain** _(before a draft exists)_: Shift-drag on the terrain to draw the area, drag the corner handles to resize it, nudge it with the arrow keys, and set the terrain margin.
    - **Place build** _(once a `.litematic` draft exists)_: previews your 3D build directly on the terrain; move it with the X/Y/Z arrows (X and Z in 2D) or the arrow keys, press **Ground** to set it on the terrain, rotate in 90° steps (`R`), and slice the build layer-by-layer with the right-side layer slider (`[` / `]`).
-4. Turn on **Lock position** (the padlock in the map toolbar) to hold the area or build in place: the handles disappear, and the position fields, arrow keys and rotation do nothing until you unlock it.
-5. Click **Save location** to write `builds/<name>/data/terrain.npz` + `data/site.json` and update `ORIGIN` in `build.py`.
+4. In the **Nether**, the bedrock roof and everything above it are hidden so you can see the caverns. Turn on **Bedrock roof and above** (the brick wall in the map toolbar) to show them, for example to place a build on the roof; the ground height then follows the roof.
+5. Turn on **Lock position** (the padlock in the map toolbar) to hold the area or build in place: the handles disappear, and the position fields, arrow keys and rotation do nothing until you unlock it.
+6. Click **Save location** to write `builds/<name>/data/terrain.npz` + `data/site.json` and update `ORIGIN` in `build.py`.
 
 Or ask the assistant to place the build: it can list your worlds, read the ground heights and save the location for you.
 
@@ -39,7 +40,11 @@ Builder Studio reads only cached copies of region files and never writes to a wo
 - Or ask the assistant to add, edit or remove items on the board. It can also download an image from a
   public web address, but not from this PC or your local network.
 
-## Variants
+## Variants (experimental)
+
+> Off by default. Turn it on in **Settings → Experimental**. It adds the **Variants** tab (`Ctrl 3`) to
+> your builds, and lets the assistant start variants in new chats. It is being reworked and may change.
+> Turning it off keeps the files your variants wrote.
 
 `/build/<name>/variants`: draft 2 to 6 directions at once from one brief or one piece of feedback.
 Works with Claude, Codex or Ollama, on the provider picked in Settings.
@@ -52,7 +57,7 @@ Works with Claude, Codex or Ollama, on the provider picked in Settings.
 - Or ask the assistant to start variants. They always start fresh, and you follow them on this screen.
 - Lanes sit side by side, each with its job cards, permission asks and a follow-up box.
 - **Send N to Review** opens one Review with each lane's newest `*_L` file.
-- **Settings → Providers → Variants drafted at once** sets how many run at once for each build
+- **Settings → Experimental → Variants drafted at once** sets how many run at once for each build
   (2–6, default 3). Several builds can draft variants at the same time.
   More is faster but uses more of your plan; the meter adds up their cost.
 

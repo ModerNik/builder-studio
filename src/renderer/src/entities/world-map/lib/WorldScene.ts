@@ -122,6 +122,9 @@ export class WorldScene {
   private dampingUntil = 0
   private mountSkipFrames = 0
   private orientationPending = false
+  private targetFloor = -Infinity
+  /** Height the target had, or was asked to have, before the floor raised it. */
+  private raisedFromY: number | null = null
   private lastQuat: Orientation = [Number.NaN, Number.NaN, Number.NaN, Number.NaN]
 
   private anim: {
@@ -357,8 +360,21 @@ export class WorldScene {
     this.invalidate()
   }
 
+  /** Keep the camera target at or above `floor`; a target it raised goes back down once the floor allows. */
+  setTargetFloor(floor: number): void {
+    const t = this.controls.target
+    const y = this.raisedFromY ?? t.y
+    this.targetFloor = floor
+    if (Math.max(y, floor) !== t.y) this.flyTo(t.x, y, t.z)
+  }
+
+  private aboveFloor(y: number): number {
+    this.raisedFromY = y < this.targetFloor ? y : null
+    return Math.max(y, this.targetFloor)
+  }
+
   flyTo(x: number, y: number, z: number, distance?: number): void {
-    const endTarget = new THREE.Vector3(x, y, z)
+    const endTarget = new THREE.Vector3(x, this.aboveFloor(y), z)
     const dir = this.activeCamera.position.clone().sub(this.controls.target)
     const dist = distance ?? Math.max(60, Math.min(400, dir.length() || 140))
     if (this.cameraMode === 'top') {
@@ -381,10 +397,10 @@ export class WorldScene {
 
   snapTo(x: number, y: number, z: number, distance = 150): void {
     this.anim = null
-    const target = new THREE.Vector3(x, y, z)
+    const target = new THREE.Vector3(x, this.aboveFloor(y), z)
     this.controls.target.copy(target)
     if (this.cameraMode === 'top') {
-      this.activeCamera.position.set(x, y + 1200, z + 0.01)
+      this.activeCamera.position.set(x, target.y + 1200, z + 0.01)
     } else if (this.cameraMode === 'iso') {
       this.activeCamera.position.copy(target).add(new THREE.Vector3(900, 900, 900))
     } else {

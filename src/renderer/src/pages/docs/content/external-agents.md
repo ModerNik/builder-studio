@@ -35,12 +35,14 @@ The server's MCP instructions tell a connecting agent to call `guide` first.
 | `update_ref(build, id, note?, url?, title?)`                 | Changes an item's note, link address or image title                                                                                                                             |
 | `remove_ref(build, id)`                                      | Removes an item; its image goes to the Recycle Bin                                                                                                                              |
 | `list_worlds()`                                              | Lists your Minecraft worlds                                                                                                                                                     |
-| `inspect_world(world, dimension?, area?)`                    | Reads the spawn, the player position and, for an area, the ground heights                                                                                                       |
+| `inspect_world(world, dimension?, area?, netherRoof?)`       | Reads the spawn, the player position and, for an area, the ground heights. `netherRoof: true` (also in `save_location`) takes the Nether's bedrock roof as the ground           |
 | `save_location(build, world, ...)`                           | Saves the build's place in a world: `site.json`, `ORIGIN` in `build.py` and, in the overworld, `terrain.npz`. It replaces an existing `terrain.npz` only with `overwrite: true` |
 | `start_variants(build, brief, directions[], script?, refs?)` | Drafts several directions at once, on the provider chosen in Settings                                                                                                           |
 | `variant_status(build, wait?)`                               | Reads how the variants are doing, and can wait for them                                                                                                                         |
 | `message_variant(build, variant, text)`                      | Sends a follow-up to a variant that is not running                                                                                                                              |
 | `stop_variants(build, variant?)`                             | Stops one variant or all of them                                                                                                                                                |
+
+The four variants tools are offered only while **Variants** is on in **Settings → Experimental**.
 
 Builder Studio cannot show its permission card for an external agent. The agent's own program decides
 whether to ask you before it runs a tool.

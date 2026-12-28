@@ -239,12 +239,15 @@ The embedded assistant gets an MCP server named `studio`. Ask in plain words, an
 | `update_ref(build, id, ...)`  | Changes an item's note, link address or image title                                                                     |
 | `remove_ref(build, id)`       | Removes an item; its image goes to the Recycle Bin (asks first)                                                         |
 | `list_worlds()`               | Lists your Minecraft worlds                                                                                             |
-| `inspect_world(world, ...)`   | Reads the spawn, the player position and the ground heights of an area                                                  |
+| `inspect_world(world, ...)`   | Reads the spawn, the player position and the ground heights of an area (in the Nether, below or on the roof)            |
 | `save_location(build, ...)`   | Saves the build's place in a world, like **Save location** (asks first). It replaces existing terrain only when told to |
 | `start_variants(build, ...)`  | Drafts several directions at once on the Variants screen (asks first)                                                   |
 | `variant_status(build, ...)`  | Reads how the variants are doing, and can wait for them                                                                 |
 | `message_variant(build, ...)` | Sends a follow-up to a variant that is not running (asks first)                                                         |
 | `stop_variants(build, ...)`   | Stops one variant or all of them                                                                                        |
+
+The four variants tools are offered only in chats started while **Variants** is on in
+**Settings → Experimental**.
 
 "Asks first" means a [permission card](#permission-cards) in **Manual** and **Plan** mode. **Auto** and **Accept edits** run
 the tool without a card.
