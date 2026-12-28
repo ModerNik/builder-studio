@@ -71,9 +71,13 @@ The defaults suit most builds. Open **Options** to change:
 - **Split into subregions** (`.litematic` only): saves each group of parts as its own Litematica
   subregion, so you can turn them on and off in game. Parts are grouped by name: `left: base` and
   `left: roof` go to `left`, `cane hall walls` and `cane hall roof` to `cane hall`, and blocks outside
-  any part to `Other`. To change the groups, select subregions or parts from the newest draft, enter a
-  name and click **Move**. An existing name merges them. **Reset to automatic** undoes your changes.
-  The groups are remembered for each build.
+  any part to `Other`. To change the groups, drag parts of the newest draft between subregions
+  (`Ctrl`+click selects several), or right-click a part and choose **Move to**. Dropping a subregion on
+  another one merges them. The pencil renames a subregion, the cross deletes it, and **New subregion**
+  adds one; a subregion without parts is not exported. Parts of a deleted subregion wait under
+  **Unassigned parts**, and **Export build** stays off until every part is in a subregion. Litematica always lists subregions by name, so to put one first in game, start
+  its name with a number. **Reset to automatic** undoes your changes. The groups are remembered for each
+  build.
 - **Destination folder:** defaults to **Exported schematics folder** in **Settings → Minecraft**,
   with a **Change…** button to export to another folder for the session (and **Reset to default** to
   restore it).
