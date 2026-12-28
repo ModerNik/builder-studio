@@ -92,7 +92,7 @@ const jobs = new JobService((u: JobUpdate) => {
   }
 })
 const bridge = new PythonBridge()
-const partsBridge = new PythonBridge(true)
+const partsBridge = new PythonBridge()
 const versionBridges = new Map<string, PythonBridge>()
 
 function bridgeFor(method: string, version?: string): PythonBridge {
@@ -112,7 +112,7 @@ function bridgeFor(method: string, version?: string): PythonBridge {
       versionBridges.delete(id)
     }
   }
-  const worker = new PythonBridge(parts, () => resolved(getSettings(), version))
+  const worker = new PythonBridge(() => resolved(getSettings(), version))
   versionBridges.set(key, worker)
   return worker
 }
