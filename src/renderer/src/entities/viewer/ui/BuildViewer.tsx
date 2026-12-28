@@ -1,8 +1,18 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
+import {
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type Ref
+} from 'react'
 import * as THREE from 'three'
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
 import { createPortal } from 'react-dom'
 import { countMaterials, Renderer, type BlockColorMap, type Resources } from '../lib/render'
+import { flightSpeed, FREE_CAMERA_HINT, FreeCamera } from '../lib/free-camera'
+import type { CameraState } from '../lib/render/renderer'
 import { clipPlane, disposeObject, pointerToNdc } from '../lib/render/three-utils'
 import { acquirePack, applyAxisColors, fetchBlockColors, loadPack, releasePack } from '../lib/pack'
 import {
@@ -20,6 +30,8 @@ import { useProjection, type Projection } from '../model/projection'
 import { distanceOf, legs, type Measure } from '../model/ruler'
 import { drive, type CamState, type ViewSync } from '../model/view-sync'
 import { gridSpan, gridStep } from '../model/grid'
+import { flyingView } from '../model/styles'
+import { cn } from '@/shared/lib/utils'
 import { cssColor, useResolvedTheme } from '@/shared/lib/theme'
 import { Button } from '@/shared/ui/primitives/button'
 import { AxisGizmo } from '@/entities/viewer/ui/AxisGizmo'
@@ -67,6 +79,11 @@ export interface BlockReader {
   at: (cell: Cell) => string | null
   /** The cells the file and the edits drawn over it span. */
   box: () => { min: Cell; max: Cell } | null
+}
+
+export interface ViewerCamera {
+  /** Where the camera stands, or null while it still shows `view` as it was framed. */
+  moved: () => CameraState | null
 }
 
 export interface ViewerStats {
@@ -131,6 +148,9 @@ interface Props {
     enabled?: boolean
   }
   hideBuild?: boolean // show only the overlays (a part on its own); clicks still pick the build's cells
+  /** Fly with the keyboard instead of orbiting; needs the perspective projection. */
+  freeCamera?: boolean
+  cameraRef?: Ref<ViewerCamera>
   /** Suspend rendering and background chunk uploads while a full-screen modal (e.g. Render Studio) covers this viewer. */
   paused?: boolean
 }
@@ -286,6 +306,8 @@ export function BuildViewer({
   onOverlayProgress,
   placement,
   hideBuild = false,
+  freeCamera = false,
+  cameraRef,
   paused = false
 }: Props): ReactElement {
   const theme = useResolvedTheme()
@@ -395,6 +417,12 @@ export function BuildViewer({
   }, [placement])
   const [shown, setShown] = useState(0) // bumps when a hidden viewer (Sheet tab) with a pending framing is shown
   const unframed = useRef(false)
+  const moved = useRef(false) // since the last framing
+  useImperativeHandle(
+    cameraRef,
+    () => ({ moved: () => (moved.current && r.current?.cameras.state) || null }),
+    []
+  )
   const [status, setStatus] = useState('')
   const [progress, setProgress] = useState<{ label: string; frac?: number } | null>(null)
   const box = useRef<Box | null>(null)
@@ -796,6 +824,7 @@ export function BuildViewer({
       renderer.cameras.frame(b, viewDir(ORBIT), 'perspective')
     } else
       renderer.cameras.frame(b, viewDir(viewAngles(nextView)), useProjection.getState().projection)
+    moved.current = false
     renderer.scene.fog = null
   }, [view, viewRequest, requestedView, loaded, shown, placementLoaded])
 
@@ -806,9 +835,28 @@ export function BuildViewer({
     const cm = renderer.cameras
     if (cm.projection === next) return
     const dir = cm.active.getWorldDirection(new THREE.Vector3()).negate()
+    const wasMoved = moved.current
     cm.frame(b, dir, next)
+    moved.current = wasMoved
   }
   useEffect(() => reproject(projection), [projection, loaded, placementLoaded]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const cm = r.current?.cameras
+    if (!ready || !cm) return
+    const onChange = (): void => void (moved.current = true)
+    cm.addEventListener('change', onChange)
+    return () => cm.removeEventListener('change', onChange)
+  }, [ready])
+
+  useEffect(() => {
+    const cm = r.current?.cameras
+    if (!ready || !cm || !freeCamera) return
+    const fly = new FreeCamera(cm, holder.current!, (speed) =>
+      setSaid({ text: flightSpeed(speed), at: performance.now() })
+    )
+    return () => fly.dispose()
+  }, [ready, freeCamera])
 
   useEffect(() => {
     const renderer = r.current
@@ -1354,7 +1402,15 @@ export function BuildViewer({
     ) : null
   return (
     <ViewerStage aria-busy={!ready || !!progress || (!!placementSrc && placementLoading)}>
-      <div ref={holder} className="h-full w-full" role="img" aria-label="3D build preview" />
+      <div
+        ref={holder}
+        className={cn('h-full w-full', freeCamera && flyingView)}
+        role={freeCamera ? 'application' : 'img'}
+        tabIndex={freeCamera ? 0 : undefined}
+        aria-label={
+          freeCamera ? `3D build preview, free camera: ${FREE_CAMERA_HINT}` : '3D build preview'
+        }
+      />
       {gizmo &&
         (gizmoTarget === undefined ? gizmo : gizmoTarget && createPortal(gizmo, gizmoTarget))}
       {contextLost && !contextStuck && <ViewerLoadingCard label="Restoring 3D graphics…" />}

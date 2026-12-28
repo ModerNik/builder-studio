@@ -8,8 +8,11 @@ import {
   type MouseEvent,
   type ReactElement
 } from 'react'
-import { Pyramid, RefreshCw, RotateCcw } from 'lucide-react'
+import { Drone, Pyramid, RefreshCw, RotateCcw } from 'lucide-react'
 import { acquirePack, fetchBlockColors, releasePack } from '@/entities/viewer/lib/pack'
+import { flightSpeed, FREE_CAMERA_HINT, FreeCamera } from '@/entities/viewer/lib/free-camera'
+import type { CameraState } from '@/entities/viewer/lib/render/renderer'
+import { flyingView } from '@/entities/viewer/model/styles'
 import { CinematicRenderer } from '@/entities/viewer/lib/cinematic/CinematicRenderer'
 import {
   resolveStageAspect,
@@ -27,7 +30,7 @@ import {
   ViewerErrorCard,
   ViewerLoadingCard
 } from '@/entities/viewer/ui/ViewerCards'
-import { ViewerOverlay } from '@/entities/viewer/ui/ViewerOverlay'
+import { ViewerOverlay, ViewerStatusToast } from '@/entities/viewer/ui/ViewerOverlay'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { NO_SHADER_PACK, readShaderPack, type ShaderPackStatus } from '../model/shader-packs'
 import './render-studio.css'
@@ -101,6 +104,7 @@ export const RenderStage = forwardRef<
     settings: StudioSettings
     clipY: number | null
     initialView?: StudioCameraPreset
+    initialCamera?: CameraState
     /** A shader pack draws the stage. */
     packed: boolean
     onShaderPack: (status: ShaderPackStatus) => void
@@ -124,6 +128,7 @@ export const RenderStage = forwardRef<
     settings,
     clipY,
     initialView = 'iso_se',
+    initialCamera,
     packed,
     onShaderPack,
     onShaderPackFallback,
@@ -145,6 +150,7 @@ export const RenderStage = forwardRef<
     projection,
     clipY,
     initialView,
+    initialCamera,
     onStageInfo,
     onShaderPack,
     onShaderPackFallback
@@ -155,6 +161,7 @@ export const RenderStage = forwardRef<
       projection,
       clipY,
       initialView,
+      initialCamera,
       onStageInfo,
       onShaderPack,
       onShaderPackFallback
@@ -173,6 +180,10 @@ export const RenderStage = forwardRef<
   const [stageSize, setStageSize] = useState({ width: 960, height: 540 })
   const [sheetPreviewUrl, setSheetPreviewUrl] = useState<string | null>(null)
   const [sheetBusy, setSheetBusy] = useState(false)
+  const [freeCamera, setFreeCamera] = useState(false)
+  if (freeCamera && projection === 'isometric') setFreeCamera(false)
+  const flying = freeCamera && settings.shotMode === 'single'
+  const [said, setSaid] = useState({ text: null as string | null, at: 0 })
   const pointerStart = useRef<{ x: number; y: number } | null>(null)
 
   const recoverRenderer = (): void => {
@@ -308,7 +319,8 @@ export const RenderStage = forwardRef<
       renderer.resize()
       renderer.setClipY(cur.clipY)
       renderer.applyLook(cur.settings)
-      renderer.framePreset(cur.initialView, cur.projection, cur.settings.fov)
+      if (cur.initialCamera) renderer.setCameraState(cur.initialCamera)
+      else renderer.framePreset(cur.initialView, cur.projection, cur.settings.fov)
       setActivePreset(cur.initialView)
       setLoadingLabel(null)
       const w = stageRef.current?.clientWidth || 960
@@ -341,6 +353,15 @@ export const RenderStage = forwardRef<
     if (!ready || !renderer || !loaded) return
     renderer.setProjection(projection, settings.fov)
   }, [ready, loaded, projection, settings.fov])
+
+  useEffect(() => {
+    const renderer = rendererRef.current
+    if (!ready || !renderer || !flying) return
+    const fly = new FreeCamera(renderer.cameras, holderRef.current!, (speed) =>
+      setSaid({ text: flightSpeed(speed), at: performance.now() })
+    )
+    return () => fly.dispose()
+  }, [ready, flying])
 
   const { shaderPack, dimension } = settings
   const hasBuild = loaded > 0
@@ -512,8 +533,16 @@ export const RenderStage = forwardRef<
           ref={holderRef}
           onMouseDown={onStageMouseDown}
           onMouseUp={onStageMouseUp}
-          className={cn('size-full', !packed && settings.dofMode !== 'off' && 'cursor-crosshair')}
+          tabIndex={flying ? 0 : undefined}
+          role={flying ? 'application' : undefined}
+          aria-label={flying ? `Render preview, free camera: ${FREE_CAMERA_HINT}` : undefined}
+          className={cn(
+            'size-full',
+            !packed && settings.dofMode !== 'off' && 'cursor-crosshair',
+            flying && flyingView
+          )}
         />
+        <ViewerStatusToast message={said.text} at={said.at} />
 
         {settings.shotMode === 'single' && loaded > 0 && settings.guides !== 'none' && (
           <svg
@@ -634,6 +663,20 @@ export const RenderStage = forwardRef<
                 </Button>
               </Tip>
             )}
+            <Tip label={`Free camera: ${FREE_CAMERA_HINT}`}>
+              <Button
+                size="xs"
+                variant={freeCamera ? 'secondary' : 'ghost'}
+                aria-label="Free camera"
+                aria-pressed={freeCamera}
+                onClick={() => {
+                  if (projection === 'isometric') onProjectionChange('perspective')
+                  setFreeCamera(!freeCamera)
+                }}
+              >
+                <Drone aria-hidden="true" />
+              </Button>
+            </Tip>
             <Tip label="Reframe build">
               <Button
                 size="xs"

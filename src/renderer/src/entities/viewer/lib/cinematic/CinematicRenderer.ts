@@ -6,7 +6,12 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js'
 import { N8AOPass } from 'n8ao'
-import { CameraManager, SchematicObject, type Projection } from '../render/renderer'
+import {
+  CameraManager,
+  SchematicObject,
+  type CameraState,
+  type Projection
+} from '../render/renderer'
 import { fitDirectionalShadow } from '../render/look'
 import {
   buildGameLights,
@@ -45,17 +50,6 @@ import { closestSun } from '../shaderpack/celestial'
 import { ShaderPipeline } from '../shaderpack/pipeline'
 import type { PackView } from '../shaderpack/uniforms'
 import { buildPackWorldAsync } from '../shaderpack/world'
-
-export interface CinematicCameraState {
-  projection: Projection
-  position: [number, number, number]
-  target: [number, number, number]
-  zoom: number
-  orthoTop: number
-  orthoNear: number
-  orthoFar: number
-  fov: number
-}
 
 const K = Math.PI
 /** Frames of an export: enough for a pack's exposure to settle and for clean edges without supersampling. */
@@ -438,21 +432,7 @@ export class CinematicRenderer {
     this.invalidate()
   }
 
-  getCameraState(): CinematicCameraState {
-    const cam = this.cameras.active
-    return {
-      projection: this.cameras.projection,
-      position: cam.position.toArray() as [number, number, number],
-      target: this.cameras.target.toArray() as [number, number, number],
-      zoom: cam instanceof THREE.OrthographicCamera ? cam.zoom : 1,
-      orthoTop: this.cameras.ortho.top,
-      orthoNear: this.cameras.ortho.near,
-      orthoFar: this.cameras.ortho.far,
-      fov: this.cameras.perspective.fov
-    }
-  }
-
-  setCameraState(state: CinematicCameraState): void {
+  setCameraState(state: CameraState): void {
     const size = this.gl.getSize(new THREE.Vector2())
     const aspect = size.x / Math.max(1, size.y)
     this.setFov(state.fov)
@@ -933,7 +913,7 @@ export class CinematicRenderer {
       stale?: () => boolean
     }
   ): Promise<{ id: StudioCameraPreset; label: string; canvas: HTMLCanvasElement }[]> {
-    const saved = this.getCameraState()
+    const saved = this.cameras.state
     const results: { id: StudioCameraPreset; label: string; canvas: HTMLCanvasElement }[] = []
     const tileAspect = opts.tileWidth / Math.max(1, opts.tileHeight)
     try {

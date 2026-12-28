@@ -7,13 +7,15 @@ import {
   type StudioCameraPreset,
   type StudioSettings
 } from '@/entities/viewer/lib/cinematic/presets'
-import type { Projection } from '@/entities/viewer/lib/render/renderer'
+import type { CameraState, Projection } from '@/entities/viewer/lib/render/renderer'
 
 export interface RenderStudioLaunch {
   build: string
   versionPath?: string | null
   initialView?: StudioCameraPreset
   initialProjection?: Projection
+  /** Where to open instead of `initialView`. */
+  initialCamera?: CameraState
   initialClipY?: number | null
 }
 

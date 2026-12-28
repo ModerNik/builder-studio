@@ -103,6 +103,26 @@ describe('unified command registry', () => {
     expect(shellRender).toHaveBeenCalledOnce()
   })
 
+  it("keeps a page's own command when the app-wide one registers after it", () => {
+    const shellRender = vi.fn()
+    const workspaceRender = vi.fn()
+    const command = {
+      id: COMMAND_IDS.buildRender,
+      label: 'Render & export images',
+      category: 'Build',
+      keys: 'Ctrl+Shift+E'
+    } as const
+    offs.push(
+      registerCommand({ ...command, scope: 'workspace', run: workspaceRender }),
+      registerCommand({ ...command, scope: 'build', run: shellRender })
+    )
+    expect(getPaletteCommands()).toHaveLength(1)
+    expect(dispatchCommandKey(key('e', { ctrlKey: true, shiftKey: true }))).toBe(true)
+    expect(executeCommand(COMMAND_IDS.buildRender, 'button')).toBe(true)
+    expect(workspaceRender).toHaveBeenCalledTimes(2)
+    expect(shellRender).not.toHaveBeenCalled()
+  })
+
   it('runs the newest command bound to a key and falls back to the older one when it unregisters', () => {
     const older = vi.fn()
     const newer = vi.fn()
