@@ -1078,6 +1078,12 @@ export const RenderSaveImageSchema = z.object({
   format: RenderImageFormatSchema,
   data: NonEmptyBytes
 })
+export const MaterialsSaveSchema = z.object({
+  defaultName: z.string().min(1).max(200),
+  format: z.enum(['csv', 'txt']),
+  text: z.string()
+})
+export type MaterialsFormat = z.infer<typeof MaterialsSaveSchema>['format']
 export const RenderSaveBatchSchema = z.object({
   files: z
     .array(
@@ -1308,6 +1314,10 @@ export interface StudioApi {
     /** Every block of a Minecraft version; null without build tools or for a version they do not know. */
     list(minecraftVersion: string): Promise<BlockInfo[] | null>
   }
+  materials: {
+    /** Asks where to save; the saved path, or null when canceled. */
+    save(defaultName: string, format: MaterialsFormat, text: string): Promise<string | null>
+  }
   edits: {
     read(build: string): Promise<EditsFile | null>
     save(build: string, edits: EditsFile): Promise<void> // no cells removes the file
@@ -1452,6 +1462,7 @@ export type Channel =
   | 'refs:update'
   | 'refs:remove'
   | 'blocks:list'
+  | 'materials:save'
   | 'edits:read'
   | 'edits:save'
   | 'site:worlds'

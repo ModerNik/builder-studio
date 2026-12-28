@@ -1,8 +1,14 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
-import { ChevronRight, LocateFixed, MessageSquarePlus, Play, ScanSearch } from 'lucide-react'
+import { Download, LocateFixed, MessageSquarePlus, Play, ScanSearch } from 'lucide-react'
 import { Button } from '@/shared/ui/primitives/button'
 import { Checkbox } from '@/shared/ui/primitives/checkbox'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/shared/ui/primitives/dropdown-menu'
 import { IconButton } from '@/shared/ui/primitives/icon-button'
 import { Input } from '@/shared/ui/primitives/input'
 import { Switch } from '@/shared/ui/primitives/switch'
@@ -18,16 +24,19 @@ import { pickPart } from '@/entities/parts/model/parts'
 import {
   CHECK_COLORS,
   checkLabel,
-  groupMaterials,
   partCenter,
   partLabel,
   partSources,
   shiftedChecks,
+  versionName,
   type BuildVersion
 } from '@/entities/build/model/workspace'
+import { groupMaterials } from '@/entities/build/model/materials'
+import { useBlockRegistry } from '@/entities/block/model/blocks'
+import { exportMaterials } from '@/pages/workspace/model/actions'
 import type { VersionAnalysis } from '@/pages/workspace/model/analysis'
 import type { Cell } from '@/entities/viewer/ui/BuildViewer'
-import { type LinterSettings, type LintRule, type PartInfo } from '@shared/api'
+import type { LinterSettings, LintRule, MaterialsFormat, PartInfo } from '@shared/api'
 import { LINT_RULES } from '@shared/constants'
 import { hasEnabledLintRule, lintProblems } from '@/shared/lib/format'
 import { useBlockColor } from '@/entities/build/model/blocks'
@@ -76,6 +85,7 @@ export function Editor({
   onLocate: (cell: Cell) => void
   onAsk: () => void
 }): ReactElement {
+  const materials = a.bill.data && groupMaterials(a.bill.data.top)
   const pane = 'min-h-0 flex-1 overflow-y-auto p-3 data-[state=inactive]:hidden'
   return (
     <Tabs
@@ -198,14 +208,22 @@ export function Editor({
       </TabsContent>
       <TabsContent value="materials" forceMount className={pane}>
         <PaneHead title="Material list">
-          {a.bill.data && (
-            <span className="text-sm text-fg-secondary tabular-nums">
-              {a.bill.data.total.toLocaleString()} blocks
-            </span>
+          {materials && version && (
+            <div className="flex items-center gap-3">
+              <span className="text-sm text-fg-secondary tabular-nums">
+                {materials.reduce((sum, [, n]) => sum + n, 0).toLocaleString()} items
+              </span>
+              <MaterialsExport
+                items={materials}
+                build={build}
+                version={versionName(version.path)}
+                minecraftVersion={a.minecraftVersion!}
+              />
+            </div>
           )}
         </PaneHead>
-        {a.bill.data ? (
-          <Materials states={a.bill.data.top} />
+        {materials ? (
+          <Materials items={materials} />
         ) : a.bill.isFetching ? (
           <LoadingState label="Counting materials" rows={6} />
         ) : a.bill.error ? (
@@ -558,60 +576,48 @@ function ChecksList({
   )
 }
 
-function Materials({ states }: { states: [string, number][] }): ReactElement {
+function Materials({ items }: { items: [string, number][] }): ReactElement {
   const colorOf = useBlockColor()
-  const [shown, setShown] = useState<string | null>(null)
-  const blocks = groupMaterials(states)
-  const row = 'flex min-h-(--density-row) w-full items-center gap-2 rounded-md px-1 text-start'
   return (
     <ul aria-label="Materials" className="-mx-1 divide-y divide-border-subtle">
-      {blocks.map(([id, block]) => {
-        const inner = (
-          <>
-            <Swatch color={colorOf(id)} />
-            <span className="min-w-0 flex-1 font-mono text-sm break-all">{id}</span>
-            <span className="font-mono text-sm text-fg-secondary tabular-nums">
-              {block.n.toLocaleString()}
-            </span>
-          </>
-        )
-        return (
-          <li key={id}>
-            {block.states.length ? (
-              <button
-                type="button"
-                onClick={() => setShown((value) => (value === id ? null : id))}
-                aria-expanded={shown === id}
-                className={cn(row, 'focus-ring can-hover:hover:bg-surface-hover')}
-              >
-                <ChevronRight
-                  aria-hidden="true"
-                  className={cn(
-                    'size-4 shrink-0 text-fg-muted transition-transform duration-fast',
-                    shown === id && 'rotate-90'
-                  )}
-                />
-                {inner}
-              </button>
-            ) : (
-              <div className={row}>
-                <span className="size-4 shrink-0" />
-                {inner}
-              </div>
-            )}
-            {shown === id && (
-              <ul className="mb-2 ms-7 space-y-1 border-s border-border-subtle ps-3">
-                {block.states.map(([props, n]) => (
-                  <li key={props} className="flex gap-2 font-mono text-sm text-fg-secondary">
-                    <span className="min-w-0 flex-1 break-words">{props}</span>
-                    <span className="tabular-nums">{n.toLocaleString()}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        )
-      })}
+      {items.map(([id, n]) => (
+        <li key={id} className="flex min-h-(--density-row) items-center gap-2 px-1">
+          <Swatch color={colorOf(id)} />
+          <span className="min-w-0 flex-1 font-mono text-sm break-all">{id}</span>
+          <span className="font-mono text-sm text-fg-secondary tabular-nums">
+            {n.toLocaleString()}
+          </span>
+        </li>
+      ))}
     </ul>
+  )
+}
+
+function MaterialsExport({
+  items,
+  build,
+  version,
+  minecraftVersion
+}: {
+  items: [string, number][]
+  build: string
+  version: string
+  minecraftVersion: string
+}): ReactElement {
+  const blocks = useBlockRegistry(minecraftVersion).data
+  const save = (format: MaterialsFormat): void =>
+    void exportMaterials(format, build, version, items, blocks)
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="sm" variant="outline">
+          <Download aria-hidden="true" /> Export
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => save('csv')}>Spreadsheet (.csv)</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => save('txt')}>Text list (.txt)</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

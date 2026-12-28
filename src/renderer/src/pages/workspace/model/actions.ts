@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import type { AppState } from '@shared/api'
+import type { AppState, BlockInfo, MaterialsFormat } from '@shared/api'
 import { studio } from '@/shared/api/studio'
+import { materialsFile } from '@/entities/build/model/materials'
 import { errorText } from '@/entities/build/model/workspace'
 
 /** MCP status(): what the workspace shows right now. */
@@ -19,6 +20,23 @@ export function useReportWorkspace(
 
 export const deleteVersion = (path: string, onDeleted: () => void): Promise<unknown> =>
   studio.builds.deleteVersion(path).then(onDeleted, (error) => toast.error(errorText(error)))
+
+export async function exportMaterials(
+  format: MaterialsFormat,
+  build: string,
+  version: string,
+  items: [string, number][],
+  blocks: BlockInfo[] | null | undefined
+): Promise<void> {
+  try {
+    const labels = new Map(blocks?.map((b) => [b.id, b.label]))
+    const text = materialsFile(format, `${build} - ${version}`, items, labels)
+    const saved = await studio.materials.save(`${version}_materials`, format, text)
+    if (saved) toast.success(`Saved ${saved.split(/[\\/]/).pop()}`)
+  } catch (error) {
+    toast.error(errorText(error))
+  }
+}
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- the dialog reads all of it
 export function useUpgradeTarget(

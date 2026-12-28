@@ -10,7 +10,7 @@ import { DEFAULT_LINT_RULES } from '@shared/constants'
 import { studio } from '@/shared/api/studio'
 import type { Cell } from '@/entities/viewer/ui/BuildViewer'
 import type { ViewName } from '@/entities/viewer/model/look'
-import { isLintRuleEnabled, short } from '@/shared/lib/format'
+import { isLintRuleEnabled } from '@/shared/lib/format'
 import { fetchImageBytes } from '@/shared/lib/image-clipboard'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 export { errorMessage as errorText } from '@/shared/ui/feedback/errors'
@@ -152,33 +152,6 @@ export const CHECK_DESCRIPTIONS: Record<LintRule, string> = {
   dark: 'Covered spawnable cells at block light 0. Turning this off also speeds up checks.',
   see_through: 'Stair or slab notches that leave an open gap through a wall.',
   groove: 'Half-block grooves where a slab or stair meets a full block.'
-}
-
-// The only properties a material list needs: those that make one block cost several items.
-const ITEM_COUNT =
-  /^(?:type=double|(?:layers|candles|pickles|eggs|flower_amount|segment_amount)=[2-9])$/
-
-/** Blocks by count; `states` lists only the variants that cost more than one item each. */
-export function groupMaterials(
-  states: [string, number][]
-): [string, { n: number; states: [string, number][] }][] {
-  const grouped = new Map<string, { n: number; states: [string, number][] }>()
-  for (const [state, n] of states) {
-    const [id, properties = ''] = short(state).split('[')
-    const block = grouped.get(id) ?? { n: 0, states: [] }
-    block.n += n
-    const variant = properties
-      .replace(/]$/, '')
-      .split(',')
-      .find((p) => ITEM_COUNT.test(p))
-    if (variant) {
-      const row = block.states.find(([v]) => v === variant)
-      if (row) row[1] += n
-      else block.states.push([variant, n])
-    }
-    grouped.set(id, block)
-  }
-  return [...grouped].sort((a, b) => b[1].n - a[1].n)
 }
 
 /**
