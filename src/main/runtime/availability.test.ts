@@ -61,9 +61,12 @@ it('refuses Variants while its experimental switch is off', async () => {
   const f = fixture()
   f.missing.clear()
   await expect(f.service.require('variants')).rejects.toThrow('Settings → Experimental')
-  // a caller's own settings (another provider) don't get around the switch
   f.update({ experimental: { variants: true } })
   await expect(f.service.require('variants')).resolves.toBeUndefined()
+  // turned off while the checks run
+  const checking = f.service.require('variants')
+  f.update({ experimental: { variants: false } })
+  await expect(checking).rejects.toThrow('Settings → Experimental')
 })
 
 it('deduplicates checks, expires them, and rechecks repairs and location changes', async () => {
