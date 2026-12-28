@@ -17,7 +17,7 @@ import { useMinecraftPack, useSettings } from '@/entities/settings/model/setting
 import { stem } from '@/entities/review/model/review'
 import { errorText } from '@/entities/build/model/workspace'
 import { exportResultsRows, waitForJob } from './ship'
-import { readSplit, writeSplit, type Split } from './subregions'
+import { exportedMoves, readSplit, unassignedCount, writeSplit, type Split } from './subregions'
 
 export interface ExportOutcome {
   fileName: string
@@ -53,6 +53,7 @@ export function useExport(name: string) {
     queryFn: () => studio.bridge.call('parts', { path: tagged!.path }, undefined, minecraftVersion),
     enabled: splitting && !!tagged && engine
   })
+  const unassigned = splitting && tagged ? unassignedCount(parts.data?.parts, split.moved) : 0
   function setSplit(next: Split): void {
     setSplitState(next)
     writeSplit(name, next)
@@ -121,7 +122,7 @@ export function useExport(name: string) {
   }
 
   async function exportBuild(): Promise<void> {
-    if (busy) return
+    if (busy || unassigned) return
     canceled.current = false
     setRunning(true)
     setOutcome(null)
@@ -148,7 +149,7 @@ export function useExport(name: string) {
         build: name,
         ship: true,
         format: format === defaultFmt ? undefined : format,
-        subregions: splitting ? split.moved : undefined,
+        subregions: splitting ? exportedMoves(split.moved) : undefined,
         noRender: !targetPack.data || !checked.requirements.browser.ok
       })
       if (!built || canceled.current || built.state === 'canceled') return
@@ -215,6 +216,7 @@ export function useExport(name: string) {
     setSplit,
     tagged: !!tagged,
     parts,
+    unassigned,
     exportDir,
     isCustomDir,
     pickExportDir,

@@ -1,5 +1,7 @@
 import { useState, type ReactElement } from 'react'
-import { Bot, Box, FileCode } from 'lucide-react'
+import { Bot, Box, FileCode, GripVertical, Pencil, X } from 'lucide-react'
+import { IconButton } from '@/shared/ui/primitives/icon-button'
+import { Input } from '@/shared/ui/primitives/input'
 import { TreeList, type TreeItem } from '@/shared/ui/data/TreeList'
 import { StatusDot } from '@/shared/ui/status/StatusDot'
 import { Cell, Grid, Sub, Touch } from '../composites-demo'
@@ -76,6 +78,39 @@ const SUBAGENTS: TreeItem[] = [
   }
 ]
 
+const rowActions = (name: string): ReactElement => (
+  <>
+    <IconButton label={`Rename ${name}`} size="icon-xs" tabIndex={-1} className="text-fg-muted">
+      <Pencil aria-hidden />
+    </IconButton>
+    <IconButton label={`Delete ${name}`} size="icon-xs" tabIndex={-1} className="text-fg-muted">
+      <X aria-hidden />
+    </IconButton>
+  </>
+)
+
+const EDITABLE: TreeItem[] = [
+  { id: 'rest', label: 'inner ring', icon: GripVertical, meta: '59,023' },
+  { id: 'dragged', label: 'rim (dragged)', icon: GripVertical, meta: '13,948' },
+  { id: 'target', label: 'outer ring (drop target)', icon: GripVertical, meta: '71,111' },
+  { id: 'edit', label: 'middle ring', icon: GripVertical, meta: '64,788' },
+  { id: 'taken', label: 'east landing', icon: GripVertical, meta: '371' }
+].map((item) => ({
+  ...item,
+  actions: rowActions(item.label),
+  edit:
+    item.id === 'edit' ? (
+      <Input aria-label="Subregion name" defaultValue={item.label} />
+    ) : item.id === 'taken' ? (
+      <Input
+        aria-label="Subregion name, taken"
+        aria-invalid
+        defaultValue="rim"
+        trailing={<span className="text-danger-text">Name already used</span>}
+      />
+    ) : undefined
+}))
+
 export default function DataTree(): ReactElement {
   const [selected, setSelected] = useState<string[]>(['keep/roof'])
   const select = (id: string, add: boolean): void =>
@@ -97,6 +132,21 @@ export default function DataTree(): ReactElement {
         </Cell>
         <Cell label="Subagents, read-only">
           <TreeList items={SUBAGENTS} label="Subagents" defaultExpanded={['critic', 'explore']} />
+        </Cell>
+        <Cell label="Row actions, inline name, drag and drop states">
+          <TreeList
+            items={EDITABLE}
+            label="Subregions"
+            rowProps={(id) => ({
+              draggable: id !== 'edit' && id !== 'taken',
+              className:
+                id === 'dragged'
+                  ? 'cursor-grab opacity-50'
+                  : id === 'target'
+                    ? 'cursor-grab bg-primary-subtle outline-2 -outline-offset-2 outline-dashed outline-primary-solid'
+                    : 'cursor-grab'
+            })}
+          />
         </Cell>
         <Cell label="Touch density">
           <Touch>
