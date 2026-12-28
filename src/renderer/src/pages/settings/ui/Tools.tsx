@@ -8,6 +8,7 @@ import { LoadingText } from '@/shared/ui/primitives/spinner'
 import { StatusBadge } from '@/shared/ui/status/StatusBadge'
 import { SettingsPanel, SettingsRow } from '@/entities/settings/ui/Settings'
 import { ErrorNotice } from './bits'
+import { isEngineOutdated } from '@shared/availability'
 import { cancelRuntime } from '@/entities/availability/model/availability'
 import { useRuntimeTools, useSaveIdentity } from '../model/tools'
 
@@ -31,6 +32,7 @@ export function Tools(): ReactElement {
         {TOOLS.map(({ key, name, why }) => {
           const check = checks.data?.[key]
           const running = state.busy && state.action === key
+          const outdated = key === 'engine' && isEngineOutdated(check)
           return (
             <SettingsRow
               key={key}
@@ -39,7 +41,10 @@ export function Tools(): ReactElement {
               below={
                 running && (
                   <div className="flex flex-col gap-1.5">
-                    <Progress value={percent} aria-label={`Installing ${name.toLowerCase()}`} />
+                    <Progress
+                      value={percent}
+                      aria-label={`${outdated ? 'Updating' : 'Installing'} ${name.toLowerCase()}`}
+                    />
                     <p role="status" className="text-sm text-fg-secondary">
                       {state.stage}
                       {percent !== null &&
@@ -75,7 +80,7 @@ export function Tools(): ReactElement {
               ) : (
                 <>
                   <StatusBadge tone="warning" icon={TriangleAlert}>
-                    Not installed
+                    {outdated ? 'Update needed' : 'Not installed'}
                   </StatusBadge>
                   <Button
                     data-issue={key}
@@ -83,7 +88,7 @@ export function Tools(): ReactElement {
                     disabled={blocked}
                     onClick={() => install.mutate(key)}
                   >
-                    Install
+                    {outdated ? 'Update' : 'Install'}
                   </Button>
                 </>
               )}

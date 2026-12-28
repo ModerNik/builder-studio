@@ -20,6 +20,7 @@ import { useAvailability } from '@/entities/availability/model/availability'
 import { useSettings } from '@/entities/settings/model/settings'
 import {
   ISSUES,
+  issueInfo,
   missingIssues,
   SECTIONS,
   type Section
@@ -103,7 +104,8 @@ export function SettingsPage(): ReactElement {
   const { section: linked } = useSearch({ from: '/settings' })
   const section = linked ?? 'general'
   const navigate = useNavigate()
-  const missing = missingIssues(useAvailability().data)
+  const availability = useAvailability().data
+  const missing = missingIssues(availability)
   if (settings.isError)
     return (
       <ErrorState
@@ -120,7 +122,7 @@ export function SettingsPage(): ReactElement {
       label: SECTION[id].label,
       icon: SECTION[id].icon,
       notice: needs.length
-        ? `Needs setup: ${needs.map((n) => ISSUES[n].name.toLowerCase()).join(', ')}`
+        ? `Needs setup: ${needs.map((n) => issueInfo(n, availability).name.toLowerCase()).join(', ')}`
         : undefined
     }
   })

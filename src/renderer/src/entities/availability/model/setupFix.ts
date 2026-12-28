@@ -3,7 +3,7 @@ import { Bot, Box, Download, FolderOpen, GitBranch, Monitor } from 'lucide-react
 import type { SetupNotice } from '@/entities/availability/ui/SetupNotices'
 import { useAvailability } from './availability'
 import { installRuntime, useRuntime } from './runtime'
-import { ISSUES, focusIssue, missingIssues, type Issue } from './setupIssues'
+import { ISSUES, focusIssue, issueInfo, missingIssues, type Issue } from './setupIssues'
 
 const ICONS: Record<Issue, typeof Box> = {
   workspace: FolderOpen,
@@ -26,20 +26,26 @@ export function useFixIssue(): (id: Issue) => void {
 }
 
 export function useSetupNotices(): SetupNotice[] {
-  const missing = missingIssues(useAvailability().data)
+  const availability = useAvailability().data
   const runtimeBusy = useRuntime((s) => s.status === 'running')
   const runtimeAction = useRuntime((s) => s.action)
+  const updating = useRuntime((s) => s.updating)
   const fix = useFixIssue()
-  return missing.map((id) => ({
-    id,
-    label: ISSUES[id].name,
-    detail: ISSUES[id].why,
-    icon: ICONS[id],
-    action: ISSUES[id].action,
-    busy:
-      runtimeBusy && ISSUES[id].install && runtimeAction === ISSUES[id].install
-        ? 'Installing…'
-        : undefined,
-    onFix: () => fix(id)
-  }))
+  return missingIssues(availability).map((id) => {
+    const { name, why, action, install } = issueInfo(id, availability)
+    return {
+      id,
+      label: name,
+      detail: why,
+      icon: ICONS[id],
+      action,
+      busy:
+        runtimeBusy && install && runtimeAction === install
+          ? updating
+            ? 'Updating…'
+            : 'Installing…'
+          : undefined,
+      onFix: () => fix(id)
+    }
+  })
 }

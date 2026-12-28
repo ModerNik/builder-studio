@@ -167,9 +167,11 @@ export function useAppSubscriptions(pathname: string, current: string | null): v
         if (!activityNotifier.markRuntimeTerminal(s.runId, s.status)) return
         const name = s.action ? RUNTIME_ACTION_LABEL[s.action] : 'Build tools'
         if (s.status === 'done') {
-          toast.success(`${name} installed`, { id: `runtime:${s.runId}` })
+          toast.success(`${name} ${s.updating ? 'updated' : 'installed'}`, {
+            id: `runtime:${s.runId}`
+          })
         } else {
-          toast.error(`${name} wasn’t installed`, {
+          toast.error(`${name} wasn’t ${s.updating ? 'updated' : 'installed'}`, {
             id: `runtime:${s.runId}`,
             description: s.error ?? 'Open Background activity or Tool settings to retry.',
             action: {

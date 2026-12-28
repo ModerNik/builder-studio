@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware'
 import type { Availability, Repair, Requirement, RuntimeAction } from '@shared/api'
+import { isEngineOutdated } from '@shared/availability'
 
 export const SECTIONS = [
   'general',
@@ -22,17 +23,15 @@ export const REPAIR_SECTION: Record<Repair, Section> = {
 }
 
 export type Issue = Requirement
-export const ISSUES: Record<
-  Issue,
-  {
-    name: string
-    why: string
-    effect: string
-    action: string
-    section: Section
-    install?: RuntimeAction
-  }
-> = {
+interface IssueInfo {
+  name: string
+  why: string
+  effect: string
+  action: string
+  section: Section
+  install?: RuntimeAction
+}
+export const ISSUES: Record<Issue, IssueInfo> = {
   workspace: {
     name: 'Workspace folder',
     why: 'Choose where your builds are kept.',
@@ -93,6 +92,20 @@ export const ISSUES: Record<
     section: 'tools'
   }
 }
+
+const ENGINE_UPDATE: IssueInfo = {
+  ...ISSUES.engine,
+  name: 'Build engine update',
+  why: 'This app version needs a matching build engine.',
+  effect: 'The build engine needs an update',
+  action: 'Update'
+}
+
+/** The issue's texts; an installed engine from another app version reads as an update. */
+export const issueInfo = (id: Issue, availability: Availability | undefined): IssueInfo =>
+  id === 'engine' && isEngineOutdated(availability?.requirements.engine)
+    ? ENGINE_UPDATE
+    : ISSUES[id]
 
 export function missingIssues(availability: Availability | undefined): Issue[] {
   if (!availability) return []

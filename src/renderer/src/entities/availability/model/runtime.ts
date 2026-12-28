@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import type { RuntimeAction, RuntimeState } from '@shared/api'
+import type { Availability, RuntimeAction, RuntimeState } from '@shared/api'
+import { isEngineOutdated } from '@shared/availability'
 import { queryClient, studio } from '@/shared/api/studio'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 
@@ -14,6 +15,8 @@ export interface RuntimeActivityState {
   endedAt: number | null
   error: string | null
   canceledByUser: boolean
+  /** Set when a run starts: it replaces an outdated engine, so the UI says update instead of install. */
+  updating?: boolean
 }
 
 export const INITIAL_RUNTIME_ACTIVITY: RuntimeActivityState = {
@@ -93,9 +96,19 @@ export const useRuntime = create<RuntimeActivityState>(() => INITIAL_RUNTIME_ACT
 
 let liveReceived = false
 
+const isUpdate = (action: RuntimeAction | null): boolean =>
+  action === 'engine' &&
+  isEngineOutdated(queryClient.getQueryData<Availability>(['availability'])?.requirements.engine)
+
 function applyRuntimeEvent(next: RuntimeState): void {
   const wasBusy = useRuntime.getState().state.busy
-  useRuntime.setState((prev) => reduceRuntimeState(prev, next))
+  useRuntime.setState((prev) => {
+    const state = reduceRuntimeState(prev, next)
+    // later events of the same install leave the flag as it was: setState merges
+    return state.runId === prev.runId && state.action === prev.action
+      ? state
+      : { ...state, updating: isUpdate(state.action) }
+  })
   if (wasBusy && !next.busy) {
     void queryClient.invalidateQueries({ queryKey: ['availability'] })
     void queryClient.invalidateQueries({ queryKey: ['runtime-diagnostics'] })
@@ -125,7 +138,8 @@ export async function installRuntime(action: RuntimeAction): Promise<void> {
     startedAt: now,
     endedAt: null,
     error: null,
-    canceledByUser: false
+    canceledByUser: false,
+    updating: isUpdate(action)
   }))
   try {
     await studio.runtime.install(action)

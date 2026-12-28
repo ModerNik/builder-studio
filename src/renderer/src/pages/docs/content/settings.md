@@ -55,13 +55,14 @@ The MCP server address and copyable setup snippets for Claude Code, Codex CLI an
 
 Tools Builder Studio installs and manages in its own folder.
 
-| Tool            | Does                                   | Actions                                      |
-| --------------- | -------------------------------------- | -------------------------------------------- |
-| Build engine    | Generates and checks builds            | **Install**, **Repair**, **Roll back**       |
-| Preview browser | Renders preview images and site pages  | **Install** (Edge is used when installed)    |
-| Git             | Keeps a history of every build version | **Install** (an installed Git is used first) |
+| Tool            | Does                                   | Actions                                            |
+| --------------- | -------------------------------------- | -------------------------------------------------- |
+| Build engine    | Generates and checks builds            | **Install**, **Update**, **Repair**, **Roll back** |
+| Preview browser | Renders preview images and site pages  | **Install** (Edge is used when installed)          |
+| Git             | Keeps a history of every build version | **Install** (an installed Git is used first)       |
 
-- **Install** and **Repair** use included archives or download the engine for the app's exact version,
+- **Update** replaces **Install** when an app update needs a different engine version.
+- **Install**, **Update** and **Repair** use included archives or download the engine for the app's exact version,
   check its SHA-256 and length, extract it into a new folder, and test its imports and the engine
   bridge before switching to it. A failed or canceled install keeps the working version.
 - **Repair** always creates a new folder; older versions are kept.
