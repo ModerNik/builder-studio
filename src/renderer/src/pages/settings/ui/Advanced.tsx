@@ -15,7 +15,7 @@ import type { Settings } from '@shared/api'
 import { AvailabilityChecks } from '@/entities/availability/ui/AvailabilityChecks'
 import { focusIssue, REPAIR_SECTION } from '@/entities/availability/model/setupIssues'
 import { SettingInput } from './bits'
-import { RELOAD_HINT, useLocations } from '@/entities/settings/model/save'
+import { reloadHint, useLocations } from '@/entities/settings/model/save'
 
 const FIELDS: {
   key:
@@ -30,11 +30,11 @@ const FIELDS: {
     | 'resources'
   label: string
   empty?: string
-  hint?: string
+  hint?: string | ((s: Settings) => string)
 }[] = [
   { key: 'claude', label: 'Claude Code program' },
-  { key: 'codex', label: 'Codex program', empty: 'Found on PATH', hint: RELOAD_HINT },
-  { key: 'gitBash', label: 'Git Bash program', empty: 'Found automatically', hint: RELOAD_HINT },
+  { key: 'codex', label: 'Codex program', empty: 'Found on PATH', hint: reloadHint },
+  { key: 'gitBash', label: 'Git Bash program', empty: 'Found automatically', hint: reloadHint },
   { key: 'python', label: 'Python runtime', empty: 'Managed by Builder Studio' },
   {
     key: 'runtimeHome',
@@ -102,7 +102,12 @@ export function Advanced({ settings }: { settings: Settings }): ReactElement {
             in gray. Fields save when you leave them.
           </InlineNotice>
           {FIELDS.map(({ key, label, empty, hint }) => (
-            <Field key={key} id={`setting-${key}`} label={label} hint={hint}>
+            <Field
+              key={key}
+              id={`setting-${key}`}
+              label={label}
+              hint={typeof hint === 'function' ? hint(settings) : hint}
+            >
               <SettingInput
                 setting={key}
                 value={settings[key]}

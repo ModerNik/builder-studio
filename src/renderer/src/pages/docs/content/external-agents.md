@@ -42,6 +42,8 @@ The server's MCP instructions tell a connecting agent to call `guide` first.
 | `message_variant(build, variant, text)`                      | Sends a follow-up to a variant that is not running                                                                                                                              |
 | `stop_variants(build, variant?)`                             | Stops one variant or all of them                                                                                                                                                |
 
+The four variants tools are offered only while **Variants** is on in **Settings → Experimental**.
+
 Builder Studio cannot show its permission card for an external agent. The agent's own program decides
 whether to ask you before it runs a tool.
 

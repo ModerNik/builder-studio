@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@/shared/api/studio', () => ({
   queryClient: { getQueryData: () => undefined, invalidateQueries: async () => {} },
   studio: {
+    settings: { onChanged: () => {} },
     variants: {
       onMsg: () => {},
       onAsk: () => {},

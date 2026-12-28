@@ -8,6 +8,7 @@ import {
   ScanSearch,
   Settings2,
   SlidersHorizontal,
+  TestTubes,
   Wrench
 } from 'lucide-react'
 import { LoadingText } from '@/shared/ui/primitives/spinner'
@@ -30,6 +31,7 @@ import { Linter } from './Linter'
 import { Ai } from './Ai'
 import { Agents } from './Agents'
 import { Tools } from './Tools'
+import { Experimental } from './Experimental'
 import { Advanced } from './Advanced'
 import { useSaveStatus } from '../model/saveStatus'
 
@@ -62,12 +64,17 @@ const SECTION: Record<Section, { label: string; icon: typeof Bot; lead: string }
   agents: {
     label: 'External agents',
     icon: Cable,
-    lead: 'While Builder Studio runs, an agent on this PC can connect over MCP to open builds, show render sheets, see what you have open and ask you to review variants.'
+    lead: 'While Builder Studio runs, an agent on this PC can connect over MCP to open builds, show render sheets, see what you have open and ask for your review.'
   },
   tools: {
     label: 'Build tools',
     icon: Wrench,
     lead: 'Tools Builder Studio installs and manages in its own folder.'
+  },
+  experimental: {
+    label: 'Experimental',
+    icon: TestTubes,
+    lead: 'Features still being worked on. They are off by default, and may change or stop working.'
   },
   advanced: {
     label: 'Advanced',
@@ -151,6 +158,7 @@ export function SettingsPage(): ReactElement {
           {section === 'ai' && <Ai settings={data} />}
           {section === 'agents' && <Agents />}
           {section === 'tools' && <Tools />}
+          {section === 'experimental' && <Experimental settings={data} />}
           {section === 'advanced' && <Advanced settings={data} />}
         </div>
       </div>

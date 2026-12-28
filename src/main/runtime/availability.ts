@@ -68,6 +68,7 @@ export class AvailabilityService {
       appearance: undefined,
       linter: undefined,
       variantCap: undefined,
+      experimental: undefined,
       importSource: undefined,
       previousRuntime: undefined
     })
@@ -151,6 +152,8 @@ export class AvailabilityService {
   async requireFor(settings: Settings | undefined, ...features: Feature[]): Promise<void> {
     const current = this.d.settings()
     const s = settings ?? current
+    if (features.includes('variants') && !current.experimental.variants)
+      throw new Error('Variants is off. The user can turn it on in Settings → Experimental.')
     const key = this.signature(current)
     const generation = this.generation
     for (const feature of features)

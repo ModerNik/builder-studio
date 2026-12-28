@@ -1,8 +1,9 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import type { Availability, Feature, Requirement } from '@shared/api'
 import { queryClient, studio } from '@/shared/api/studio'
+import { useVariantsEnabled } from '@/entities/settings/model/settings'
 
-async function report(a: Availability): Promise<string> {
+async function report(a: Availability, features: Feature[]): Promise<string> {
   const { version } = await studio.updater.get()
   return [
     `Builder Studio ${version}, checked ${new Date(a.checkedAt).toISOString()}`,
@@ -14,7 +15,7 @@ async function report(a: Availability): Promise<string> {
     ),
     '',
     'Features:',
-    ...(Object.keys(a.features) as Feature[]).map(
+    ...features.map(
       (name) =>
         `  ${a.features[name].ok ? 'ok     ' : 'off    '} ${name}${a.features[name].missing.length ? ` (needs ${a.features[name].missing.join(', ')})` : ''}`
     )
@@ -28,6 +29,10 @@ export function useDiagnostics() {
     queryFn: () => studio.availability.get(),
     retry: false
   })
+  const variants = useVariantsEnabled()
+  const features = (Object.keys(checks.data?.features ?? {}) as Feature[]).filter(
+    (f) => f !== 'variants' || variants
+  )
   const recheck = useMutation({
     mutationFn: async () => {
       await queryClient.cancelQueries({ queryKey: ['availability'] })
@@ -36,8 +41,8 @@ export function useDiagnostics() {
     onSuccess: (value) => queryClient.setQueryData(['availability'], value)
   })
   const copy = useMutation({
-    mutationFn: async () => navigator.clipboard.writeText(await report(checks.data!)),
+    mutationFn: async () => navigator.clipboard.writeText(await report(checks.data!, features)),
     onSuccess: () => setTimeout(() => copy.reset(), 2000)
   })
-  return { checks, recheck, copy }
+  return { checks, features, recheck, copy }
 }

@@ -482,6 +482,9 @@ const saveSettings = (s: Settings, checked = false): Settings => {
   const programChanged = (['codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const).some(
     (key) => old[key] !== next[key]
   )
+  const variantsOff = old.experimental.variants && !next.experimental.variants
+  if (variantsOff && variants.busy())
+    throw new Error('Stop the running variants before turning Variants off.')
   if (programChanged && (agent.busy() || variants.busy() || reviews.list().length))
     throw new Error(
       'Stop running agents and variants, and finish reviews/sign-in before changing provider programs.'
@@ -500,6 +503,7 @@ const saveSettings = (s: Settings, checked = false): Settings => {
     agent.reset()
     variants.park(() => true)
   } else if (providerChanged) agent.select()
+  if (variantsOff) variants.park(() => true)
   if (changed) disposeBridges()
   if (old.workspace !== now.workspace) {
     agent.closeAll()

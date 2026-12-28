@@ -246,6 +246,9 @@ The embedded assistant gets an MCP server named `studio`. Ask in plain words, an
 | `message_variant(build, ...)` | Sends a follow-up to a variant that is not running (asks first)                                                         |
 | `stop_variants(build, ...)`   | Stops one variant or all of them                                                                                        |
 
+The four variants tools are offered only in chats started while **Variants** is on in
+**Settings → Experimental**.
+
 "Asks first" means a [permission card](#permission-cards) in **Manual** and **Plan** mode. **Auto** and **Accept edits** run
 the tool without a card.
 

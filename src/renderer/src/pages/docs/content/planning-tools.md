@@ -3,7 +3,7 @@
 > Place a build in a real world, collect references, draft several directions at once, and look up
 > blocks and prefabs.
 
-Open **Location**, **Refs** and **Variants** from a build's screen tabs (`Ctrl 5`, `Ctrl 6`, `Ctrl 3`). Open **Labs** from the flask icon in the title bar.
+Open **Location** and **Refs** from a build's screen tabs (`Ctrl 4`, `Ctrl 5`). Open **Labs** from the flask icon in the title bar.
 
 ## Build location (3D world map)
 
@@ -39,7 +39,11 @@ Builder Studio reads only cached copies of region files and never writes to a wo
 - Or ask the assistant to add, edit or remove items on the board. It can also download an image from a
   public web address, but not from this PC or your local network.
 
-## Variants
+## Variants (experimental)
+
+> Off by default. Turn it on in **Settings → Experimental**. It adds the **Variants** tab (`Ctrl 3`) to
+> your builds, and lets the assistant start variants in new chats. It is being reworked and may change.
+> Turning it off keeps the files your variants wrote.
 
 `/build/<name>/variants`: draft 2 to 6 directions at once from one brief or one piece of feedback.
 Works with Claude, Codex or Ollama, on the provider picked in Settings.
@@ -52,7 +56,7 @@ Works with Claude, Codex or Ollama, on the provider picked in Settings.
 - Or ask the assistant to start variants. They always start fresh, and you follow them on this screen.
 - Lanes sit side by side, each with its job cards, permission asks and a follow-up box.
 - **Send N to Review** opens one Review with each lane's newest `*_L` file.
-- **Settings → Providers → Variants drafted at once** sets how many run at once for each build
+- **Settings → Experimental → Variants drafted at once** sets how many run at once for each build
   (2–6, default 3). Several builds can draft variants at the same time.
   More is faster but uses more of your plan; the meter adds up their cost.
 

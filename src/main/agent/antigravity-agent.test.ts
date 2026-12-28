@@ -80,7 +80,11 @@ afterEach(() => {
 })
 it('routes MCP questions only to the calling ACP chat and keeps the response in history', async () => {
   const agent = setup()
-  const server = startMcp({} as McpDeps, () => '', 0)
+  const server = startMcp(
+    { build: { settings: () => SettingsSchema.parse({}) } } as McpDeps,
+    () => '',
+    0
+  )
   try {
     await new Promise<void>((resolve) => server.once('listening', resolve))
     const address = server.address()

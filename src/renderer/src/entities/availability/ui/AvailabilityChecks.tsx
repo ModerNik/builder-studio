@@ -37,7 +37,7 @@ export function AvailabilityChecks({
 }: {
   repair: (name: Requirement, step: Repair) => void
 }): ReactElement {
-  const { checks, recheck, copy } = useDiagnostics()
+  const { checks, features, recheck, copy } = useDiagnostics()
   const data = checks.data
   const running = checks.isFetching || recheck.isPending
   const names = data ? (Object.keys(data.requirements) as Requirement[]) : []
@@ -46,7 +46,6 @@ export function AvailabilityChecks({
     ...names.filter((n) => data!.requirements[n].ok)
   ]
   const readyCount = names.filter((n) => data!.requirements[n].ok).length
-  const features = data ? (Object.keys(data.features) as Feature[]) : []
   const available = features.filter((f) => data!.features[f].ok).length
   const error = checks.error ?? recheck.error ?? copy.error
   return (

@@ -7,8 +7,10 @@ import type { Settings } from '@shared/api'
 
 const RELOAD_KEYS = ['codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const
 /** The hint of each of their fields. */
-export const RELOAD_HINT =
-  'Changing it reloads the window, clears the variants’ transcripts and ends background work.'
+export const reloadHint = (s: Settings): string =>
+  s.experimental.variants
+    ? 'Changing it reloads the window, clears the variants’ transcripts and ends background work.'
+    : 'Changing it reloads the window and ends background work.'
 // saves run one after another, each on top of the last saved settings
 let queue: Promise<unknown> = Promise.resolve()
 
@@ -47,6 +49,7 @@ export type PathKey = Exclude<
   | 'variantCap'
   | 'appearance'
   | 'linter'
+  | 'experimental'
   | 'shortcuts'
   | 'version'
   | 'importSource'

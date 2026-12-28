@@ -57,6 +57,15 @@ it('allows browsing with every optional dependency absent and returns shared rep
   await expect(f.service.require('render')).rejects.toThrow('Settings → runtime')
 })
 
+it('refuses Variants while its experimental switch is off', async () => {
+  const f = fixture()
+  f.missing.clear()
+  await expect(f.service.require('variants')).rejects.toThrow('Settings → Experimental')
+  // a caller's own settings (another provider) don't get around the switch
+  f.update({ experimental: { variants: true } })
+  await expect(f.service.require('variants')).resolves.toBeUndefined()
+})
+
 it('deduplicates checks, expires them, and rechecks repairs and location changes', async () => {
   vi.useFakeTimers()
   const f = fixture()

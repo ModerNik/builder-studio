@@ -12,6 +12,8 @@ export interface Screen {
   label: string
   icon?: LucideIcon
   group?: string
+  /** Its Ctrl+digit, 1 to 7; by default its position. Keeps the keys in place while a screen is hidden. */
+  digit?: number
   badge?: number | 'dot'
   badgeLabel?: string
   badgeTone?: TabBadgeTone

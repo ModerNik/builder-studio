@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ReviewRequest, ReviewRound, SavedRound } from '@shared/api'
+import { SettingsSchema, type ReviewRequest, type ReviewRound, type SavedRound } from '@shared/api'
 import type { IpcContext } from '../index'
 import { startMcp, STUDIO_TOOLS, type McpDeps } from '../agent/mcp'
 import { createBuildDeltaEvent } from '../workspace/projects'
@@ -242,7 +242,7 @@ describe('ReviewService shared application service', () => {
         workspaceReady()
         await service.logRound({ build, markdown })
       },
-      build: {} as never
+      build: { settings: () => SettingsSchema.parse({ workspace: root }) } as never
     }
   })
 
@@ -253,6 +253,25 @@ describe('ReviewService shared application service', () => {
     }
     rmSync(root, { recursive: true, force: true })
     rmSync(outsideRoot, { recursive: true, force: true })
+  })
+
+  it('offers the variants tools over MCP only while Variants is on', async () => {
+    let variants = false
+    toolDeps.build = {
+      settings: () => SettingsSchema.parse({ experimental: { variants } })
+    } as never
+    const http = startMcp(toolDeps, () => 'guide', 0)
+    closeServer = () => new Promise((done) => http.close(() => done()))
+    await vi.waitFor(() => expect(http.listening).toBe(true))
+    const { port } = http.address() as AddressInfo
+    const list = async (): Promise<string> =>
+      (await postMcp(port, { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })).body
+    const off = await list()
+    expect(off).toContain('request_review')
+    for (const name of ['start_variants', 'variant_status', 'message_variant', 'stop_variants'])
+      expect(off).not.toContain(name)
+    variants = true
+    expect(await list()).toContain('start_variants')
   })
 
   it('produces equivalent review outcomes across direct service, IPC, internal agent tools, and companion MCP HTTP', async () => {

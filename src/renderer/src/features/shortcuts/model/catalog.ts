@@ -344,19 +344,11 @@ export const COMMAND_CATALOG: readonly CommandCatalogEntry[] = [
     keywords: ['screen', 'variants']
   },
   {
-    id: screenCommandId('ship'),
-    label: 'Go to Export',
-    category: 'Screens',
-    scope: 'build',
-    defaultKeys: 'Ctrl+4',
-    keywords: ['screen', 'export', 'ship']
-  },
-  {
     id: screenCommandId('site'),
     label: 'Go to Site',
     category: 'Screens',
     scope: 'build',
-    defaultKeys: 'Ctrl+5',
+    defaultKeys: 'Ctrl+4',
     keywords: ['screen', 'site']
   },
   {
@@ -364,7 +356,7 @@ export const COMMAND_CATALOG: readonly CommandCatalogEntry[] = [
     label: 'Go to References',
     category: 'Screens',
     scope: 'build',
-    defaultKeys: 'Ctrl+6',
+    defaultKeys: 'Ctrl+5',
     keywords: ['screen', 'refs', 'references']
   },
   {
@@ -372,8 +364,16 @@ export const COMMAND_CATALOG: readonly CommandCatalogEntry[] = [
     label: 'Go to Design log',
     category: 'Screens',
     scope: 'build',
-    defaultKeys: 'Ctrl+7',
+    defaultKeys: 'Ctrl+6',
     keywords: ['screen', 'design', 'log']
+  },
+  {
+    id: screenCommandId('ship'),
+    label: 'Go to Export',
+    category: 'Screens',
+    scope: 'build',
+    defaultKeys: 'Ctrl+7',
+    keywords: ['screen', 'export', 'ship']
   },
 
   // View

@@ -48,8 +48,8 @@ import { useAvailability } from '@/entities/availability/model/availability'
 import { useJobs } from '@/entities/job/model/jobs'
 import { runJob, useRunOptions } from '@/entities/job/model/run'
 import { useReview } from '@/entities/review/model/review'
-import { useSettings } from '@/entities/settings/model/settings'
-import { useVariants } from '@/features/agent-chat/model/variants'
+import { useSettings, useVariantsEnabled } from '@/entities/settings/model/settings'
+import { useShownVariants, useVariants } from '@/features/agent-chat/model/variants'
 import { activate, useAgent, useAgentPrefs } from '@/features/agent-chat/model/agent'
 import { nextPendingApproval, totalPendingApprovals } from '@/features/agent-chat/model/approvals'
 import { COMMAND_IDS, executeCommand, useCommandKeys, useCommands } from '@/shared/lib/commands'
@@ -125,7 +125,8 @@ export function Shell(): ReactElement {
   const needsYou = Object.values(threads).reduce((n, t) => n + t.asks.length, 0)
   const drafts = useReview((s) => s.drafts)
   const reviewAsked = !!current && !!drafts[current]?.requestId
-  const variants = useVariants((s) => s.builds)
+  const variantsEnabled = useVariantsEnabled()
+  const variants = useShownVariants()
   const lanesAsking = Object.values((current && variants[current]?.lanes) || {}).filter(
     (l) => l.asks.length > 0
   ).length
@@ -151,7 +152,7 @@ export function Shell(): ReactElement {
       {
         activeThreadId: agentState.active,
         threads: agentState.threads,
-        variants: variantState.builds,
+        variants: variantsEnabled ? variantState.builds : {},
         reviews: reviewState.drafts
       },
       current
@@ -563,8 +564,9 @@ export function Shell(): ReactElement {
         screens={
           page
             ? []
-            : BUILD_SCREENS.map((s) =>
-                s.id === 'review' && reviewAsked
+            : BUILD_SCREENS.map((s, i) => ({
+                digit: i + 1,
+                ...(s.id === 'review' && reviewAsked
                   ? {
                       id: s.id,
                       label: s.label,
@@ -584,8 +586,8 @@ export function Shell(): ReactElement {
                         badgeLabel: `${lanesAsking} ${lanesAsking === 1 ? 'lane needs' : 'lanes need'} you`,
                         badgeTone: 'attention' as const
                       }
-                    : { id: s.id, label: s.label, icon: SCREEN_ICONS[s.id], group: s.group }
-              )
+                    : { id: s.id, label: s.label, icon: SCREEN_ICONS[s.id], group: s.group })
+              })).filter((s) => s.id !== 'variants' || variantsEnabled)
         }
         screen={page ? '' : screen}
         onScreenChange={(id) =>
