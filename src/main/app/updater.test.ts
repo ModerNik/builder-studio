@@ -1,8 +1,11 @@
 import { EventEmitter } from 'node:events'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  app: { isPackaged: true },
+  app: { isPackaged: true, getName: () => 'builder-studio' },
   updater: {
     logger: console as unknown,
     allowPrerelease: false,
@@ -88,6 +91,30 @@ it('reports check, download and install failures without forwarding raw errors a
   installUpdate()
   await vi.waitFor(() => expect(mocks.updater.quitAndInstall).toHaveBeenCalled())
   expect(send).toHaveBeenLastCalledWith({ s: 'error' })
+})
+
+it('removes the used installer once the app is up to date and keeps the delta base', async () => {
+  const local = mkdtempSync(join(tmpdir(), 'studio-updater-'))
+  vi.stubEnv('LOCALAPPDATA', local)
+  const cache = join(local, 'builder-studio-updater')
+  mkdirSync(join(cache, 'pending'), { recursive: true })
+  writeFileSync(join(cache, 'pending/setup.exe'), 'used')
+  writeFileSync(join(cache, 'installer.exe'), 'delta base')
+  try {
+    const { checkForUpdate, startUpdater, updateState } = await import('./updater')
+    startUpdater(vi.fn())
+    checkForUpdate()
+    await vi.waitFor(() => expect(mocks.updater.checkForUpdates).toHaveBeenCalledOnce())
+    events.emit('update-available', { version: '1.0.4' })
+    events.emit('update-downloaded', { version: '1.0.4' })
+    expect(existsSync(join(cache, 'pending/setup.exe'))).toBe(true)
+    events.emit('update-not-available')
+    expect(updateState()).toEqual({ s: 'idle' })
+    await vi.waitFor(() => expect(existsSync(join(cache, 'pending'))).toBe(false))
+    expect(existsSync(join(cache, 'installer.exe'))).toBe(true)
+  } finally {
+    rmSync(local, { recursive: true, force: true })
+  }
 })
 
 it('leaves updates disabled in development', async () => {

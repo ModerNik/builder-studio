@@ -1,3 +1,5 @@
+import { rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import { app } from 'electron'
 import type { AppUpdater } from 'electron-updater'
 import type { UpdateState } from '@shared/api'
@@ -37,7 +39,10 @@ function listen(autoUpdater: AppUpdater): AppUpdater {
   autoUpdater.on('error', () => {})
   let version = ''
   autoUpdater.on('checking-for-update', () => set({ s: 'checking' }))
-  autoUpdater.on('update-not-available', () => set({ s: 'idle' }))
+  autoUpdater.on('update-not-available', () => {
+    set({ s: 'idle' })
+    void removeUsedInstaller()
+  })
   autoUpdater.on('update-available', (i) => {
     version = i.version
     set({ s: 'downloading', version, percent: 0 })
@@ -47,6 +52,17 @@ function listen(autoUpdater: AppUpdater): AppUpdater {
   )
   autoUpdater.on('update-downloaded', (i) => set({ s: 'ready', version: i.version }))
   return autoUpdater
+}
+
+/** electron-updater keeps the installed update until the next download; installer.exe beside it serves delta updates. */
+async function removeUsedInstaller(): Promise<void> {
+  const local = process.env['LOCALAPPDATA']
+  // the installer can still be running right after an update: the next launch removes it then
+  if (local)
+    await rm(join(local, `${app.getName()}-updater`, 'pending'), {
+      recursive: true,
+      force: true
+    }).catch(() => {})
 }
 
 export function checkForUpdate(): void {
