@@ -347,7 +347,7 @@ The kit lives in `src/renderer/src/shared/ui/` (plus the presentational `ui/` co
 - [x] Button: primary, secondary, outline, ghost, danger, link; density sizes; icon-only with tooltip
 - [x] Segmented control (theme, view modes)
 - [x] Input, Textarea, Number field (coordinates, steppers), Search field
-- [x] Select (`default`, `subtle`, `ghost` trigger variants, optional leading icon, rotating chevron, trailing checkmark and primary-subtle active highlight), Combobox
+- [x] Select (`default`, `subtle`, `ghost` trigger variants, optional leading icon, rotating chevron, trailing checkmark and primary-subtle active highlight; a long list scrolls with the standard scrollbar, no arrow buttons), Combobox
 - [x] Checkbox, Radio group, Switch (40×24px, 18px thumb), Slider (clip height)
 - [x] Field: label, help text, error message
 - [x] Tabs (page and dock), Document tab bar
