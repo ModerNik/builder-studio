@@ -9,7 +9,11 @@ import {
   type Schematic
 } from '@/entities/viewer/lib/render'
 import { Mesher } from '@/entities/viewer/lib/render/mesher'
-import { disposeObject, pointerToNdc } from '@/entities/viewer/lib/render/three-utils'
+import {
+  disposeObject,
+  pointerToNdc,
+  preventAtlasSeams
+} from '@/entities/viewer/lib/render/three-utils'
 import { applyAxisColors as applyTransformAxisColors } from '@/entities/viewer/lib/pack'
 import { cssColor } from '@/shared/lib/theme'
 import {
@@ -21,6 +25,9 @@ import {
 } from '../model/placement'
 import type { Box2D, PlacementMode, RotationDeg, Vec3 } from '../model/types'
 import type { WorldScene } from './WorldScene'
+
+// Wins the depth test against terrain faces in the same plane, which would z-fight otherwise
+const OVER_TERRAIN = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }
 
 function boxEdges(w: number, h: number, d: number): THREE.EdgesGeometry {
   const box = new THREE.BoxGeometry(w, h, d)
@@ -223,6 +230,10 @@ export class PlacementOverlay {
     this.remeshController = ac
     this.disposeBuildMesh()
     const obj = new SchematicObject('placed-build', schem, this.resources)
+    for (const m of obj.materials) {
+      m.setValues(OVER_TERRAIN)
+      preventAtlasSeams(m)
+    }
     const mesher = new Mesher(schem, this.resources, this.colors)
     obj.mesher = mesher
     const ok = await mesher.build(
@@ -381,7 +392,8 @@ export class PlacementOverlay {
       transparent: true,
       opacity: this.mode === 'area' ? 0.22 : 0.14,
       side: THREE.DoubleSide,
-      depthWrite: false
+      depthWrite: false,
+      ...OVER_TERRAIN
     })
     const fill = new THREE.Mesh(fillGeo, fillMat)
     fill.position.set(cx, baseY, cz)

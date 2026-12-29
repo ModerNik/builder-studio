@@ -7,6 +7,7 @@ import {
   TRANSLUCENT,
   type Resources
 } from '@/entities/viewer/lib/render/resources'
+import { preventAtlasSeams } from '@/entities/viewer/lib/render/three-utils'
 import {
   buildBlockAtlasMap,
   FALLBACK_COLORS,
@@ -379,6 +380,7 @@ export class WorldStreamer {
         depthWrite: k === OPAQUE || k === CUTOUT || k === UNTEXTURED
       })
       m.userData = { bucket: k }
+      preventAtlasSeams(m)
       return m
     })
   }

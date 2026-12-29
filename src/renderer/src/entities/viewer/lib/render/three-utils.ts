@@ -27,6 +27,25 @@ export function disposeObject(
   if (remove) root.removeFromParent()
 }
 
+const centroidMapUv = (chunk: string): string =>
+  chunk.replace('varying vec2 vMapUv', 'centroid varying vec2 vMapUv')
+
+/** Keep MSAA edge pixels inside their own atlas tile: at the pixel center, which can lie outside the
+ *  triangle, they pick up the neighbor tile's color and draw a colored seam between blocks. */
+export function preventAtlasSeams(mat: THREE.Material): void {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <uv_pars_vertex>',
+      centroidMapUv(THREE.ShaderChunk.uv_pars_vertex)
+    )
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <uv_pars_fragment>',
+      centroidMapUv(THREE.ShaderChunk.uv_pars_fragment)
+    )
+  }
+  mat.customProgramCacheKey = () => 'centroid-map-uv'
+}
+
 /** Dispose every Light in `group` (freeing GPU shadow maps) and empty the group. */
 export function clearLights(group: THREE.Group): void {
   for (const l of group.children) if (l instanceof THREE.Light) l.dispose()
