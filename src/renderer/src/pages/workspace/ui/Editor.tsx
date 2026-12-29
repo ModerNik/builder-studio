@@ -31,7 +31,7 @@ import {
   versionName,
   type BuildVersion
 } from '@/entities/build/model/workspace'
-import { groupMaterials } from '@/entities/build/model/materials'
+import { groupMaterials, packedAmount } from '@/entities/build/model/materials'
 import { useBlockRegistry } from '@/entities/block/model/blocks'
 import { exportMaterials } from '@/pages/workspace/model/actions'
 import type { VersionAnalysis } from '@/pages/workspace/model/analysis'
@@ -52,7 +52,8 @@ export function Editor({
   a,
   build,
   edit,
-  onShowNewest,
+  onShowMain,
+  onSetMain,
   version,
   engine,
   linter,
@@ -71,7 +72,8 @@ export function Editor({
   a: VersionAnalysis
   build: string
   edit: BlockEditor
-  onShowNewest: () => void
+  onShowMain: () => void
+  onSetMain: () => void
   version: BuildVersion | null
   engine: boolean
   linter: LinterSettings
@@ -98,7 +100,7 @@ export function Editor({
         {edit.blocked === null ? (
           <EditPane editor={edit} build={build} pack={a.pack} open={tab === 'edit'} />
         ) : (
-          <EditNotice blocked={edit.blocked} onShowNewest={onShowNewest} />
+          <EditNotice blocked={edit.blocked} onShowMain={onShowMain} onSetMain={onSetMain} />
         )}
       </TabsContent>
       <TabsContent value="parts" forceMount className={pane}>
@@ -251,10 +253,12 @@ function PaneHead({ title, children }: { title: string; children?: ReactNode }):
 
 function EditNotice({
   blocked,
-  onShowNewest
+  onShowMain,
+  onSetMain
 }: {
   blocked: NonNullable<BlockEditor['blocked']>
-  onShowNewest: () => void
+  onShowMain: () => void
+  onSetMain: () => void
 }): ReactElement {
   if (blocked === 'no-version')
     return <p className="text-fg-secondary">Select a version to edit its blocks.</p>
@@ -272,12 +276,18 @@ function EditNotice({
     <Alert
       tone="info"
       action={
-        <Button size="sm" variant="outline" onClick={onShowNewest}>
-          Show newest
-        </Button>
+        <>
+          <Button size="sm" variant="outline" onClick={onSetMain}>
+            Set as main
+          </Button>
+          <Button size="sm" variant="ghost" onClick={onShowMain}>
+            Show main
+          </Button>
+        </>
       }
     >
-      Blocks are edited on the newest version. This one shows its file as it was made.
+      Blocks are edited on the main version. This one shows its file as it was made. Set it as main
+      to edit it; the build&apos;s hand edits then apply to it.
     </Alert>
   )
 }
@@ -581,12 +591,15 @@ function Materials({ items }: { items: [string, number][] }): ReactElement {
   return (
     <ul aria-label="Materials" className="-mx-1 divide-y divide-border-subtle">
       {items.map(([id, n]) => (
-        <li key={id} className="flex min-h-(--density-row) items-center gap-2 px-1">
-          <Swatch color={colorOf(id)} />
-          <span className="min-w-0 flex-1 font-mono text-sm break-all">{id}</span>
-          <span className="font-mono text-sm text-fg-secondary tabular-nums">
-            {n.toLocaleString()}
-          </span>
+        <li key={id} className="flex min-h-(--density-row) flex-col justify-center px-1 py-1.5">
+          <div className="flex items-center gap-2">
+            <Swatch color={colorOf(id)} />
+            <span className="min-w-0 flex-1 font-mono text-sm break-all">{id}</span>
+            <span className="font-mono text-sm text-fg-secondary tabular-nums">
+              {n.toLocaleString()}
+            </span>
+          </div>
+          <span className="text-end text-sm text-fg-muted tabular-nums">{packedAmount(id, n)}</span>
         </li>
       ))}
     </ul>

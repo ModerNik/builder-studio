@@ -42,7 +42,7 @@ import { useWorkbench } from '@/widgets/workbench-shell/model/context'
 import type { WorkbenchPanel } from '@/widgets/workbench-shell/ui/Dock'
 import { buildDisplayName, requestShowCompare, useBuilds } from '@/entities/build/model/builds'
 import { useGalleryDialog } from '@/entities/build/model/gallery'
-import { latestRenderOf } from '@/entities/build/model/workspace'
+import { latestRenderOf, mainVersionOf } from '@/entities/build/model/workspace'
 import { comparisonBaseline } from '@/entities/build/model/diff'
 import { useAvailability } from '@/entities/availability/model/availability'
 import { useJobs } from '@/entities/job/model/jobs'
@@ -137,7 +137,7 @@ export function Shell(): ReactElement {
     reviews: drafts
   })
   const activityCounts = useActivityCounts(current)
-  const currentLatestRender = latestRenderOf(currentBuild, currentBuild?.versions[0])
+  const currentLatestRender = latestRenderOf(currentBuild, mainVersionOf(currentBuild))
 
   const openGalleryDialog = (open: 'new' | 'import'): void => {
     void navigate({ to: '/' })
@@ -175,11 +175,11 @@ export function Shell(): ReactElement {
   }
 
   const openBuildCompare = (mode: 'side-by-side' | 'changes'): void => {
-    if (!current || !currentBuild?.versions.length) return
-    const latest = currentBuild.versions[0]
-    const base = comparisonBaseline(currentBuild.versions, latest, null)
+    const main = mainVersionOf(currentBuild)
+    if (!current || !currentBuild || !main) return
+    const base = comparisonBaseline(currentBuild.versions, main, null)
     if (mode === 'changes' && !base) return
-    requestShowCompare(base?.path ?? latest.path, latest.path, mode)
+    requestShowCompare(base?.path ?? main.path, main.path, mode)
     void navigate({ to: '/build/$name', params: { name: current } })
   }
 

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from 'lucide-react'
+import { CheckIcon, ChevronDownIcon } from 'lucide-react'
 import { Select as SelectPrimitive } from 'radix-ui'
 import { cn } from '@/shared/lib/utils'
 import { useFieldControl } from '@/shared/ui/primitives/field'
@@ -100,12 +100,11 @@ function SelectContent({
         )}
         {...props}
       >
-        <SelectScrollUpButton />
-        {/* shrink-0: rows only have a min-height, so they would shrink and overlap in a scrolling list */}
-        <SelectPrimitive.Viewport className="flex flex-col gap-0.5 p-1.5 *:shrink-0">
+        {/* shrink-0: rows only have a min-height, so they would shrink and overlap in a scrolling list.
+            Radix hides the scrollbar in favor of its scroll buttons, which resize the list as they come and go. */}
+        <SelectPrimitive.Viewport className="flex flex-col gap-0.5 p-1.5 [scrollbar-width:auto]! *:shrink-0 [&::-webkit-scrollbar]:block!">
           {children}
         </SelectPrimitive.Viewport>
-        <SelectScrollDownButton />
       </SelectPrimitive.Content>
     </SelectPrimitive.Portal>
   )
@@ -169,46 +168,12 @@ function SelectSeparator({
   )
 }
 
-const scrollButton = 'flex cursor-default items-center justify-center py-1 text-fg-muted'
-
-function SelectScrollUpButton({
-  className,
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.ScrollUpButton>): React.ReactElement {
-  return (
-    <SelectPrimitive.ScrollUpButton
-      data-slot="select-scroll-up-button"
-      className={cn(scrollButton, className)}
-      {...props}
-    >
-      <ChevronUpIcon className="size-4" />
-    </SelectPrimitive.ScrollUpButton>
-  )
-}
-
-function SelectScrollDownButton({
-  className,
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.ScrollDownButton>): React.ReactElement {
-  return (
-    <SelectPrimitive.ScrollDownButton
-      data-slot="select-scroll-down-button"
-      className={cn(scrollButton, className)}
-      {...props}
-    >
-      <ChevronDownIcon className="size-4" />
-    </SelectPrimitive.ScrollDownButton>
-  )
-}
-
 export {
   Select,
   SelectContent,
   SelectGroup,
   SelectItem,
   SelectLabel,
-  SelectScrollDownButton,
-  SelectScrollUpButton,
   SelectSeparator,
   SelectTrigger,
   SelectValue

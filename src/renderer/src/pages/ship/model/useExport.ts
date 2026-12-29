@@ -31,9 +31,12 @@ export interface ExportOutcome {
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- the screen reads most of this state
 export function useExport(name: string, initialVersion?: string) {
   const { data: build } = useBuild(name)
-  const [versionPath, setVersionPath] = useState(initialVersion)
-  /** The saved version to export; undefined runs a fresh build. */
-  const version = build?.versions.find((v) => v.path === versionPath)
+  // undefined until one is chosen; null is a fresh build
+  const [versionPath, setVersionPath] = useState<string | null | undefined>(initialVersion)
+  /** The saved version to export, by default the one set as main; undefined runs a fresh build. */
+  const version = build?.versions.find(
+    (v) => v.path === (versionPath === undefined ? build.mainVersion : versionPath)
+  )
   const settings = useSettings().data
   const minecraftVersion =
     version?.minecraftVersion ??
@@ -87,7 +90,7 @@ export function useExport(name: string, initialVersion?: string) {
   const job = jobId !== null ? jobs.find((j) => j.id === jobId) : undefined
   const log = job ? (logs[job.id] ?? job.log) : []
 
-  function setVersion(path: string | undefined): void {
+  function setVersion(path: string | null): void {
     setVersionPath(path)
     setOutcome(null)
     setError(null)

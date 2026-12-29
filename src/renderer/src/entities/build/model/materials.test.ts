@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupMaterials, materialsFile } from './materials'
+import { groupMaterials, materialsFile, packedAmount } from './materials'
 
 describe('groupMaterials', () => {
   it.each<[string, [string, number][], [string, number][]]>([
@@ -91,6 +91,20 @@ describe('groupMaterials', () => {
     ]
   ])('counts items for %s', (_, states, items) => {
     expect(groupMaterials(states)).toEqual(items)
+  })
+})
+
+describe('packedAmount', () => {
+  it.each([
+    ['blackstone', 77946, '1,217 stacks + 58 · 45.11 shulkers'],
+    ['yellow_stained_glass', 2220550, '34,696 stacks + 6 · 1,285.05 shulkers'],
+    ['basalt', 64, '1 stack · 0.04 shulkers'],
+    ['oak_sign', 20, '1 stack + 4 · 0.05 shulkers'],
+    ['white_shulker_box', 2, '2 stacks'],
+    ['red_wool', 46, ''],
+    ['water', 500, '']
+  ])('packs %s x %i', (id, n, text) => {
+    expect(packedAmount(id, n)).toBe(text)
   })
 })
 

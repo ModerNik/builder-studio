@@ -244,6 +244,13 @@ export const COMMAND_CATALOG: readonly CommandCatalogEntry[] = [
     keywords: ['minecraft', 'version', 'target']
   },
   {
+    id: COMMAND_IDS.buildSetMain,
+    label: 'Set or unset main version',
+    category: 'Build',
+    scope: 'workspace',
+    keywords: ['main', 'version', 'latest', 'newest', 'pin']
+  },
+  {
     id: COMMAND_IDS.buildDeleteVersion,
     label: 'Delete selected version',
     category: 'Build',

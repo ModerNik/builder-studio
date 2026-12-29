@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, watch, type FSWatcher, type Stats } from 'fs'
+import { existsSync, readFileSync, rmSync, watch, type FSWatcher, type Stats } from 'fs'
 import { mkdir, readdir, readFile, rename, stat } from 'fs/promises'
 import { dirname, isAbsolute, join, posix, relative, sep } from 'path'
 import { setTimeout as sleep } from 'timers/promises'
@@ -37,6 +37,28 @@ export function writeProjectDisplayName(repo: string, name: string, displayName:
   const file = toolPath(repo, posix.join('builds', name, PROJECT_META_FILE))
   writeAtomic(file, JSON.stringify({ name: clean }, null, 2) + '\n')
   return clean
+}
+
+const mainFile = (name: string): string => `builds/${name}/out/main.json`
+
+/** The version the user set as main, or undefined while it is the newest one or the file is gone. */
+export function readMainVersion(repo: string, name: string): string | undefined {
+  try {
+    const stem = JSON.parse(readFileSync(toolPath(repo, mainFile(name)), 'utf8'))?.version
+    const path = `builds/${name}/out/${stem}.litematic`
+    return VERSION_PATH.test(path) && existsSync(toolPath(repo, path)) ? path : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function setMainVersion(repo: string, name: string, path: string | null): void {
+  buildDir(repo, name)
+  const file = toolPath(repo, mainFile(name))
+  if (path === null) return rmSync(file, { force: true })
+  const m = VERSION_PATH.exec(path)
+  if (m?.[1] !== name || !existsSync(toolPath(repo, path))) throw new Error(`no version ${path}`)
+  writeAtomic(file, JSON.stringify({ version: m[2] }) + '\n')
 }
 
 function readMinecraftVersion(path: string): string {
@@ -190,8 +212,10 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
     if (dir) v.sheet = rel('out', dir, 'sheet.png')
   }
   versions.sort((a, b) => b.mtime - a.mtime)
+  const mainVersion = readMainVersion(repo, name)
   const parsed = parseDesign(design)
   const previewCandidates = [
+    ...(mainVersion ? [posix.basename(mainVersion, '.litematic')] : []),
     ...[...parsed.shipped].reverse(),
     ...versions.map((v) => posix.basename(v.path, '.litematic')),
     posix.basename(name),
@@ -224,6 +248,7 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
     previewMtime: preview?.mtime,
     sheet: sheet?.path,
     versions,
+    mainVersion,
     mtime
   }
 }
@@ -306,7 +331,9 @@ export async function deleteVersion(repo: string, path: string, trash: Trash): P
   const m = VERSION_PATH.exec(path)
   const file = m && under(repo, path)
   if (!file || !existsSync(file)) throw new Error(`no version ${path}`)
+  const wasMain = readMainVersion(repo, m[1]) === path
   await trash(file)
+  if (wasMain) setMainVersion(repo, m[1], null)
   const beside = [
     `${m[2]}_3d`,
     `${m[2]}_ctx`,

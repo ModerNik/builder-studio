@@ -100,12 +100,15 @@ function VersionSelect({
   label,
   value,
   versions,
+  pinned,
   empty,
   onChange
 }: {
   label: string
   value: string
   versions: BuildVersion[]
+  /** The version set as main, marked in the menu. */
+  pinned?: string
   empty: string
   onChange: (path: string) => void
 }): ReactElement {
@@ -116,7 +119,12 @@ function VersionSelect({
       </SelectTrigger>
       <SelectContent>
         {versions.map((v) => (
-          <SelectItem key={v.path} value={v.path} className="font-mono">
+          <SelectItem
+            key={v.path}
+            value={v.path}
+            description={v.path === pinned && 'Main version'}
+            className="font-mono"
+          >
             {versionName(v.path)}
           </SelectItem>
         ))}
@@ -133,6 +141,9 @@ export function WorkspaceToolbar({
   versions,
   version,
   onVersion,
+  main,
+  pinned,
+  onSetMain,
   view,
   onView,
   mode,
@@ -160,6 +171,10 @@ export function WorkspaceToolbar({
   versions: BuildVersion[]
   version: BuildVersion | null
   onVersion: (path: string) => void
+  main: BuildVersion | null
+  /** Path of the version set as main; undefined while it is just the newest. */
+  pinned?: string
+  onSetMain: () => void
   view: WorkspaceView
   onView: (view: WorkspaceView) => void
   mode: ComparisonMode
@@ -195,6 +210,7 @@ export function WorkspaceToolbar({
           label="Version"
           value={version?.path ?? ''}
           versions={versions}
+          pinned={pinned}
           empty="No versions yet"
           onChange={onVersion}
         />
@@ -253,6 +269,7 @@ export function WorkspaceToolbar({
               label="Compare with"
               value={base?.path ?? ''}
               versions={others}
+              pinned={pinned}
               empty="No other versions"
               onChange={onBase}
             />
@@ -283,7 +300,7 @@ export function WorkspaceToolbar({
           <Link
             to="/build/$name/ship"
             params={{ name: buildId }}
-            search={{ version: version?.path === versions[0]?.path ? undefined : version?.path }}
+            search={{ version: version?.path === main?.path ? undefined : version?.path }}
           >
             <Rocket aria-hidden="true" /> Export
           </Link>
@@ -321,6 +338,9 @@ export function WorkspaceToolbar({
               Change version
             </DropdownMenuItem>
             <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={!version} onSelect={onSetMain}>
+              {version && version.path === pinned ? 'Unset main version' : 'Set as main version'}
+            </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" disabled={!canDelete} onSelect={onDelete}>
               Delete selected version
             </DropdownMenuItem>

@@ -28,14 +28,14 @@ and hides the **Activity** panel.
 
 ### Header
 
-| Control                        | Does                                                                                                                       |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| Version picker                 | Chooses which `.litematic` in `out/` is shown. The newest is selected by default                                           |
-| **3D / Compare** icons         | The view mode (keys `1`–`3`); hover one for its name                                                                       |
-| **Perspective** (pyramid icon) | Shown in 3D: switches from the isometric default                                                                           |
-| **Render** (camera icon)       | Opens the **Render Studio** lightbox (`Ctrl Shift E`) to shoot shaded renders and contact sheets                           |
-| **Export** (rocket icon)       | Opens the **Export** screen to build and save the schematic                                                                |
-| **⋯** menu                     | **Generate draft** (Ctrl Enter), **Draft settings**, **Import schematic**, **Change version**, **Delete selected version** |
+| Control                        | Does                                                                                                                                                |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Version picker                 | Chooses which `.litematic` in `out/` is shown. The main version is selected by default                                                              |
+| **3D / Compare** icons         | The view mode (keys `1`–`3`); hover one for its name                                                                                                |
+| **Perspective** (pyramid icon) | Shown in 3D: switches from the isometric default                                                                                                    |
+| **Render** (camera icon)       | Opens the **Render Studio** lightbox (`Ctrl Shift E`) to shoot shaded renders and contact sheets                                                    |
+| **Export** (rocket icon)       | Opens the **Export** screen to build and save the schematic                                                                                         |
+| **⋯** menu                     | **Generate draft** (Ctrl Enter), **Draft settings**, **Import schematic**, **Change version**, **Set as main version**, **Delete selected version** |
 
 ### Render looks and shader packs
 
@@ -133,14 +133,24 @@ four tabs.
 | **Edit**      | Change blocks by hand: the tool, the block and its state, History    |
 | **Parts**     | The named parts that built this version (below)                      |
 | **Checks**    | The engine's lint results by kind; click a location to show it in 3D |
-| **Materials** | Items needed to build the version; **Export** saves the list         |
+| **Materials** | Items needed, also in stacks and shulkers; **Export** saves the list |
+
+#### Main version
+
+The **main version** is the one the build opens on, edits and exports. It is the newest one until you
+choose another: open it and pick **⋯ → Set as main version**, or **Set as main** in the Edit tab. It then
+stays main when newer drafts arrive. **⋯ → Unset main version** goes back to the newest.
+
+Hand edits belong to the build, not to one version: after you change the main version they are drawn
+over the new one. Exporting a main version you set saves its file with your hand edits, without
+running `build.py`.
 
 #### Editing blocks
 
 Hand edits change blocks without touching `build.py`. They are saved in `builds/<name>/data/edits.json`,
 and every draft and export applies them last, over the code and imported parts, as the part
-**Hand edits**. Until the next draft the 3D view draws them over the newest version. You edit the
-newest version only; other versions and Compare show their files as they were made. **History** in
+**Hand edits**. Until the next draft the 3D view draws them over the main version. You edit the
+main version only; other versions and Compare show their files as they were made. **History** in
 the Edit tab shows how many blocks you changed and whether they are saved.
 
 | Tool          | Key | Does                                                                                                                                                                                                                                                          |

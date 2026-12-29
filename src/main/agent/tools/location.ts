@@ -19,7 +19,7 @@ import {
 import { decodeLowresTile, NO_HEIGHT, type LowresTileData } from '@shared/world-tiles'
 import { resolveReviewVariants } from '../../services/review-service'
 import { toolPath } from '../../workspace/paths'
-import { buildDir, projectMinecraftVersion } from '../../workspace/projects'
+import { buildDir, projectMinecraftVersion, readMainVersion } from '../../workspace/projects'
 import { saveSiteMeta, updateBuildOrigin } from '../../world/site-meta'
 import { inspectWorld } from '../../world/world-reader'
 import { toExactArrayBuffer } from '../../world/world-worker-pool'
@@ -170,7 +170,7 @@ export const locationTools: StudioTool[] = [
       'ORIGIN in build.py and, in the overworld, data/terrain.npz. Only when the user asks for it. ' +
       'Before the build has a version, pass area ([x1, z1, x2, z2] in blocks): the origin becomes its north-west corner, ' +
       'one block above the median ground. With a version, pass origin ([x, y, z], the lowest north-west corner) and ' +
-      'optionally rotation; version: a file stem in builds/<build>/out/ or a repo-relative .litematic path, default the newest. ' +
+      'optionally rotation; version: a file stem in builds/<build>/out/ or a repo-relative .litematic path, default the main version (the newest unless the user set another). ' +
       'world: a path from list_worlds. dimension: default overworld. margin: blocks of terrain kept around the box, default 48. ' +
       'netherRoof: true for a build on top of the nether bedrock roof: the ground is then the roof, and the screen shows it. ' +
       'If terrain.npz already exists nothing is saved: ask the user, then call again with overwrite: true.',
@@ -216,7 +216,7 @@ export const locationTools: StudioTool[] = [
       const versions = origin ? await d.build.versions(build) : []
       const versionPath = version
         ? resolveReviewVariants(build, [version], versions)[0]
-        : versions[0]
+        : origin && (readMainVersion(workspace, build) ?? versions[0])
       if (!versionPath && !areaBox)
         throw new Error(`${build} has no version yet: pass an area [x1, z1, x2, z2] instead`)
 

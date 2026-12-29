@@ -11,12 +11,13 @@ export { killTree }
 
 const LOG_BATCH_MS = 100 // one IPC message per batch: a chatty build sent thousands per second
 
-/** Exports a saved version without running build.py. It reports `copied` but not `wrote`: no version was written.
+/** Exports a saved version without running build.py. The version set as main (out/main.json) gets the hand edits,
+ *  which the Editor makes on it and no draft has written into its file. It reports `copied` but not `wrote`: no version was written.
  *  The app pins the exact engine, so the bridge's private readers are safe to use here. */
 const EXPORT_VERSION = String.raw`
 import json, re, sys, tempfile
 from pathlib import Path
-from mcb import ROOT
+from mcb import ROOT, schematic_import
 from mcb.bridge import _load, _tags
 from mcb.canvas import Canvas
 from mcb.config import MC_VERSION
@@ -32,7 +33,11 @@ sub = re.search(r"""^FINAL_SUB\s*=\s*["']([^"'\n]+)["']""", code.read_text("utf-
 sub = sub[1] if sub else build.name
 emit("stage", name="write")
 data, states = _load(path)
-if fmt == "litematic" and groups is None and MC_VERSION == "26.3":
+main, sidecar = source.parent / "main.json", source.with_suffix(".minecraft.json")
+edits = None
+if main.exists() and json.loads(main.read_text("utf-8")).get("version") == source.stem:
+    edits = schematic_import.edits(build)
+if edits is None and fmt == "litematic" and groups is None and MC_VERSION == "26.3":
     dest = finalize(source, sub)
 else:
     found = _tags(path)[2] if groups is not None else None
@@ -40,6 +45,13 @@ else:
         canvas = Canvas(data.shape)
         canvas.data[:], canvas.tags[:], canvas.ops[:] = data, found[0], found[1]
         data = canvas.data
+    if edits is not None:
+        origin = json.loads(sidecar.read_text("utf-8")).get("origin") if sidecar.exists() else None
+        edits["xyz"] = edits["xyz"] - (origin or [0, 0, 0])
+        size, base = data.shape, data
+        start, end = schematic_import.bounds(size, [], edits=edits)
+        canvas, _ = schematic_import.compose(lambda *_: (base, states), size, [], start, end, 0, edits)
+        data, states = canvas.data, canvas.states
     with tempfile.TemporaryDirectory() as temporary:
         dest = finalize(write_for_game(data, states, Path(temporary) / source.name, fmt=fmt, subregions=groups), sub)
 print("copied to", dest)

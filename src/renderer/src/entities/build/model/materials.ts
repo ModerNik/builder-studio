@@ -89,6 +89,25 @@ function stackSize(id: string): number | null {
 
 // rounded up, so a small amount never reads as 0
 const per = (n: number, size: number): string => (Math.ceil((n * 100) / size) / 100).toFixed(2)
+// a shulker box holds 27 slots, but no other shulker box
+const shulkersOf = (id: string, n: number, size: number): string =>
+  id.endsWith('shulker_box') ? '' : per(n, size * 27)
+
+/** The amount in stacks and shulkers for the list on screen; empty below one stack. */
+export function packedAmount(id: string, n: number): string {
+  const size = stackSize(id)
+  if (!size || n < size) return ''
+  const stacks = Math.floor(n / size)
+  const rest = n % size
+  const shulkers = shulkersOf(id, n, size)
+  return [
+    `${stacks.toLocaleString('en-US')} ${stacks === 1 ? 'stack' : 'stacks'}${rest ? ` + ${rest}` : ''}`,
+    ...(shulkers
+      ? [`${Number(shulkers).toLocaleString('en-US', { minimumFractionDigits: 2 })} shulkers`]
+      : [])
+  ].join(' · ')
+}
+
 const title = (id: string): string =>
   id
     .slice(id.indexOf(':') + 1)
@@ -113,8 +132,7 @@ export function materialsFile(
       name: labels.get(id) ?? title(short),
       n,
       size,
-      // a shulker box holds 27 slots, but no other shulker box
-      shulkers: size && !short.endsWith('shulker_box') ? per(n, size * 27) : ''
+      shulkers: size ? shulkersOf(short, n, size) : ''
     }
   })
   if (format === 'csv')
