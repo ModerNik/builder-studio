@@ -615,7 +615,7 @@ A `ui/` file renders from props and model hooks. It may not import the IPC clien
 - **Don't** write hex or `oklch()` literals, Tailwind palette colors (`zinc-*`, `amber-*`, `white/…`) or arbitrary `bg-[#…]` in components.
 - **Don't** tint the chrome around the build or use primary as a background wash.
 - **Don't** signal state by color alone.
-- **Don't** put dots after words, anywhere: "Rename", not "Rename…", even when it opens a dialog; "Checking", not "Checking…", since the spinner shows that it runs; "Search", not "Search…". This covers buttons, menus, links, loading texts, placeholders and toasts, and ESLint fails on it. The one exception is a text that is really cut off because it is too long.
+- **Don't** put dots after words, anywhere: "Rename", not "Rename…", even when it opens a dialog; "Checking", not "Checking…", since the spinner shows that it runs; "Search", not "Search…". This covers buttons, menus, links, loading texts, placeholders and toasts, and ESLint fails on it. This is about dots typed into a text. The automatic ellipsis that shortens a text too long for its place (`truncate`, `line-clamp`) is fine and stays.
 - **Don't** animate layout, bounce or spring, or travel more than 4px.
 - **Don't** import Electron in the renderer; theme and settings go through the preload API.
 
