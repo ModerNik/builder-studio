@@ -42,8 +42,8 @@ export function useSetupNotices(): SetupNotice[] {
       busy:
         runtimeBusy && install && runtimeAction === install
           ? updating
-            ? 'Updating…'
-            : 'Installing…'
+            ? 'Updating'
+            : 'Installing'
           : undefined,
       onFix: () => fix(id)
     }

@@ -1,10 +1,10 @@
 import { useState, type ReactElement } from 'react'
 import { Link, useParams, useSearch } from '@tanstack/react-router'
-import { Camera, ChevronDown, FolderOpen, Rocket, RotateCcw } from 'lucide-react'
+import { Camera, ChevronDown, FolderOpen, Rocket, RotateCcw, Send } from 'lucide-react'
 import { EXPORT_FORMAT_INFO, type ExportFormat } from '@shared/minecraft'
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/primitives/button'
-import { Badge } from '@/shared/ui/primitives/badge'
+import { Badge, BetaBadge } from '@/shared/ui/primitives/badge'
 import { Card } from '@/shared/ui/primitives/card'
 import {
   Collapsible,
@@ -30,7 +30,9 @@ import { JobStageIndicator } from '@/shared/ui/status/JobStageIndicator'
 import { EXPORT_STAGES, VERSION_STAGES, exceedsVanillaStructureLimit } from '../model/ship'
 import { useExport } from '../model/useExport'
 import { Subregions } from './Subregions'
+import { usePublishOffered } from '@/entities/account/model/account'
 import { errorText, versionName } from '@/entities/build/model/workspace'
+import { openPublish } from '@/features/publish-build/model/store'
 import { openRenderStudio } from '@/features/render-studio/model/store'
 
 export function Ship(): ReactElement {
@@ -69,6 +71,7 @@ function Export({ name, initialVersion }: { name: string; initialVersion?: strin
     cancelExport,
     revealExported
   } = useExport(name, initialVersion)
+  const publishOffered = usePublishOffered(build?.published)
   const [optionsOpen, setOptionsOpen] = useState(false)
 
   if (!build) {
@@ -150,7 +153,7 @@ function Export({ name, initialVersion }: { name: string; initialVersion?: strin
                   </CollapsibleTrigger>
                 )}
                 <Button
-                  variant="primary"
+                  variant={outcome && publishOffered ? 'outline' : 'primary'}
                   disabled={busy || !exportDir || unassigned > 0}
                   aria-describedby={unassigned ? 'export-blocked' : undefined}
                   onClick={() => void exportBuild()}
@@ -267,7 +270,7 @@ function Export({ name, initialVersion }: { name: string; initialVersion?: strin
                       {exportDir || 'No destination folder configured'}
                     </div>
                     <Button variant="outline" disabled={busy} onClick={() => pickExportDir()}>
-                      Change…
+                      Change
                     </Button>
                   </div>
                   {!exportDir && (
@@ -332,6 +335,16 @@ function Export({ name, initialVersion }: { name: string; initialVersion?: strin
             )}
           </Alert>
         )}
+        {outcome && publishOffered && (
+          <Button
+            variant="primary"
+            size="lg"
+            className="h-12 w-full"
+            onClick={() => openPublish(name, version?.path)}
+          >
+            <Send aria-hidden="true" /> Publish <BetaBadge />
+          </Button>
+        )}
 
         <Card className="flex-row flex-wrap items-center justify-between gap-3 px-5 py-4">
           <div className="min-w-0 flex-1">
@@ -347,7 +360,7 @@ function Export({ name, initialVersion }: { name: string; initialVersion?: strin
             disabled={!build.versions.length}
             onClick={() => openRenderStudio({ build: name })}
           >
-            <Camera aria-hidden="true" /> Render images…
+            <Camera aria-hidden="true" /> Render images
           </Button>
         </Card>
       </div>

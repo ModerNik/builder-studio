@@ -87,7 +87,27 @@ The defaults suit most builds. Open **Options** to change:
   build. A build with its own custom script may not support the split; the export then fails with a
   message, and works again with the split off.
 - **Destination folder:** defaults to **Exported schematics folder** in **Settings → Minecraft**,
-  with a **Change…** button to export to another folder for the session (and **Reset to default** to
+  with a **Change** button to export to another folder for the session (and **Reset to default** to
   restore it).
 
 Once finished, **Show in folder** opens the exported file in your file manager.
+
+## Publish
+
+**Publish** (beta) shares a build on the Builder Studio site, with pictures, a description and the
+schematic. It is in the Workspace **⋯** menu, in a build card's menu, and on the Export screen after an
+export. It shows once the site takes builds, and needs a free account: the app opens your browser to sign
+in.
+
+1. Give the build a title and at least one picture. Description, category, style and tags are optional.
+   **Choose pictures** offers what you saved from Render Studio and the automatic views; the first picture
+   is the cover.
+2. Choose **Send for approval**. A moderator checks every new build before it goes online. You can close
+   the dialog while it uploads: **Background activity** shows the progress, and an upload that lost the
+   connection continues where it stopped.
+3. Open **Publish** again to see whether the build is online, to update it, or to **Remove** it. An update
+   of a build that is online replaces it at once.
+
+Only this is sent: the pictures you chose, what you typed, the material list, the list of parts, and the
+schematic of the version you picked. The build script, `DESIGN.md`, chats, references and your worlds stay
+on your PC. Builds for Minecraft 1.12 can't be published.

@@ -193,21 +193,27 @@ export function AgentComposer({
     ...uploads.map(({ name }) => ({ path: name, uploading: true }))
   ]
   const missingRefs = refIds.length > refs.length || refs.some((r) => r.missing)
-  const draftReason = sending
-    ? 'Sending…'
+  // these end by themselves; the other reasons need the user
+  const busyReason = sending
+    ? 'Sending'
     : files.length && checks.isFetching
-      ? 'Checking attachments…'
+      ? 'Checking attachments'
       : files.length && checks.data?.length
-        ? 'Remove missing attachments: ' + checks.data.join(', ')
+        ? undefined
         : refIds.length && board.isPending
-          ? 'Checking references…'
-          : missingRefs
-            ? 'Remove unavailable references or select them again.'
-            : ask && buildQuery.isPending
-              ? 'Checking selected parts…'
-              : ask && version?.mtime !== ask.mtime
-                ? 'The selected version changed or is missing. Remove the parts and select them again.'
-                : undefined
+          ? 'Checking references'
+          : !missingRefs && ask && buildQuery.isPending
+            ? 'Checking selected parts'
+            : undefined
+  const draftReason =
+    busyReason ??
+    (files.length && checks.data?.length
+      ? 'Remove missing attachments: ' + checks.data.join(', ')
+      : missingRefs
+        ? 'Remove unavailable references or select them again.'
+        : ask && version?.mtime !== ask.mtime
+          ? 'The selected version changed or is missing. Remove the parts and select them again.'
+          : undefined)
   // the check covers the provider in Settings; another one's trouble shows in its picker entry
   const needsSetup = provider === primary && !!availability && !availability.features.ai.ok
   const loadingModels = !resolved.model && models.isPending
@@ -219,9 +225,8 @@ export function AgentComposer({
         ? `Couldn’t load models. ${errorMessage(models.error)}`
         : 'No models are available.'
   const disabledReason =
-    draftReason ?? setupReason ?? (loadingModels ? 'Loading models…' : undefined)
-  // every reason that ends by itself reads "…ing…"; the others need the user
-  const waiting = disabledReason !== setupReason && !!disabledReason?.endsWith('…')
+    draftReason ?? setupReason ?? (loadingModels ? 'Loading models' : undefined)
+  const waiting = !!busyReason || (!draftReason && !setupReason && loadingModels)
 
   return (
     <Composer

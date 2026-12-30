@@ -99,7 +99,7 @@ export function ShortcutRecorder({
       >
         {recording ? (
           <span aria-live="polite" className="font-medium">
-            Press keys…
+            Press keys
           </span>
         ) : value ? (
           <Kbd keys={value} className="pointer-coarse:inline-flex" />

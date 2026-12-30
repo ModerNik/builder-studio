@@ -105,7 +105,7 @@ function BuildVariants({ name }: { name: string }): ReactElement {
     )
 
   const fileNames = files.map((f) => f.split('/').pop()).join(', ')
-  const notReady = `No ${round?.part ?? 'build'}_A, ${round?.part ?? 'build'}_B… files in out/ yet`
+  const notReady = `No files such as ${round?.part ?? 'build'}_A and ${round?.part ?? 'build'}_B in out/ yet`
   const sendButton = (
     <Tip label={files.length >= 2 ? fileNames : notReady}>
       <span tabIndex={files.length < 2 ? 0 : undefined}>
@@ -395,11 +395,7 @@ function Setup({
           )}
           <p className="wrap-anywhere text-sm text-fg-muted">
             {modelName ??
-              (models.isPending ? (
-                <LoadingText>Loading model…</LoadingText>
-              ) : (
-                'No models available'
-              ))}
+              (models.isPending ? <LoadingText>Loading model</LoadingText> : 'No models available')}
             {effort && ', ' + effortLabel(effort) + ' effort'}
           </p>
         </div>
@@ -526,7 +522,7 @@ function LaneColumn({
         fileUrl={buildUrl}
         empty={
           <div className="flex flex-col gap-2 p-3">
-            <LoadingText className="text-sm text-fg-secondary">Starting the session…</LoadingText>
+            <LoadingText className="text-sm text-fg-secondary">Starting the session</LoadingText>
             <Skeleton className="h-3 w-3/4" />
             <Skeleton className="h-3 w-1/2" />
           </div>
@@ -548,7 +544,7 @@ function LaneColumn({
       <Composer
         variant="compact"
         className="border-t border-border-subtle"
-        placeholder={running ? 'Working…' : `Follow up with ${lane}`}
+        placeholder={running ? 'Working' : `Follow up with ${lane}`}
         running={running}
         disabledReason={available === false ? 'Variants are not available right now.' : undefined}
         onSend={send}

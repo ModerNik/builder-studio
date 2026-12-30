@@ -2,6 +2,20 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import type { Settings } from '@shared/api'
 
+// Skill discovery metadata is redundant when injecting the selected workflow directly.
+function instructionsOnly(text: string): string {
+  return text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim()
+}
+
+// The pinned runtime predates the skill's dedicated detailing section.
+const detailGuidance =
+  'Design geometry for this brief. Do not reuse agent-made pre-builds. Reserve routes and sightlines. ' +
+  'Connect interior activity to exterior openings and supports. Group related details and leave quiet surfaces. ' +
+  'All style sheets, palettes and colour ratios are optional. Invent, mix or adapt materials to fit the brief.'
+const detailReview =
+  'Judge colour and density against the brief. Never require a preset. At player height check recognizable use, access, ' +
+  'intentional repetition and alignment inside and out. Report up to three concrete fixes by location.'
+
 export function agentResources(s: Settings): { instructions: string; critic: string } {
   const read = (path: string): string =>
     readFileSync(join(s.resources, path), 'utf8').replace(/\bdocs\/[\w./-]+/g, (path) =>
@@ -22,12 +36,32 @@ Workspace instructions still apply. Bundled workflow docs belong to the resource
 Hand edits: builds/<name>/data/edits.json holds blocks the user placed, changed or erased in the Editor. Every draft applies it last, over build.py and imports. Never edit or delete it and never work around it in build.py; ask the user to change those blocks.
 Main version: when builds/<name>/out/main.json exists, it names the version the user set as main, which may not be the newest. Never edit or delete it.
 `
-  return {
-    instructions:
-      locations + '\n' + read('CLAUDE.md') + '\n' + read('.claude/skills/mc-build/SKILL.md'),
-    critic:
-      locations +
+  const skill = instructionsOnly(read('.claude/skills/mc-build/SKILL.md'))
+  const critic = instructionsOnly(read('.claude/agents/render-critic.md'))
+  const legacy = !/^## Detailing\s*$/m.test(skill)
+  const workflow = [locations, read('CLAUDE.md')]
+  if (legacy) {
+    // Drop the older brief's mandatory sheet and single-accent rule before adding the guidance.
+    workflow.push(
+      skill
+        .replace(/style \(a sheet from `[^`]*docs\/styles\.md`\)/, 'style')
+        .replace(
+          /a value plan \(roof \/ walls \/ plinth \/ timber [^()\r\n]*one accent\)/,
+          'a value plan'
+        ),
+      detailGuidance,
+      'Use the render critic when available. Otherwise review the views yourself. ' + detailReview
+    )
+  } else {
+    workflow.push(skill)
+  }
+  const review = legacy
+    ? critic.replace(/ The user wants rich detail: flag flat, [^\r\n]*at every scale\./, '') +
       '\n' +
-      read('.claude/agents/render-critic.md').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '')
+      detailReview
+    : critic
+  return {
+    instructions: workflow.join('\n'),
+    critic: locations + '\n' + review
   }
 }

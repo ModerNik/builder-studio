@@ -3,6 +3,7 @@ import type {
   BuildSummary,
   Job,
   PermissionAsk,
+  PublishRun,
   RuntimeAction,
   RuntimeState
 } from '@shared/api'
@@ -11,6 +12,7 @@ import type { JobState } from '@/shared/ui/status/state'
 import type { Draft } from '@/entities/review/model/review'
 import type { RuntimeActivityState } from '@/entities/availability/model/runtime'
 import type { Section } from '@/entities/availability/model/setupIssues'
+import { canRetry, problemText } from '@/features/publish-build/model/form'
 import type { RenderExportItem } from '@/features/render-studio/model/exports'
 import type { Item } from '@/features/agent-chat/model/transcript'
 
@@ -28,7 +30,7 @@ const RUNTIME_LABELS: Record<RuntimeAction, string> = {
 }
 
 export type ActivityKind =
-  'approval' | 'job' | 'agent' | 'variant' | 'render' | 'review' | 'runtime'
+  'approval' | 'job' | 'agent' | 'variant' | 'render' | 'review' | 'runtime' | 'publish'
 
 export type ActivityStatus = Exclude<JobState, 'idle'>
 
@@ -41,6 +43,7 @@ export type ActivityTarget =
   | { kind: 'review'; build: string }
   | { kind: 'render'; build: string; versionPath?: string | null; outputPath?: string }
   | { kind: 'settings'; section: Section }
+  | { kind: 'publish'; build: string }
 
 export interface ActivityProgress {
   /** 0..1 when determinate; omitted for indeterminate running states. */
@@ -123,6 +126,7 @@ export interface ActivitySourcesInput {
   renderExports: readonly RenderExportItem[]
   reviews: Record<string, Pick<Draft, 'requestId' | 'requestedAt' | 'question'>>
   runtime: RuntimeActivityState
+  publishRuns: readonly PublishRun[]
   builds: readonly Pick<BuildSummary, 'name' | 'displayName'>[]
   currentBuild: string | null
   dismissed?: Readonly<Record<string, true>>
@@ -150,15 +154,19 @@ export function runtimeProgress(state: RuntimeState): ActivityProgress | undefin
       label: `${stage} · ${formatBytes(state.received)} / ${formatBytes(state.total)}`
     }
   }
-  return { label: `${stage}…` }
+  return { label: stage }
 }
+
+const cutOff = (text: string, max: number): string =>
+  // eslint-disable-next-line no-restricted-syntax -- the text really goes on
+  text.length > max ? `${text.slice(0, max - 1)}…` : text
 
 function threadLabel(thread: ThreadActivitySource): string {
   if (thread.title?.trim()) return thread.title.trim()
   for (const item of thread.items) {
     if (item.kind === 'user' && item.text.trim()) {
       const firstLine = item.text.trim().split(/\r?\n/)[0] ?? ''
-      return firstLine.length > 48 ? `${firstLine.slice(0, 47)}…` : firstLine
+      return cutOff(firstLine, 48)
     }
   }
   return 'Agent session'
@@ -168,10 +176,10 @@ function runningToolSubtitle(items: readonly Item[], starting: boolean): string 
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i]
     if (item.kind === 'tool' && item.result === undefined) {
-      return `Running ${item.name}…`
+      return `Running ${item.name}`
     }
   }
-  return starting ? 'Starting session…' : 'Working…'
+  return starting ? 'Starting session' : 'Working'
 }
 
 function askSubtitle(asks: readonly PermissionAsk[]): string {
@@ -188,13 +196,11 @@ function jobFailureSummary(job: Job): string {
   for (let i = job.log.length - 1; i >= 0; i--) {
     const line = job.log[i]?.trim()
     if (!line) continue
-    if (/error|exception|failed|traceback|cannot|missing/i.test(line)) {
-      return line.length > 140 ? `${line.slice(0, 139)}…` : line
-    }
+    if (/error|exception|failed|traceback|cannot|missing/i.test(line)) return cutOff(line, 140)
   }
   for (let i = job.log.length - 1; i >= 0; i--) {
     const line = job.log[i]?.trim()
-    if (line) return line.length > 140 ? `${line.slice(0, 139)}…` : line
+    if (line) return cutOff(line, 140)
   }
   if (job.code !== undefined && job.code !== null && job.code !== 0) {
     return `Exited with code ${job.code}. Open activity log for details.`
@@ -237,8 +243,9 @@ export function filterActivities(
 }
 
 /**
- * Pure aggregator over all seven activity owning stores:
- * build jobs, agent sessions, variant lanes, render exports, approvals, reviews, and runtime setup.
+ * Pure aggregator over all eight activity owning stores:
+ * build jobs, agent sessions, variant lanes, render exports, approvals, reviews, runtime setup, and uploads
+ * to the site.
  */
 export function collectActivities(input: ActivitySourcesInput): ActivitySummary {
   const dismissed = input.dismissed ?? {}
@@ -271,7 +278,7 @@ export function collectActivities(input: ActivitySourcesInput): ActivitySummary 
             fraction: prog.index >= 0 ? (prog.index + 0.5) / prog.total : undefined,
             label: prog.index >= 0 ? `${prog.label} · ${prog.index + 1}/${prog.total}` : prog.label
           }
-        : { label: job.stage ? `${job.stage}…` : 'Running…' }
+        : { label: job.stage || 'Running' }
       : undefined
 
     items.push({
@@ -584,6 +591,53 @@ export function collectActivities(input: ActivitySourcesInput): ActivitySummary 
         meta: { runtimeAction: action ?? undefined }
       })
     }
+  }
+
+  // 7. Uploads to the site
+  for (const run of input.publishRuns) {
+    const id = `publish:${run.build}:${run.started}`
+    const running = run.state === 'running'
+    if (!running && dismissed[id]) continue
+    const counted = (run.stage === 'upload' || run.stage === 'pictures') && run.total > 0
+    const progress: ActivityProgress | undefined = running
+      ? counted
+        ? {
+            fraction: run.done / run.total,
+            label: `${run.stage === 'upload' ? 'File' : 'Picture'} ${Math.min(run.done + 1, run.total)} of ${run.total}`
+          }
+        : { label: run.stage === 'finish' ? 'Finishing up' : 'Preparing files' }
+      : undefined
+    items.push({
+      id,
+      kind: 'publish',
+      status: run.state === 'stopped' ? 'canceled' : run.state,
+      title: running
+        ? 'Uploading to the site'
+        : run.state === 'failed'
+          ? 'Upload failed'
+          : 'Upload to the site',
+      subtitle: running
+        ? progress?.label
+        : run.state === 'stopped'
+          ? 'Stopped'
+          : run.state === 'done'
+            ? run.result?.status === 'published'
+              ? 'Online'
+              : 'Sent for approval'
+            : undefined,
+      build: run.build,
+      buildLabel: labelFor(run.build),
+      startedAt: run.started,
+      endedAt: run.ended,
+      progress,
+      error: run.state === 'failed' ? problemText(run.problem) : undefined,
+      canCancel: running && run.stage !== 'finish',
+      cancelLabel: 'Stop',
+      canRetry: run.state === 'failed' && canRetry(run.problem),
+      actionLabel: 'Open',
+      target: { kind: 'publish', build: run.build },
+      dismissible: !running
+    })
   }
 
   // Sort: priority tier (Needs you -> Running -> Queued -> Failed -> Canceled -> Done),

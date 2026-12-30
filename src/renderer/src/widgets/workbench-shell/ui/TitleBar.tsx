@@ -176,7 +176,7 @@ export function TitleBar({
             >
               <Search aria-hidden="true" className="size-3.5 shrink-0" />
               <span className="workbench-search-label flex-1 truncate text-left text-sm">
-                Search…
+                Search
               </span>
               {paletteKeys && (
                 <span className="workbench-search-label">

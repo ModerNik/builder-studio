@@ -276,7 +276,7 @@ export function PlanCard({
               }
             }}
             aria-label="Comment on selected plan text"
-            placeholder="Write your comment on this excerpt…"
+            placeholder="Write your comment on this excerpt"
           />
           <div className="flex items-center justify-end gap-1.5">
             <Button
@@ -365,8 +365,8 @@ export function PlanCard({
                   aria-label="Plan revision feedback"
                   placeholder={
                     comments.length
-                      ? 'Optional note to send with comments…'
-                      : 'Tell the assistant what to change…'
+                      ? 'Optional note to send with comments'
+                      : 'Tell the assistant what to change'
                   }
                   className="h-(--density-control-sm) min-w-0 flex-1"
                 />

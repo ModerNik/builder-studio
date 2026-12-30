@@ -7,6 +7,7 @@ import { useReview } from '@/entities/review/model/review'
 import { useRuntime } from '@/entities/availability/model/runtime'
 import { useAgent } from '@/features/agent-chat/model/agent'
 import { useShownVariants } from '@/features/agent-chat/model/variants'
+import { usePublish } from '@/features/publish-build/model/store'
 import { useRenderExports } from '@/features/render-studio/model/exports'
 import { collectActivities, type ActivitySummary } from './activity'
 
@@ -65,6 +66,7 @@ export function useActivitySummary(currentBuild: string | null): ActivitySummary
   const renderExports = useRenderExports((s) => s.exports)
   const reviews = useReview((s) => s.drafts)
   const runtime = useRuntime()
+  const publishRuns = usePublish((s) => s.runs)
   const builds = useBuilds().data
   const dismissed = useActivityCenter((s) => s.dismissed)
 
@@ -77,10 +79,22 @@ export function useActivitySummary(currentBuild: string | null): ActivitySummary
         renderExports,
         reviews,
         runtime,
+        publishRuns: Object.values(publishRuns),
         builds: builds ?? EMPTY_BUILDS,
         currentBuild,
         dismissed
       }),
-    [jobs, threads, variants, renderExports, reviews, runtime, builds, currentBuild, dismissed]
+    [
+      jobs,
+      threads,
+      variants,
+      renderExports,
+      reviews,
+      runtime,
+      publishRuns,
+      builds,
+      currentBuild,
+      dismissed
+    ]
   )
 }

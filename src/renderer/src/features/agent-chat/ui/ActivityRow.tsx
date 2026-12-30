@@ -318,7 +318,7 @@ export function WorkingLine({
   return (
     <div role="status" className={TURN_LINE}>
       {verb}
-      {since === undefined || s < 1 ? '…' : <span aria-hidden> for {formatElapsed(s)}</span>}
+      {since !== undefined && s >= 1 && <span aria-hidden> for {formatElapsed(s)}</span>}
     </div>
   )
 }

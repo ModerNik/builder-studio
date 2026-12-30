@@ -82,7 +82,7 @@ export function BuildTools({
           <Progress value={percent} aria-label="Preparing build tools" />
           <div className="flex items-center justify-between gap-3">
             <p role="status" className="text-sm text-fg-secondary">
-              {state.busy ? state.stage : 'Checking build tools…'}
+              {state.busy ? state.stage : 'Checking build tools'}
               {percent !== null && ` · ${percent}%`}
             </p>
             <Button variant="ghost" onClick={cancelRuntime}>

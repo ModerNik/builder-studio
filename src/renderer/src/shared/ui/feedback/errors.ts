@@ -12,6 +12,7 @@ export function errorMessage(e: unknown): string {
   if (!message || httpDump.test(message) || /^[{[]|^Traceback\b/.test(message)) return fallback
   const line = message.split(/\r?\n/, 1)[0]
   if (!line || /\S{100}/.test(line)) return fallback
+  // eslint-disable-next-line no-restricted-syntax -- the text really goes on
   return line.length <= 160 ? line : `${line.slice(0, 160).replace(/\s+\S*$/, '')}…`
 }
 

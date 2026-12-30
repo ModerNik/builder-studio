@@ -120,7 +120,7 @@ function StreamStatusBadge({
   if (status.loading) {
     return (
       <LoadingText className="text-fg-muted" aria-live="polite">
-        Loading…
+        Loading
       </LoadingText>
     )
   }

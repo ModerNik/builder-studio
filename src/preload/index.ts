@@ -129,6 +129,29 @@ const studio: StudioApi = {
     readShaderPack: (path) => invoke('render:readShaderPack', path),
     addShaderPack: () => invoke('render:addShaderPack')
   },
+  pictures: {
+    list: (build, version) => invokeContract('pictures:list', { build, version }),
+    save: (build, version, name, format, data) =>
+      invokeContract('pictures:save', { build, version, name, format, data })
+  },
+  account: {
+    state: (refresh = false) => invokeContract('account:state', { refresh }),
+    signIn: (action) => invokeContract('account:signIn', action),
+    signOut: () => invokeContract('account:signOut', undefined),
+    onState: (cb) => on('account:changed', cb)
+  },
+  publish: {
+    tags: (query) => invokeContract('publish:tags', query),
+    read: (build, refresh = false) => invokeContract('publish:read', { build, refresh }),
+    saveForm: (build, form) => invokeContract('publish:saveForm', { build, form }),
+    start: (build, version, form, images) =>
+      invokeContract('publish:start', { build, version, form, images }),
+    stop: (build) => invokeContract('publish:control', { build, action: 'stop' }),
+    retry: (build) => invokeContract('publish:control', { build, action: 'retry' }),
+    remove: (build) => invokeContract('publish:remove', { build }),
+    runs: () => invokeContract('publish:runs', undefined),
+    onRun: (cb) => on('publish:run', cb)
+  },
   app: {
     report: (s) => void invoke('app:report', s),
     onShow: (cb) => on('app:show', cb),

@@ -48,7 +48,7 @@ function Board(): ReactElement {
                 <StatusDot state={l.state} />
               </header>
               <p className="h-32 px-3 py-2 text-sm text-fg-secondary">
-                {sent[l.id] ?? 'Transcript…'}
+                {sent[l.id] ?? 'Transcript'}
               </p>
               <Composer
                 variant="compact"

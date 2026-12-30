@@ -1,0 +1,2 @@
+# LF everywhere, so Prettier does not flag every line when Git for Windows checks out CRLF
+* text=auto eol=lf

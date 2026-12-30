@@ -60,7 +60,7 @@ export function Tools(): ReactElement {
                 </Button>
               ) : !check ? (
                 checks.isFetching ? (
-                  <StatusBadge state="running">Checking…</StatusBadge>
+                  <StatusBadge state="running">Checking</StatusBadge>
                 ) : (
                   <StatusBadge tone="neutral" icon={CircleDashed}>
                     Unknown
@@ -106,7 +106,7 @@ export function Tools(): ReactElement {
             loading={bootstrap.isPending}
             onClick={() => bootstrap.mutate()}
           >
-            {bootstrap.isPending ? 'Initializing…' : 'Initialize workspace Git'}
+            {bootstrap.isPending ? 'Initializing' : 'Initialize workspace Git'}
           </Button>
         </SettingsRow>
         {checks.data?.git.ok && (
@@ -120,7 +120,7 @@ export function Tools(): ReactElement {
           title="Build engine rollback"
           detail={
             restoring ? (
-              <LoadingText>Rolling back… {state.stage}</LoadingText>
+              <LoadingText>Rolling back: {state.stage}</LoadingText>
             ) : (
               'Go back to the previous build engine version if builds stopped working after an update. The app version stays the same.'
             )

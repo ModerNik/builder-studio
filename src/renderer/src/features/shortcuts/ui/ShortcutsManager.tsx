@@ -99,7 +99,7 @@ export function ShortcutsManager({
         <Input
           type="search"
           aria-label="Filter shortcuts"
-          placeholder="Search command, scope, or key…"
+          placeholder="Search command, scope, or key"
           leading={<Search aria-hidden="true" />}
           value={query}
           onChange={(e) => setQuery(e.target.value)}

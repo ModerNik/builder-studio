@@ -133,7 +133,7 @@ function Location({ name }: { name: string }): ReactElement {
           <div className="flex flex-1 flex-col items-start justify-center gap-3 text-sm text-fg-secondary">
             <p>Choose a Minecraft world to inspect terrain and configure placement settings.</p>
             <Button size="sm" variant="outline" onClick={() => loc.pickWorldFolder()}>
-              <FolderOpen /> Choose world folder…
+              <FolderOpen /> Choose world folder
             </Button>
           </div>
         ) : (
@@ -171,7 +171,7 @@ function Location({ name }: { name: string }): ReactElement {
               <IconButton
                 size="icon-sm"
                 variant="outline"
-                label="Choose world folder…"
+                label="Choose world folder"
                 onClick={() => loc.pickWorldFolder()}
               >
                 <FolderOpen />
@@ -328,7 +328,7 @@ function Location({ name }: { name: string }): ReactElement {
           loading={loc.save.isPending}
           onClick={() => loc.save.mutate(false)}
         >
-          {loc.save.isPending ? 'Saving…' : 'Save location'}
+          {loc.save.isPending ? 'Saving' : 'Save location'}
         </Button>
       </div>
     </div>
@@ -362,7 +362,7 @@ function Location({ name }: { name: string }): ReactElement {
           message="Select a world save to explore terrain and place this build. Your choice and settings are remembered automatically."
           worlds={listed}
           selectLabel="Choose world"
-          selectPlaceholder="Choose world…"
+          selectPlaceholder="Choose world"
           selectWidth="w-56"
           onSelectWorld={loc.setWorld}
           onPickFolder={() => loc.pickWorldFolder()}
@@ -373,7 +373,7 @@ function Location({ name }: { name: string }): ReactElement {
           message={errorText(loc.worldInfo.error)}
           worlds={listed}
           selectLabel="Switch world"
-          selectPlaceholder="Switch to another save…"
+          selectPlaceholder="Switch to another save"
           selectWidth="w-48"
           onSelectWorld={loc.setWorld}
           onPickFolder={() => loc.pickWorldFolder()}
@@ -415,7 +415,7 @@ function Location({ name }: { name: string }): ReactElement {
                   aria-label="World"
                   className="h-7 w-40 border-0 bg-transparent shadow-none"
                 >
-                  <SelectValue placeholder="Choose world…" />
+                  <SelectValue placeholder="Choose world" />
                 </SelectTrigger>
                 <SelectContent>
                   {loc.world && !listed.some((w) => w.path === loc.world) && (
@@ -656,7 +656,7 @@ function WorldPickerState(p: {
             </Select>
           )}
           <Button variant={p.primaryPick ? 'default' : 'outline'} onClick={p.onPickFolder}>
-            <FolderOpen /> Choose world folder…
+            <FolderOpen /> Choose world folder
           </Button>
           {p.extra}
         </div>

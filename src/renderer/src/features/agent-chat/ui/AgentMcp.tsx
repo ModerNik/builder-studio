@@ -160,7 +160,7 @@ export function McpPopoverContent({
         {error && <InlineNotice tone="danger">{error}</InlineNotice>}
         {loading && (
           <LoadingText role="status" className="text-xs text-fg-secondary">
-            Reading the thread’s servers…
+            Reading the thread’s servers
           </LoadingText>
         )}
         {servers.length > 0 && (

@@ -43,6 +43,7 @@ export function applyBuildsChanged(qc: QueryClient, event?: BuildsChangedEvent):
     void qc.invalidateQueries({ queryKey: ['rounds'] })
     void qc.invalidateQueries({ queryKey: ['refs'] })
     void qc.invalidateQueries({ queryKey: ['outSize'] })
+    void qc.invalidateQueries({ queryKey: ['pictures'] })
     void qc.invalidateQueries({ queryKey: ['site_meta'] })
     return
   }
@@ -79,6 +80,7 @@ export function applyBuildsChanged(qc: QueryClient, event?: BuildsChangedEvent):
     }
     if (areas.has('out')) {
       void qc.invalidateQueries({ queryKey: ['outSize', change.build] })
+      void qc.invalidateQueries({ queryKey: ['pictures', change.build] })
     }
     if (areas.has('site')) {
       void qc.invalidateQueries({ queryKey: ['site_meta', change.build] })

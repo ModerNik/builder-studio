@@ -15,12 +15,13 @@ import {
 } from '@shared/api'
 import { normalizeProjectName } from '@shared/project-name'
 import { DEFAULT_MINECRAFT_VERSION, isMinecraftVersion } from '@shared/minecraft'
+import { readRecord } from '../publish/record'
 import { isMissing, toolPath, under, writeAtomic } from './paths'
 
 const PROJECT_META_FILE = 'project.json'
 const ISO_VIEWS = ['preview.png', 'iso_se.png', 'iso_sw.png', 'iso_ne.png', 'iso_nw.png'] as const
 
-function readProjectDisplayName(repo: string, name: string): string {
+export function readProjectDisplayName(repo: string, name: string): string {
   try {
     const file = toolPath(repo, posix.join('builds', name, PROJECT_META_FILE))
     const parsed = ProjectMetaSchema.safeParse(JSON.parse(readFileSync(file, 'utf8')))
@@ -238,6 +239,7 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
       if (preview) break
     }
   }
+  const published = readRecord(repo, name).site
   const mtime = Math.max(0, versions[0]?.mtime ?? 0, sheet?.mtime ?? 0, preview?.mtime ?? 0)
   return {
     name,
@@ -249,6 +251,7 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
     sheet: sheet?.path,
     versions,
     mainVersion,
+    ...(published && { published: published.url ?? '' }),
     mtime
   }
 }
@@ -337,6 +340,7 @@ export async function deleteVersion(repo: string, path: string, trash: Trash): P
   const beside = [
     `${m[2]}_3d`,
     `${m[2]}_ctx`,
+    `${m[2]}_pictures`,
     `${m[2]}.parts.npz`,
     `${m[2]}.minecraft.json`,
     `.parts/${m[2]}`

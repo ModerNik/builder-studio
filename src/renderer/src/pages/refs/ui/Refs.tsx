@@ -408,7 +408,7 @@ function Board({ name }: { name: string }): ReactElement {
           )}
           <Input
             aria-label="Search references"
-            placeholder="Search references…"
+            placeholder="Search references"
             leading={<Search aria-hidden />}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -462,7 +462,7 @@ function Board({ name }: { name: string }): ReactElement {
               </Button>
               <Button size="sm" variant="outline" onClick={() => setDoomed(current)}>
                 <Trash2 aria-hidden />
-                Delete…
+                Delete
               </Button>
             </>
           )

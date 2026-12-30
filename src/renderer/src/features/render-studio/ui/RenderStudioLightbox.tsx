@@ -19,6 +19,7 @@ import {
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/shared/ui/primitives/sheet'
 import { EmptyState } from '@/shared/ui/feedback/EmptyState'
 import { errorMessage } from '@/shared/ui/feedback/errors'
+import { usePictures } from '@/entities/build/model/pictures'
 import { versionName, type BuildVersion } from '@/entities/build/model/workspace'
 import {
   patchCustomResolution,
@@ -38,6 +39,7 @@ import {
   saveBatchCanvases,
   saveCanvasAsBuildPreview,
   saveCanvasToFile,
+  saveCanvasToProject,
   useRenderStudioControls,
   useRenderTarget
 } from '../model/useRenderExport'
@@ -67,7 +69,9 @@ export function RenderStudioLightbox({
   onCopyCanvas,
   onSaveCanvas,
   onSaveBatch,
-  onSaveBuildPreview
+  onSaveBuildPreview,
+  pictureCount,
+  onSavePicture
 }: {
   open: boolean
   sessionId?: number
@@ -97,6 +101,9 @@ export function RenderStudioLightbox({
     sheetCanvas: HTMLCanvasElement | null
   ) => Promise<void>
   onSaveBuildPreview: (canvas: HTMLCanvasElement, kind: 'thumbnail' | 'sheet') => Promise<void>
+  /** How many pictures from the studio are kept with the version. */
+  pictureCount: number
+  onSavePicture: (canvas: HTMLCanvasElement, suffix?: string) => Promise<void>
 }): ReactElement {
   const stageRef = useRef<RenderStageHandle>(null)
   const [railTab, setRailTab] = useState<StudioRailTab>('look')
@@ -188,6 +195,13 @@ export function RenderStudioLightbox({
       await onSaveCanvas(rendered.canvas, settings.shotMode === 'sheet' ? 'sheet' : undefined)
     })
 
+  const handleSavePicture = (): Promise<void> =>
+    runAction(async () => {
+      const rendered = await renderForExport()
+      if (!rendered) throw new Error('Wait for the build to finish loading first')
+      await onSavePicture(rendered.canvas, settings.shotMode === 'sheet' ? 'sheet' : undefined)
+    })
+
   const handleBatchSave = (): Promise<void> =>
     runAction(async () => {
       const result = await captureSheet()
@@ -247,6 +261,8 @@ export function RenderStudioLightbox({
       onBatchSave={handleBatchSave}
       onSaveThumbnail={handleSaveThumbnail}
       onSaveSheet={handleSaveSheet}
+      pictureCount={pictureCount}
+      onSavePicture={handleSavePicture}
       canSaveToBuild={!!version && !!build}
     />
   )
@@ -327,7 +343,7 @@ export function RenderStudioLightbox({
           </Button>
           <Button size="sm" variant="primary" disabled={busy || !version} onClick={handleSave}>
             <Download aria-hidden="true" />
-            {busy ? 'Rendering…' : settings.shotMode === 'sheet' ? 'Export sheet…' : 'Export…'}
+            {busy ? 'Rendering' : settings.shotMode === 'sheet' ? 'Export sheet' : 'Export'}
           </Button>
         </header>
 
@@ -387,6 +403,7 @@ export function RenderStudioLightbox({
 export function RenderStudioHost(): ReactElement | null {
   const target = useRenderTarget()
   const { settings, applyPreset, patch, reset } = useRenderStudioControls()
+  const pictures = usePictures(target.launch?.build ?? '', target.version?.path).data ?? []
 
   useEffect(() => {
     if (target.open && target.launch?.initialProjection) {
@@ -436,7 +453,8 @@ export function RenderStudioHost(): ReactElement | null {
           settings.preset,
           settings.format,
           settings.quality,
-          suffix
+          suffix,
+          settings.saveToProject
         )
       }}
       onSaveBatch={async (tiles, sheetCanvas) => {
@@ -445,6 +463,19 @@ export function RenderStudioHost(): ReactElement | null {
           sheetCanvas,
           target.version?.path ?? null,
           target.launch!.build,
+          settings.format,
+          settings.quality,
+          settings.saveToProject
+        )
+      }}
+      pictureCount={pictures.filter((p) => p.kind === 'studio').length}
+      onSavePicture={async (canvas, suffix) => {
+        if (!target.version) return
+        await saveCanvasToProject(
+          canvas,
+          target.launch!.build,
+          target.version.path,
+          [settings.preset, suffix].filter(Boolean).join('_'),
           settings.format,
           settings.quality
         )

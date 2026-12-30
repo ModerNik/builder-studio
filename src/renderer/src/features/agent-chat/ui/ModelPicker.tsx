@@ -200,7 +200,7 @@ function Body({
               value={query}
               onValueChange={setQuery}
               onKeyDown={searchKeys}
-              placeholder="Search models…"
+              placeholder="Search models"
             />
             <CommandList className="max-h-none min-h-0 flex-1 p-1">
               {rows.map(({ provider: p, model, key }) => {

@@ -246,7 +246,7 @@ function Palette(): ReactElement {
             loading={r.isFetching}
             onClick={() => setRampQ({ blocks: words(ramp), light_first: lightFirst })}
           >
-            {r.isFetching ? 'Ramping…' : 'Ramp'}
+            {r.isFetching ? 'Ramping' : 'Ramp'}
           </Button>
         </div>
         {r.isFetching
@@ -278,7 +278,7 @@ function Palette(): ReactElement {
               className="w-48 font-mono"
             />
             <Button loading={nr.isFetching} onClick={nearest}>
-              {nr.isFetching ? 'Looking…' : 'Nearest'}
+              {nr.isFetching ? 'Looking' : 'Nearest'}
             </Button>
           </div>
           {nr.isFetching
@@ -325,7 +325,7 @@ function Palette(): ReactElement {
                 setBlendQ({ a: short(blend.a.trim()), b: short(blend.b.trim()), n: blend.n })
               }
             >
-              {bl.isFetching ? 'Blending…' : 'Blend'}
+              {bl.isFetching ? 'Blending' : 'Blend'}
             </Button>
           </div>
           {bl.isFetching
@@ -552,7 +552,7 @@ function Prefabs(): ReactElement {
         <span className="text-sm text-fg-secondary tabular-nums">
           {index.data
             ? `${hits.length} of ${index.data.pieces.length} · click a piece to copy its id`
-            : index.isPending && <LoadingText>Reading the prefab index…</LoadingText>}
+            : index.isPending && <LoadingText>Reading the prefab index</LoadingText>}
         </span>
       </div>
       {index.isPending ? (

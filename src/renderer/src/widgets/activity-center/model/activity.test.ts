@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentState, Job, PermissionAsk } from '@shared/api'
+import type { AgentState, Job, PermissionAsk, PublishRun } from '@shared/api'
 import { CAPABILITIES } from '@shared/constants'
 import { totalPendingApprovals } from '@/features/agent-chat/model/approvals'
 import type { RuntimeActivityState } from '@/entities/availability/model/runtime'
@@ -7,6 +7,7 @@ import {
   collectActivities,
   filterActivities,
   formatBytes,
+  type ActivityItem,
   runtimeProgress,
   type ActivitySourcesInput
 } from './activity'
@@ -60,6 +61,7 @@ const emptyInput = (): ActivitySourcesInput => ({
   renderExports: [],
   reviews: {},
   runtime: IDLE_RUNTIME,
+  publishRuns: [],
   builds: [
     { name: 'harbor', displayName: 'Harbor Lighthouse' },
     { name: 'citadel', displayName: 'Frost Citadel' }
@@ -68,6 +70,38 @@ const emptyInput = (): ActivitySourcesInput => ({
 })
 
 describe('collectActivities', () => {
+  it('follows an upload to the site from its files to its result', () => {
+    const run: PublishRun = {
+      build: 'harbor',
+      displayName: 'Harbor Lighthouse',
+      version: 'builds/harbor/out/harbor_v1.litematic',
+      cover: 'builds/harbor/out/harbor_v1_3d/iso_se.png',
+      update: false,
+      state: 'running',
+      stage: 'pictures',
+      done: 2,
+      total: 5,
+      started: 1_000
+    }
+    const itemOf = (part: Partial<PublishRun>, dismissed = {}): ActivityItem | undefined =>
+      collectActivities({ ...emptyInput(), publishRuns: [{ ...run, ...part }], dismissed }).items[0]
+    expect(itemOf({})).toMatchObject({
+      status: 'running',
+      progress: { fraction: 0.4, label: 'Picture 3 of 5' },
+      canCancel: true,
+      dismissible: false
+    })
+    expect(itemOf({ stage: 'finish' })).toMatchObject({ canCancel: false })
+    const lost = itemOf({ state: 'failed', ended: 2_000, problem: { kind: 'offline' } })
+    expect(lost).toMatchObject({ status: 'failed', canRetry: true, dismissible: true })
+    // retrying can't free up space
+    expect(
+      itemOf({ state: 'failed', problem: { kind: 'space', needed: 2, left: 1 } })
+    ).toMatchObject({ canRetry: false })
+    expect(itemOf({ state: 'stopped' })).toMatchObject({ status: 'canceled' })
+    expect(itemOf({ state: 'done' }, { [lost!.id]: true })).toBeUndefined()
+  })
+
   it('aggregates all seven sources with exact approval badge parity, progress, cancellation, and build navigation', () => {
     const input = emptyInput()
     input.jobs = [
@@ -156,7 +190,7 @@ describe('collectActivities', () => {
         kind: 'batch',
         label: 'Batch export (4 images)',
         state: 'running',
-        stage: 'Encoding 2/4 (iso_ne)…',
+        stage: 'Encoding 2/4 (iso_ne)',
         completed: 2,
         total: 4,
         startedAt: 1_300,
@@ -334,7 +368,7 @@ describe('collectActivities', () => {
     expect(formatBytes(5 * 1024 * 1024)).toBe('5.0 MB')
     expect(runtimeProgress({ busy: false, stage: 'idle' })).toBeUndefined()
     expect(runtimeProgress({ busy: true, stage: 'extracting' })).toEqual({
-      label: 'Extracting…'
+      label: 'Extracting'
     })
   })
 })

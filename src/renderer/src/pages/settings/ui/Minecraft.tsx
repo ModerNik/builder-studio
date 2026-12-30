@@ -75,7 +75,7 @@ function BrowsePathField(p: {
             )
           }
         >
-          Browse…
+          Browse
         </Button>
       </div>
     </Field>

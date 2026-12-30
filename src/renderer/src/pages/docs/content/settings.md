@@ -12,15 +12,22 @@ are preserved when setup is run again.
 
 ## General
 
-| Item             | Does                                                                                                                                                                                   |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Theme            | **Dark** (default), **Light**, or **System** to follow Windows' app mode                                                                                                               |
-| Interface size   | Zoom the whole UI from 67% to 200% (`Ctrl −` / `Ctrl +` / `Ctrl 0`)                                                                                                                    |
-| Workspace folder | **Open folder** in Explorer, or **Change…**. Changing it requires jobs, reviews and assistant sessions to be finished (see [Workspace and files](workspace.md#changing-the-workspace)) |
-| Import builds    | Copy builds from another folder (see [Workspace and files](workspace.md#importing-builds-from-another-folder))                                                                         |
-| Updates          | Current version and update state; **Check now** or **Restart to update**                                                                                                               |
-| Licenses         | Open **Licenses and notices** (`THIRD_PARTY_NOTICES.txt`)                                                                                                                              |
-| Setup guide      | **Run setup again**. Builds and settings are kept                                                                                                                                      |
+| Item             | Does                                                                                                                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Theme            | **Dark** (default), **Light**, or **System** to follow Windows' app mode                                                                                                              |
+| Interface size   | Zoom the whole UI from 67% to 200% (`Ctrl −` / `Ctrl +` / `Ctrl 0`)                                                                                                                   |
+| Workspace folder | **Open folder** in Explorer, or **Change**. Changing it requires jobs, reviews and assistant sessions to be finished (see [Workspace and files](workspace.md#changing-the-workspace)) |
+| Import builds    | Copy builds from another folder (see [Workspace and files](workspace.md#importing-builds-from-another-folder))                                                                        |
+| Updates          | Current version and update state; **Check now** or **Restart to update**                                                                                                              |
+| Licenses         | Open **Licenses and notices** (`THIRD_PARTY_NOTICES.txt`)                                                                                                                             |
+| Setup guide      | **Run setup again**. Builds and settings are kept                                                                                                                                     |
+
+## Account
+
+You only need an account to publish builds, so this section shows once the site takes them. **Sign in**
+opens your browser; check that it shows the same code as the app. Signed in, you see your username, how
+much of your storage is used, **Your builds** (opens the site) and **Sign out**. Your builds stay online
+when you sign out. The sign-in is encrypted by Windows and kept apart from `settings.json`.
 
 ## Minecraft
 

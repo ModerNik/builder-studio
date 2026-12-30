@@ -18,7 +18,7 @@ function Spinner({
   )
 }
 
-/** A line of text for work in progress: "Checking…" */
+/** A line of text for work in progress: "Checking" */
 function LoadingText({
   className,
   children,

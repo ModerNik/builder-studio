@@ -8,6 +8,8 @@ import { jobLabel, useJobs } from '@/entities/job/model/jobs'
 import { useReview } from '@/entities/review/model/review'
 import { RUNTIME_ACTION_LABEL, useRuntime } from '@/entities/availability/model/runtime'
 import { useAgent } from '@/features/agent-chat/model/agent'
+import { problemText } from '@/features/publish-build/model/form'
+import { openPublish, usePublish } from '@/features/publish-build/model/store'
 import { openSheetViewer } from '@/features/render-studio/model/store'
 import { activityNotifier } from '@/widgets/activity-center/model/notifications'
 import { useActivityCenter } from '@/widgets/activity-center/model/store'
@@ -126,6 +128,35 @@ export function useAppSubscriptions(pathname: string, current: string | null): v
             id: 'update',
             duration: Infinity,
             action: { label: 'Restart to update', onClick: () => void studio.updater.install() }
+          })
+      }),
+    []
+  )
+
+  // an upload to the site that ends while its dialog isn't open
+  useEffect(
+    () =>
+      studio.publish.onRun((run) => {
+        if (usePublish.getState().target?.build === run.build) return
+        const name = buildLabel(run.build)
+        const id = `publish:${run.build}:${run.started}`
+        if (run.state === 'done') {
+          const online = run.result?.status === 'published'
+          const url = run.result?.url
+          toast.success(online ? `${name} is online` : `${name} was sent for approval`, {
+            id,
+            ...(url && {
+              action: {
+                label: online ? 'View on site' : 'View page',
+                onClick: () => void window.open(url)
+              }
+            })
+          })
+        } else if (run.state === 'failed')
+          toast.error(`${name} wasn’t published`, {
+            id,
+            description: problemText(run.problem),
+            action: { label: 'Open', onClick: () => openPublish(run.build) }
           })
       }),
     []

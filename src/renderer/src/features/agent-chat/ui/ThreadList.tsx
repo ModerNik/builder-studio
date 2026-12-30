@@ -105,7 +105,7 @@ export function ThreadList({
           />
           {saving && (
             <LoadingText role="status" className="px-2 pt-1 text-xs text-fg-secondary">
-              Renaming…
+              Renaming
             </LoadingText>
           )}
         </form>

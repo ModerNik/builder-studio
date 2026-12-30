@@ -76,13 +76,13 @@ export function UsageLimitsList({ providers }: { providers: ProviderLimits[] }):
               {!limits.length && !error && (
                 <span className="ml-auto text-sm text-fg-secondary">
                   {!check ? (
-                    <LoadingText>Checking…</LoadingText>
+                    <LoadingText>Checking</LoadingText>
                   ) : !check.ok ? (
                     'Not connected'
                   ) : usage ? (
                     'Reports no limits'
                   ) : (
-                    <LoadingText>Loading limits…</LoadingText>
+                    <LoadingText>Loading limits</LoadingText>
                   )}
                 </span>
               )}

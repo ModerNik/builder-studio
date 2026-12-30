@@ -106,7 +106,9 @@ export function Lightbox({
               limitToBounds={false}
               centerOnInit
               doubleClick={{ mode: 'toggle', step: 2 }}
-              wheel={{ step: 0.12 }}
+              disablePadding
+              // the library adds step × deltaY (100 per wheel notch) to the scale: 15% of the current zoom per notch
+              wheel={{ step: 0.0015 * scale }}
               onTransform={(_ref, state) => setZoom({ src: item.src, scale: state.scale })}
             >
               {({ zoomIn, zoomOut, resetTransform }) => (
@@ -259,7 +261,7 @@ function LightboxNote({
   return (
     <Textarea
       aria-label={`Note for ${name}`}
-      placeholder="Add a note…"
+      placeholder="Add a note"
       value={text}
       rows={1}
       onChange={(e) => {

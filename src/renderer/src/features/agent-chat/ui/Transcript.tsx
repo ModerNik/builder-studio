@@ -661,7 +661,7 @@ function TranscriptBody(props: TranscriptProps & { positionKey?: string }): Reac
                 ) : (
                   <ArrowUp aria-hidden className="size-3.5" />
                 )}
-                {loadingOlderHistory ? 'Loading earlier messages…' : 'Load earlier messages'}
+                {loadingOlderHistory ? 'Loading earlier messages' : 'Load earlier messages'}
               </Button>
             </div>
           )}

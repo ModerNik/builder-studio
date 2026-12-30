@@ -56,7 +56,7 @@ export function AvailabilityChecks({
     >
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" loading={running} onClick={() => recheck.mutate()}>
-          {running ? 'Checking…' : 'Run checks'}
+          {running ? 'Checking' : 'Run checks'}
         </Button>
         <Button
           variant="ghost"

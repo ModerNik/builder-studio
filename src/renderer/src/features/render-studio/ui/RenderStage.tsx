@@ -281,6 +281,7 @@ export const RenderStage = forwardRef<
 
     return () => {
       disposed = true
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- generation counter, not a DOM ref
       sheetGenRef.current++
       if (sheetRafRef.current !== null) {
         cancelAnimationFrame(sheetRafRef.current)
@@ -301,7 +302,7 @@ export const RenderStage = forwardRef<
     setLoaded(0)
     setSheetPreviewUrl(null)
     setLoadError('')
-    setLoadingLabel('Preparing cinematic scene…')
+    setLoadingLabel('Preparing cinematic scene')
     void (async () => {
       const res = await fetch(sourceUrl, { signal: ac.signal })
       if (!res.ok) throw new Error(`Could not load schematic (${res.status})`)
@@ -310,7 +311,7 @@ export const RenderStage = forwardRef<
       const ok = await renderer.loadSchematic(buf, {
         edits: activeEdits,
         onProgress: (frac) =>
-          !stale && setLoadingLabel(`Meshing build… ${Math.round(frac * 100)}%`),
+          !stale && setLoadingLabel(`Meshing build, ${Math.round(frac * 100)}%`),
         stale: () => stale,
         signal: ac.signal
       })
@@ -374,7 +375,7 @@ export const RenderStage = forwardRef<
       setPackLabel(null)
       latest.current.onShaderPack(s)
     }
-    if (shaderPack) setPackLabel('Reading shader pack…')
+    if (shaderPack) setPackLabel('Reading shader pack')
     void renderer
       .setShaderPack(
         shaderPack
@@ -384,7 +385,7 @@ export const RenderStage = forwardRef<
               read: () => readShaderPack(shaderPack)
             }
           : null,
-        (done) => !stale && setPackLabel(`Compiling shader pack… ${Math.round(done * 100)}%`)
+        (done) => !stale && setPackLabel(`Compiling shader pack, ${Math.round(done * 100)}%`)
       )
       .then(
         (problems) =>
@@ -452,6 +453,7 @@ export const RenderStage = forwardRef<
     const timer = window.setTimeout(refreshSheetPreview, 120)
     return () => {
       window.clearTimeout(timer)
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- generation counter, not a DOM ref
       sheetGenRef.current++
       if (sheetRafRef.current !== null) {
         cancelAnimationFrame(sheetRafRef.current)
@@ -576,7 +578,7 @@ export const RenderStage = forwardRef<
           showSettingsLink={false}
         />
       )}
-      {contextLost && !contextStuck && <ViewerLoadingCard label="Restoring 3D graphics…" />}
+      {contextLost && !contextStuck && <ViewerLoadingCard label="Restoring 3D graphics" />}
       {contextLost && contextStuck && (
         <ViewerErrorCard
           title="3D graphics were reset"
@@ -605,7 +607,7 @@ export const RenderStage = forwardRef<
               draggable={false}
             />
           ) : (
-            <ViewerLoadingCard label="Composing contact sheet…" />
+            <ViewerLoadingCard label="Composing contact sheet" />
           )}
           <div className="absolute end-3 bottom-3">
             <ViewerOverlay className="p-1">
@@ -614,7 +616,7 @@ export const RenderStage = forwardRef<
                   aria-hidden="true"
                   className={cn(sheetBusy && 'motion-safe:animate-spin')}
                 />
-                {sheetBusy ? 'Updating…' : 'Refresh sheet'}
+                {sheetBusy ? 'Updating' : 'Refresh sheet'}
               </Button>
             </ViewerOverlay>
           </div>

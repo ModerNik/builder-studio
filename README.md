@@ -71,6 +71,10 @@ Keep a per-build reference board (paste screenshots, drop images, save links and
 
 **Export** (`Ctrl+7`, at the end of the build tabs) builds the schematic and saves it to your schematics folder from one button, then updates `DESIGN.md` and commits `builds/<name>` locally. Open **Options** to change the format (`.litematic`, `.schem`, `.nbt`, or `.schematic`) or the folder.
 
+### 🌐 Publish your builds (beta)
+
+Share a finished build on the Builder Studio site with up to 10 pictures, a description, tags and the schematic, then update or remove it from the app. **Publish** appears when the site takes builds and needs a free account. Your build script, chats, references and worlds are never uploaded.
+
 ### 📜 Plain files, Git history, and external agents (MCP)
 
 There is no proprietary database and no vendor lock-in: builds are plain files in a workspace folder you choose, with local Git history for every build. Want to use **Claude Code**, **Codex CLI**, or **Claude Desktop** outside the app (including with a Claude subscription)? Builder Studio exposes a loopback-only MCP server at `http://127.0.0.1:7341/mcp` so external agents can view builds and open reviews directly inside the app.
@@ -166,7 +170,7 @@ npm run build:win
 
 In **Settings → Advanced**, set **Python runtime** to `out/runtime/engine/runtime/python.exe` (or set `BS_ENGINE_PYTHON` in your environment to enable engine-backed tests).
 
-Pushing a `v*` tag (`npm version <patch|minor|major> && git push --follow-tags`) makes `.github/workflows/release.yml` build the release from `main` and upload it as a draft GitHub release. Publish the draft by hand as a full release marked latest: installed copies only update from the latest published release.
+Pushing a `v*` tag (`npm version <patch|minor|major> && git push --follow-tags`) makes `.github/workflows/release.yml` build the release from `main` and upload it as a draft GitHub release. Publish the draft by hand as a full release marked latest: installed copies only update from the latest published release. Sign the tag (`git config --global tag.gpgSign true`, with the signing key added to GitHub): GitHub shows an unsigned annotated tag without the **Verified** badge.
 
 ---
 

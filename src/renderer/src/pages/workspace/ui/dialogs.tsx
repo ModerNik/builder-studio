@@ -285,7 +285,7 @@ export function UpgradeTarget({
             loading={busy}
             onClick={() => void upgrade()}
           >
-            {busy ? 'Upgrading…' : 'Upgrade target'}
+            {busy ? 'Upgrading' : 'Upgrade target'}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -67,7 +67,7 @@ export function RewindDialog({
         </DialogHeader>
         {loading && (
           <LoadingText role="status" className="text-sm text-fg-secondary">
-            Loading turns…
+            Loading turns
           </LoadingText>
         )}
         {error && <InlineNotice tone="danger">{error}</InlineNotice>}
@@ -116,7 +116,7 @@ export function RewindDialog({
         {point && (
           <div aria-live="polite" className="space-y-1 text-sm text-fg-secondary">
             {!preview ? (
-              <LoadingText>Checking file checkpoints…</LoadingText>
+              <LoadingText>Checking file checkpoints</LoadingText>
             ) : preview.unavailable ? (
               <p>{formatUnavailablePreview(preview.unavailable)}</p>
             ) : preview.files.length > 0 ? (
