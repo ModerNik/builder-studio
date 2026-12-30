@@ -297,8 +297,10 @@ export const SchematicInspectionSchema = z.object({
 export type SchematicInspection = z.infer<typeof SchematicInspectionSchema> & { baseUrl: string }
 export type SchematicCommit = z.infer<typeof SchematicCommitSchema>
 
-/** Repo-relative `.litematic` draft/version path; captures [build, stem]. */
-export const VERSION_PATH = /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/([\w.-]+)\.litematic$/
+/** Repo-relative `.litematic` draft/version path; captures [build, stem]. The stem is any Windows file name,
+ *  because the app lists every .litematic in out/ and build scripts name them freely ("Island & Rims.litematic"). */
+export const VERSION_PATH =
+  /^builds\/((?:_[\w.-]+\/)?[\w.-]+)\/out\/([^\\/<>:"|?*\p{Cc}]+)\.litematic$/u
 
 export const JobSpecSchema = z
   .object({
@@ -336,7 +338,7 @@ export type JobSpec = z.infer<typeof JobSpecSchema>
 const Xyz = Int3Schema
 export const RepoPath = z
   .string()
-  .regex(/^builds\/[\w./-]+$/)
+  .regex(/^builds\/[^\\<>:"|?*\p{Cc}]+$/u)
   .refine((p) => !p.split('/').includes('..'))
 
 /** builds/<name>/review/round_N.json: one review round as the user left it (engine docs/pipeline.md §6).
