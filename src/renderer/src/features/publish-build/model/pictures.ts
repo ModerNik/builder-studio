@@ -13,7 +13,9 @@ import {
 import { acquirePack, fetchBlockColors, releasePack } from '@/entities/viewer/lib/pack'
 import { layerToCells } from '@/features/render-studio/model/useRenderExport'
 
-const MAX_EDGE = 2560
+// the site keeps no more than 1920 pixels of width; the height only stops extreme shapes
+const MAX_WIDTH = 1920
+const MAX_HEIGHT = 2560
 
 /** A picture of the project as it is sent: always encoded again, so no data hidden in the file goes with it. */
 export async function encodePicture(path: string): Promise<Uint8Array<ArrayBuffer>> {
@@ -25,7 +27,7 @@ export async function encodePicture(path: string): Promise<Uint8Array<ArrayBuffe
   canvas.height = image.height
   canvas.getContext('2d')!.drawImage(image, 0, 0)
   image.close()
-  const scale = Math.min(1, MAX_EDGE / Math.max(canvas.width, canvas.height))
+  const scale = Math.min(1, MAX_WIDTH / canvas.width, MAX_HEIGHT / canvas.height)
   return encodeCanvas(
     downscaleCanvas(canvas, Math.round(canvas.width * scale), Math.round(canvas.height * scale)),
     'webp',
