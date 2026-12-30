@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware'
 import type { Availability, Repair, Requirement, RuntimeAction } from '@shared/api'
-import { isEngineOutdated } from '@shared/availability'
+import { isEngineOutdated, NO_CLIENT_JAR } from '@shared/availability'
+import { errorMessage } from '@/shared/ui/feedback/errors'
 
 export const SECTIONS = [
   'general',
@@ -50,7 +51,7 @@ export const ISSUES: Record<Issue, IssueInfo> = {
   },
   pack: {
     name: '3D view textures (optional)',
-    why: 'Add game files to see blocks textured in the 3D view. Builds still work without them.',
+    why: 'Shows block textures in the 3D view. Requires Minecraft game files.',
     effect: 'The 3D view has no textures',
     action: 'Set up',
     section: 'minecraft'
@@ -102,11 +103,24 @@ const ENGINE_UPDATE: IssueInfo = {
   action: 'Update'
 }
 
-/** The issue's texts; an installed engine from another app version reads as an update. */
+/** What is wrong with the default version's game files; undefined while they work or are unchecked. */
+export function packProblem(availability: Availability | undefined): string | undefined {
+  const pack = availability?.requirements.pack
+  // only the first line is for the user; the rest is the tool's own output
+  return pack && !pack.ok ? errorMessage(pack.detail.split('\n', 1)[0]) : undefined
+}
+
+// without the build engine no file works, so the file is not to blame
+const selectedFileFailed = (availability: Availability | undefined): boolean =>
+  !!availability?.requirements.engine?.ok && !packProblem(availability)?.startsWith(NO_CLIENT_JAR)
+
+/** The issue's texts; a selected game file that failed is named, and an installed engine from another app version reads as an update. */
 export const issueInfo = (id: Issue, availability: Availability | undefined): IssueInfo =>
   id === 'engine' && isEngineOutdated(availability?.requirements.engine)
     ? ENGINE_UPDATE
-    : ISSUES[id]
+    : id === 'pack' && selectedFileFailed(availability)
+      ? { ...ISSUES.pack, why: 'The selected game file can’t be used.' }
+      : ISSUES[id]
 
 export function missingIssues(availability: Availability | undefined): Issue[] {
   if (!availability) return []

@@ -32,7 +32,7 @@ export function SettingInput({
   value: string
   placeholder?: string
   label?: string
-  browse?: 'file' | 'folder'
+  browse?: 'folder'
   onBlurOnly?: boolean
   mono?: boolean
 }): ReactElement {
