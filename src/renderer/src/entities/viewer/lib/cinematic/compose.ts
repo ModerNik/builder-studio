@@ -224,7 +224,7 @@ export async function encodeCanvas(
   canvas: HTMLCanvasElement,
   format: RenderImageFormat,
   quality = 0.92
-): Promise<Uint8Array> {
+): Promise<Uint8Array<ArrayBuffer>> {
   const mime = format === 'jpeg' ? 'image/jpeg' : format === 'webp' ? 'image/webp' : 'image/png'
   // JPEG has no alpha channel: flatten transparent pixels onto dark viewer backdrop if needed
   let target = canvas

@@ -140,6 +140,8 @@ export default function RenderStudioSection(): ReactElement {
             onBatchSave={() => {}}
             onSaveThumbnail={() => {}}
             onSaveSheet={() => {}}
+            pictureCount={6}
+            onSavePicture={() => {}}
             canSaveToBuild
           />
         </div>

@@ -46,4 +46,13 @@ function Badge({
   )
 }
 
-export { Badge, badgeVariants }
+/** Marks a feature that is still being tried out. */
+function BetaBadge({ className }: { className?: string }): React.ReactElement {
+  return (
+    <Badge variant="accent" className={className}>
+      Beta
+    </Badge>
+  )
+}
+
+export { Badge, BetaBadge, badgeVariants }
