@@ -6,7 +6,7 @@ import { queryClient, studio } from '@/shared/api/studio'
 import { useAvailability } from '@/entities/availability/model/availability'
 import { useSettings } from '@/entities/settings/model/settings'
 import { useInstallations } from '@/entities/settings/model/detected'
-import { type Availability, type RuntimeState, type Settings } from '@shared/api'
+import { type Availability, type GameFile, type RuntimeState, type Settings } from '@shared/api'
 import { SETUP_STEPS } from '@shared/constants'
 import { SETUP_REQUIREMENTS } from '@shared/availability'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
@@ -14,7 +14,8 @@ import { STEPS, absolute } from './steps'
 
 type Step = Settings['setup']['step']
 
-export const pickFile = (current: string): Promise<string | null> => studio.setup.pickFile(current)
+export const pickFile = (kind: GameFile, current: string): Promise<string | null> =>
+  studio.setup.pickFile(kind, current)
 export const pickFolder = (current: string): Promise<string | null> =>
   studio.workspace.pick(current)
 

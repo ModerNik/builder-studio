@@ -173,11 +173,21 @@ export const MinecraftVersionSchema = z
   .string()
   .refine(isMinecraftVersion, 'Unsupported Minecraft version')
 
+/** Windows "Copy as path" wraps a path in quotes. */
+const FilePathSchema = z.string().overwrite((path) =>
+  path
+    .trim()
+    .replace(/^"(.*)"$/, '$1')
+    .trim()
+)
+export const GameFileSchema = z.enum(['jar', 'pack'])
+export type GameFile = z.infer<typeof GameFileSchema>
+
 export const SettingsSchema = z.object({
   version: z.literal(2).default(2),
   workspace: z.string().default(''),
   setup: SetupProgressSchema.default({ step: 'welcome', completed: false }),
-  saves: z.string().default(''),
+  saves: FilePathSchema.default(''),
   resources: z.string().default(''),
   runtime: z.string().default(''),
   runtimeHome: z.string().default(''), // empty = userData/runtime
@@ -188,13 +198,13 @@ export const SettingsSchema = z.object({
   assets: z.string().default(''), // empty = <workspace>/assets
   importSource: z.string().default(''), // legacy repo suggestion; never activated automatically
   python: z.string().default(''), // empty = <runtime>/python.exe; explicit development interpreter supported
-  schematics: z.string().default(''), // the game's Litematica folder for finals (MCB_SCHEMATICS)
-  jar: z.string().default(''), // Minecraft client jar (MCB_MC_JAR); empty = mcb's own search
+  schematics: FilePathSchema.default(''), // the game's Litematica folder for finals (MCB_SCHEMATICS)
+  jar: FilePathSchema.default(''), // Minecraft client jar (MCB_MC_JAR); empty = mcb's own search
   minecraftVersion: MinecraftVersionSchema.optional(),
   minecraftFiles: z
     .record(
       MinecraftVersionSchema,
-      z.object({ jar: z.string().optional(), pack: z.string().optional() })
+      z.object({ jar: FilePathSchema.optional(), pack: FilePathSchema.optional() })
     )
     .optional(),
   claude: z.string().default(''), // claude.exe; empty = detected (main/detect.ts)
@@ -203,7 +213,7 @@ export const SettingsSchema = z.object({
   gitBash: z.string().default(''), // Claude's separate Windows prerequisite, never MinGit
   ollamaEndpoint: z.string().default('http://127.0.0.1:11434'),
   ollamaModel: z.string().trim().default(''), // already installed; never downloaded by the app
-  pack: z.string().default(''), // jar-built texture pack; empty = <cache>/DEFAULT_PACK (main/locations.ts)
+  pack: FilePathSchema.default(''), // jar-built texture pack; empty = <cache>/DEFAULT_PACK (main/locations.ts)
   // the embedded agent's "Always" rules per build: `Tool` or `Tool(prefix)` (main/permissions.ts)
   agentAllow: z.record(z.string(), z.array(z.string())).default({}),
   variantCap: z.number().int().min(2).max(6).default(3),
@@ -1374,7 +1384,7 @@ export interface StudioApi {
     suggestion(): Promise<string>
     prepare(): Promise<void>
     progress(progress: SetupProgress): Promise<Settings>
-    pickFile(defaultPath: string): Promise<string | null>
+    pickFile(kind: GameFile, defaultPath: string): Promise<string | null>
   }
   availability: {
     get(refresh?: boolean): Promise<Availability>

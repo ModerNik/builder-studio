@@ -1,8 +1,8 @@
 import { execFile } from 'child_process'
 import { createHash, randomUUID } from 'crypto'
-import { createReadStream, createWriteStream, existsSync } from 'fs'
+import { createReadStream, createWriteStream, existsSync, statSync } from 'fs'
 import { mkdir, mkdtemp, readdir, readFile, rename, rm } from 'fs/promises'
-import { delimiter, join, isAbsolute, resolve } from 'path'
+import { delimiter, dirname, extname, join, isAbsolute, resolve } from 'path'
 import { Readable, Transform } from 'stream'
 import { pipeline } from 'stream/promises'
 import { z } from 'zod'
@@ -13,7 +13,7 @@ import type {
   RuntimeState,
   Settings
 } from '@shared/api'
-import { ENGINE_OUTDATED } from '@shared/availability'
+import { ENGINE_OUTDATED, NO_CLIENT_JAR } from '@shared/availability'
 import { DEFAULT_MINECRAFT_VERSION, MINECRAFT_VERSIONS } from '@shared/minecraft'
 import { runtimeEnv } from '../app/locations'
 import { killTree } from '../engine/kill-tree'
@@ -452,16 +452,31 @@ export async function engineCheck(
   )
 }
 
+/** Why no texture pack came out of the client jar, in words the settings can show. */
+function jarProblem(s: Settings, version: string): string {
+  if (!s.jar) return `${NO_CLIENT_JAR} for Minecraft ${version}.`
+  const file = statSync(s.jar, { throwIfNoEntry: false })
+  if (!file) return 'File not found.'
+  if (file.isDirectory()) return `This is a folder. Select the Minecraft ${version} client jar.`
+  if (extname(s.jar).toLowerCase() !== '.jar') return 'Not a jar file.'
+  if (isAbsolute(s.python) && !existsSync(s.python))
+    return 'The build engine is required to read textures. Install it in Build tools.'
+  return `The jar can’t be read. Select another Minecraft ${version} client jar.`
+}
+
+/** The first line of a failure is for the user, the rest for the diagnostics report. */
 export async function packCheck(s: Settings, env = runtimeEnv(s)): Promise<string> {
   const version = s.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
   if (!existsSync(s.pack) && s.minecraftFiles?.[version]?.pack)
-    throw new Error(`The selected Minecraft ${version} texture pack could not be found`)
+    throw new Error('Texture pack not found.')
   if (!existsSync(s.pack))
     await command(
       s.python,
       ['-s', '-c', 'from tools.render.render import ensure_pack; print(ensure_pack())'],
       { cwd: s.resources, env, timeout: 30000 }
-    )
+    ).catch((e) => {
+      throw new Error(`${jarProblem(s, version)}\n${e}`)
+    })
   // Windows supplies ZIP reading through .NET; an existing pack must not require Python.
   await command(
     'powershell.exe',
@@ -471,12 +486,18 @@ export async function packCheck(s: Settings, env = runtimeEnv(s)): Promise<strin
       '-Command',
       '$ErrorActionPreference="Stop"; Add-Type -AssemblyName System.IO.Compression.FileSystem; ' +
         '$zip=[IO.Compression.ZipFile]::OpenRead($env:BS_CHECK_PACK); try { ' +
-        '$meta=$zip.GetEntry("pack.mcmeta"); if (!$meta -or !($zip.Entries | Where-Object { $_.FullName -like "assets/minecraft/textures/*.png" } | Select-Object -First 1)) { throw "Select a usable Minecraft texture pack or client jar" }; ' +
+        '$meta=$zip.GetEntry("pack.mcmeta"); if (!$meta -or !($zip.Entries | Where-Object { $_.FullName -like "assets/minecraft/textures/*.png" } | Select-Object -First 1)) { throw "No pack.mcmeta or block textures" }; ' +
         '$reader=[IO.StreamReader]::new($meta.Open()); try { $json=$reader.ReadToEnd() | ConvertFrom-Json; if (!$json.pack) { throw "Invalid pack metadata" } } finally { $reader.Dispose() }; ' +
         'Write-Output $env:BS_CHECK_PACK } finally { $zip.Dispose() }'
     ],
     { env: { ...env, BS_CHECK_PACK: s.pack }, timeout: 30000 }
-  )
+  ).catch((e) => {
+    const built = dirname(s.pack) === join(s.cache, 'packs')
+    const problem = built
+      ? `The jar has no block textures. Select the Minecraft ${version} client jar.`
+      : 'The texture pack can’t be read or has no block textures.'
+    throw new Error(`${problem}\n${e}`)
+  })
   return s.pack
 }
 
