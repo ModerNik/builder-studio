@@ -506,6 +506,7 @@ export const PublishFormSchema = z.object({
   style: z.string().max(100).nullable(),
   tags: z.array(z.string().max(100)).max(50),
   madeWithAi: z.boolean(),
+  schematic: z.boolean().default(true), // people can download the build; forms saved before the option had it
   pictures: z.array(RepoPath).max(50) // the first one is the cover
 })
 export type PublishForm = z.infer<typeof PublishFormSchema>
@@ -549,6 +550,7 @@ export interface PublishRun {
   displayName: string
   version: string // path of the .litematic
   cover: string
+  schematic: boolean // its files are sent too
   update: boolean
   state: 'running' | 'done' | 'failed' | 'stopped'
   stage: PublishStage

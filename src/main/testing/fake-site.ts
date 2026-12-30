@@ -222,11 +222,18 @@ export async function startFakeSite(port = 0): Promise<FakeSite> {
       return undefined
     }
     if (method === 'POST' && part === 'publish') {
-      const { images, colors } = json() as unknown as {
+      const {
+        images,
+        colors,
+        schematic = true
+      } = json() as unknown as {
         images: string[]
         colors: Record<string, string>
+        schematic?: boolean
       }
-      if (!build.files.some((f) => f.format === 'schem')) throw new Refusal(400, 'missing_file')
+      if (!schematic) build.files = []
+      else if (!build.files.some((f) => f.format === 'schem'))
+        throw new Refusal(400, 'missing_file')
       if (!images.length || images.some((key) => !build.images.some((i) => i.key === key)))
         throw new Refusal(400, 'missing_image')
       const original = build.replaces ? site.builds.get(build.replaces) : undefined

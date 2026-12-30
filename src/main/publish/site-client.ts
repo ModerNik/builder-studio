@@ -175,9 +175,10 @@ export class SiteClient {
     id: string,
     images: string[],
     colors: Record<string, string>,
+    schematic: boolean,
     signal: AbortSignal
   ): Promise<SiteBuild> {
-    const options = { json: { images, colors }, signal, retry: true }
+    const options = { json: { images, colors, schematic }, signal, retry: true }
     return this.call(SiteBuildSchema, 'POST', `${this.path(id)}/publish`, options)
   }
   async remove(id: string): Promise<void> {

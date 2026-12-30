@@ -10,7 +10,7 @@ import type {
 } from '@shared/api'
 import { supportedExportFormats, type ExportFormat } from '@shared/minecraft'
 import { pictureKey } from './files'
-import { readRecord, siteAddress, textsOf, withSiteEdits, writeRecord } from './record'
+import { readRecord, siteAddress, textsOf, withSiteEdits, writeRecord, type Texts } from './record'
 import { SiteError, type BuildFields, type SiteBuild, type SiteClient } from './site-client'
 
 type Bytes = Uint8Array<ArrayBuffer>
@@ -82,9 +82,10 @@ export class Publisher {
         displayName: input.displayName,
         version: input.version,
         cover: input.form.pictures[0],
+        schematic: input.form.schematic,
         update: !!readRecord(workspace, input.build).site,
         state: 'running',
-        stage: 'files',
+        stage: firstStage(input.form),
         done: 0,
         total: 0,
         started: Date.now()
@@ -104,7 +105,7 @@ export class Publisher {
     if (upload?.run.state !== 'failed' || upload.workspace !== this.deps.workspace()) return
     const fresh = {
       state: 'running',
-      stage: 'files',
+      stage: firstStage(upload.input.form),
       done: 0,
       total: 0,
       started: Date.now()
@@ -203,8 +204,8 @@ export class Publisher {
     const { client } = this.deps
     const { input, workspace, files } = upload
     const { signal } = upload.abort
-    const formats = supportedExportFormats(input.minecraftVersion)
-    this.stage(upload, 'files', formats.length)
+    const formats = input.form.schematic ? supportedExportFormats(input.minecraftVersion) : []
+    this.stage(upload, firstStage(input.form), formats.length || input.images.length)
     const draft = await this.openDraft(upload)
     if (draft.status !== 'draft') return this.landed(upload, draft)
 
@@ -217,7 +218,7 @@ export class Publisher {
       this.step(upload)
     }
 
-    this.stage(upload, 'upload', formats.length)
+    if (formats.length) this.stage(upload, 'upload', formats.length)
     for (const format of formats) {
       const data = files.get(format)!
       const there = draft.files.find((f) => f.format === format)
@@ -302,13 +303,15 @@ export class Publisher {
   ): Promise<SiteBuild> {
     const { client, colors } = this.deps
     try {
-      return await client.publish(draft, images, colors(), signal)
+      return await client.publish(draft, images, colors(), files.size > 0, signal)
     } catch (e) {
       if (!(e instanceof SiteError) || !['not_found', 'wrong_status'].includes(e.code)) throw e
       const now = await client.build(build, { signal, retry: true })
-      const sent = [...files].every(([format, data]) =>
-        now.files.some((f) => f.format === format && f.sha256.toLowerCase() === sha256(data))
-      )
+      const sent = files.size
+        ? [...files].every(([format, data]) =>
+            now.files.some((f) => f.format === format && f.sha256.toLowerCase() === sha256(data))
+          )
+        : !now.files.length && images.every((key) => now.images.some((i) => i.key === key))
       if (now.status === 'draft' || !sent) throw e
       return now
     }
@@ -392,10 +395,11 @@ const PROBLEMS: Record<
   server_error: 'busy'
 }
 
+const firstStage = (form: PublishForm): PublishStage => (form.schematic ? 'files' : 'pictures')
 const sha256 = (data: Bytes): string => createHash('sha256').update(data).digest('hex')
 const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
-const textsFrom = (b: SiteBuild): Omit<PublishForm, 'pictures'> => ({
+const textsFrom = (b: SiteBuild): Texts => ({
   title: b.title,
   description: b.description,
   category: b.category,
