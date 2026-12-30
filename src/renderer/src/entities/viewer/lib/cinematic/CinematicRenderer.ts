@@ -510,6 +510,8 @@ export class CinematicRenderer {
       return l
     }
 
+    // the brightest a white block gets from the sun and sky, so only light blocks bloom
+    let bloomThreshold = 1.02
     if (look.lightingMode === 'flat') {
       this.lights.add(new THREE.AmbientLight(0xffffff, K))
     } else if (look.lightingMode === 'game') {
@@ -519,11 +521,10 @@ export class CinematicRenderer {
       if (lightDir.y < 0.08) lightDir.y = 0.25 // keep shadow-casting moonlight angled from above
       lightDir.normalize()
       const sunPos = this.center.clone().addScaledVector(lightDir, this.radius * 2.5)
-      const sun = dirLight(
-        0.68 * look.sunIntensity * palette.sunStrength,
-        sunPos,
-        palette.sunColor.getHex()
-      )
+      const sunLevel = 0.68 * look.sunIntensity * palette.sunStrength
+      const { r, g, b } = palette.hemiSky
+      bloomThreshold = sunLevel + 0.62 * Math.max(r, g, b)
+      const sun = dirLight(sunLevel, sunPos, palette.sunColor.getHex())
       sun.castShadow = true
       const mapSize = Math.min(look.shadowMapSize, this.gl.capabilities.maxTextureSize)
       // in a world the terrain casts and catches shadows too
@@ -531,7 +532,7 @@ export class CinematicRenderer {
       const hemi = new THREE.HemisphereLight(
         palette.hemiSky.getHex(),
         palette.hemiGround.getHex(),
-        (look.backdrop === 'sky' ? 0.56 : 0.62) * K
+        0.62 * K
       )
       const rimPos = this.center
         .clone()
@@ -547,7 +548,12 @@ export class CinematicRenderer {
     if (look.emissiveLights && look.emissiveGlow > 0.05 && this.emissiveLayer?.clusters.length) {
       const dist = Math.max(14, this.radius * 0.65)
       for (const c of this.emissiveLayer.clusters) {
-        const pt = new THREE.PointLight(c.color, c.intensity * look.emissiveGlow * 1.8, dist, 1.4)
+        const pt = new THREE.PointLight(
+          hexColor(c.color),
+          c.intensity * look.emissiveGlow * 5,
+          dist,
+          1.4
+        )
         pt.position.copy(c.position)
         this.emissiveLights.add(pt)
       }
@@ -584,10 +590,10 @@ export class CinematicRenderer {
     this.bloomPass.enabled = look.bloomStrength > 0.005
     this.bloomPass.strength = look.bloomStrength
     this.bloomPass.radius = look.bloomRadius
-    this.bloomPass.threshold = 1.02
+    this.bloomPass.threshold = bloomThreshold
 
     const u = this.gradePass.uniforms
-    u.uToneMapping.value = look.toneMapping === 'aces' ? 1 : 0
+    u.uToneMapping.value = { linear: 0, aces: 1, neutral: 2 }[look.toneMapping]
     u.uExposure.value = look.exposure
     u.uContrast.value = look.contrast
     u.uSaturation.value = look.saturation
