@@ -92,8 +92,10 @@ it('accepts only a saved version of the same build, and only for an export', () 
   const job = { build: 'starter', part: 'full', ship: true }
   const ok = (extra: object): boolean => JobSpecSchema.safeParse({ ...job, ...extra }).success
   expect(ok({ version: 'builds/starter/out/v1.litematic' })).toBe(true)
+  expect(ok({ version: 'builds/starter/out/Island & Rims + Walk.litematic' })).toBe(true)
   expect(ok({ version: 'builds/other/out/v1.litematic' })).toBe(false)
   expect(ok({ version: 'builds/starter/out/../v1.litematic' })).toBe(false)
+  expect(ok({ version: 'builds/starter/out/..\\v1.litematic' })).toBe(false)
   expect(ok({ version: 'builds/starter/out/v1.litematic', ship: undefined })).toBe(false)
 })
 
