@@ -3,6 +3,7 @@ import type {
   BuildSummary,
   Job,
   PermissionAsk,
+  PublishRun,
   RuntimeAction,
   RuntimeState
 } from '@shared/api'
@@ -11,6 +12,7 @@ import type { JobState } from '@/shared/ui/status/state'
 import type { Draft } from '@/entities/review/model/review'
 import type { RuntimeActivityState } from '@/entities/availability/model/runtime'
 import type { Section } from '@/entities/availability/model/setupIssues'
+import { canRetry, problemText } from '@/features/publish-build/model/form'
 import type { RenderExportItem } from '@/features/render-studio/model/exports'
 import type { Item } from '@/features/agent-chat/model/transcript'
 
@@ -28,7 +30,7 @@ const RUNTIME_LABELS: Record<RuntimeAction, string> = {
 }
 
 export type ActivityKind =
-  'approval' | 'job' | 'agent' | 'variant' | 'render' | 'review' | 'runtime'
+  'approval' | 'job' | 'agent' | 'variant' | 'render' | 'review' | 'runtime' | 'publish'
 
 export type ActivityStatus = Exclude<JobState, 'idle'>
 
@@ -41,6 +43,7 @@ export type ActivityTarget =
   | { kind: 'review'; build: string }
   | { kind: 'render'; build: string; versionPath?: string | null; outputPath?: string }
   | { kind: 'settings'; section: Section }
+  | { kind: 'publish'; build: string }
 
 export interface ActivityProgress {
   /** 0..1 when determinate; omitted for indeterminate running states. */
@@ -123,6 +126,7 @@ export interface ActivitySourcesInput {
   renderExports: readonly RenderExportItem[]
   reviews: Record<string, Pick<Draft, 'requestId' | 'requestedAt' | 'question'>>
   runtime: RuntimeActivityState
+  publishRuns: readonly PublishRun[]
   builds: readonly Pick<BuildSummary, 'name' | 'displayName'>[]
   currentBuild: string | null
   dismissed?: Readonly<Record<string, true>>
@@ -237,8 +241,9 @@ export function filterActivities(
 }
 
 /**
- * Pure aggregator over all seven activity owning stores:
- * build jobs, agent sessions, variant lanes, render exports, approvals, reviews, and runtime setup.
+ * Pure aggregator over all eight activity owning stores:
+ * build jobs, agent sessions, variant lanes, render exports, approvals, reviews, runtime setup, and uploads
+ * to the site.
  */
 export function collectActivities(input: ActivitySourcesInput): ActivitySummary {
   const dismissed = input.dismissed ?? {}
@@ -584,6 +589,53 @@ export function collectActivities(input: ActivitySourcesInput): ActivitySummary 
         meta: { runtimeAction: action ?? undefined }
       })
     }
+  }
+
+  // 7. Uploads to the site
+  for (const run of input.publishRuns) {
+    const id = `publish:${run.build}:${run.started}`
+    const running = run.state === 'running'
+    if (!running && dismissed[id]) continue
+    const counted = (run.stage === 'upload' || run.stage === 'pictures') && run.total > 0
+    const progress: ActivityProgress | undefined = running
+      ? counted
+        ? {
+            fraction: run.done / run.total,
+            label: `${run.stage === 'upload' ? 'File' : 'Picture'} ${Math.min(run.done + 1, run.total)} of ${run.total}`
+          }
+        : { label: run.stage === 'finish' ? 'Finishing up' : 'Preparing files' }
+      : undefined
+    items.push({
+      id,
+      kind: 'publish',
+      status: run.state === 'stopped' ? 'canceled' : run.state,
+      title: running
+        ? 'Uploading to the site'
+        : run.state === 'failed'
+          ? 'Upload failed'
+          : 'Upload to the site',
+      subtitle: running
+        ? progress?.label
+        : run.state === 'stopped'
+          ? 'Stopped'
+          : run.state === 'done'
+            ? run.result?.status === 'published'
+              ? 'Online'
+              : 'Sent for approval'
+            : undefined,
+      build: run.build,
+      buildLabel: labelFor(run.build),
+      startedAt: run.started,
+      endedAt: run.ended,
+      progress,
+      error: run.state === 'failed' ? problemText(run.problem) : undefined,
+      canCancel: running && run.stage !== 'finish',
+      cancelLabel: 'Stop',
+      canRetry: run.state === 'failed' && canRetry(run.problem),
+      actionLabel: 'Open',
+      target: { kind: 'publish', build: run.build },
+      dismissible: !running
+    })
   }
 
   // Sort: priority tier (Needs you -> Running -> Queued -> Failed -> Canceled -> Done),

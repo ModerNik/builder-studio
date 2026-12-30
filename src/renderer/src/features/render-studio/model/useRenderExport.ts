@@ -33,7 +33,7 @@ import {
 const EMPTY_EDITS: [number, number, number, string][] = []
 const EMPTY_LAYER: Layer = new Map()
 
-function layerToCells(
+export function layerToCells(
   layer: Layer,
   origin?: readonly [number, number, number]
 ): [number, number, number, string][] {

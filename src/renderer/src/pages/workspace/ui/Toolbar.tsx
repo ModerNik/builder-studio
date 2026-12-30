@@ -10,6 +10,7 @@ import {
   Pyramid,
   Rocket
 } from 'lucide-react'
+import { BetaBadge } from '@/shared/ui/primitives/badge'
 import { Button } from '@/shared/ui/primitives/button'
 import { IconButton } from '@/shared/ui/primitives/icon-button'
 import { Shortcut } from '@/shared/ui/primitives/kbd'
@@ -159,6 +160,7 @@ export function WorkspaceToolbar({
   onDraftSettings,
   canImport,
   onImport,
+  onPublish,
   canDelete,
   onDelete,
   moreRef,
@@ -190,6 +192,8 @@ export function WorkspaceToolbar({
   onDraftSettings: () => void
   canImport: boolean
   onImport: () => void
+  /** Absent while the site takes no builds. */
+  onPublish?: () => void
   canDelete: boolean
   onDelete: () => void
   moreRef: Ref<HTMLButtonElement>
@@ -318,6 +322,14 @@ export function WorkspaceToolbar({
               if (onMenuCloseFocus()) event.preventDefault()
             }}
           >
+            {onPublish && (
+              <>
+                <DropdownMenuItem disabled={!version} onSelect={onPublish}>
+                  Publish <BetaBadge className="ms-auto" />
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
             <DropdownMenuItem disabled={!canDraft} onSelect={onDraft}>
               Generate draft
               {draftKeys && (

@@ -118,7 +118,7 @@ export function General({ settings }: { settings: Settings }): ReactElement {
             detail="Copy builds from an older folder into this workspace. The original is not changed."
           >
             <Button variant="outline" onClick={() => setImporting(true)}>
-              Import builds…
+              Import builds
             </Button>
           </SettingsRow>
         </SettingsPanel>

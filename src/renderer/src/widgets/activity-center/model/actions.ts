@@ -1,6 +1,7 @@
 import { useNavigate } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { studio } from '@/shared/api/studio'
+import { errorMessage } from '@/shared/ui/feedback/errors'
 import { useBuilds } from '@/entities/build/model/builds'
 import { cancelJob } from '@/entities/job/model/jobs'
 import { runJob, useRunOptions } from '@/entities/job/model/run'
@@ -8,6 +9,7 @@ import { cancelReview } from '@/entities/review/model/review'
 import { cancelRuntime, installRuntime } from '@/entities/availability/model/runtime'
 import { activate, interruptThread, useAgentPrefs } from '@/features/agent-chat/model/agent'
 import { stopVariantLane } from '@/features/agent-chat/model/variants'
+import { openPublish } from '@/features/publish-build/model/store'
 import { cancelRenderExport } from '@/features/render-studio/model/exports'
 import { openRenderStudio } from '@/features/render-studio/model/store'
 import type { ActivityItem } from './activity'
@@ -65,6 +67,9 @@ export function useActivityActions(
       case 'settings':
         void navigate({ to: '/settings', search: { section: t.section } })
         return
+      case 'publish':
+        openPublish(t.build)
+        return
     }
   }
 
@@ -91,6 +96,10 @@ export function useActivityActions(
       void cancelReview(item.build, meta.requestId).catch((e) => toast.error(String(e)))
       return
     }
+    if (item.kind === 'publish' && item.build) {
+      void studio.publish.stop(item.build).catch((e) => toast.error(errorMessage(e)))
+      return
+    }
     if (item.kind === 'runtime') {
       cancelRuntime()
     }
@@ -105,6 +114,10 @@ export function useActivityActions(
     }
     if (item.kind === 'runtime' && meta?.runtimeAction) {
       void installRuntime(meta.runtimeAction)
+      return
+    }
+    if (item.kind === 'publish' && item.build) {
+      void studio.publish.retry(item.build).catch((e) => toast.error(errorMessage(e)))
       return
     }
     if (item.kind === 'render' && item.build) {

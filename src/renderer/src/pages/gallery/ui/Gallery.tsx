@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Download, FolderOpen, LayoutGrid, List, MoreHorizontal, Plus, Search } from 'lucide-react'
+import { BetaBadge } from '@/shared/ui/primitives/badge'
 import { Button } from '@/shared/ui/primitives/button'
 import { Chip } from '@/shared/ui/primitives/chip'
 import {
@@ -47,6 +48,7 @@ import { PageHeader } from '@/shared/ui/layout/PageHeader'
 import { StatusBadge } from '@/shared/ui/status/StatusBadge'
 import { Tip } from '@/shared/ui/common/Tip'
 import { buildUrl } from '@/shared/lib/urls'
+import { usePublishOffered } from '@/entities/account/model/account'
 import { useAvailability } from '@/entities/availability/model/availability'
 import { useBuilds } from '@/entities/build/model/builds'
 import { useJobs } from '@/entities/job/model/jobs'
@@ -74,6 +76,7 @@ import {
   useRenameBuild,
   type GalleryLayout
 } from '../model/buildActions'
+import { openPublish } from '@/features/publish-build/model/store'
 import { openRenderStudio } from '@/features/render-studio/model/store'
 
 // Loaded on first dialog open so project/schematic import features stay out of initial boot.
@@ -166,7 +169,7 @@ export function Gallery(): ReactElement {
         <span className="flex gap-2 max-sm:hidden">
           <Button variant="outline" onClick={() => setDialog('import')}>
             <Download aria-hidden />
-            Import builds…
+            Import builds
           </Button>
           <NewBuildButton onClick={() => setDialog('new')} />
         </span>
@@ -220,7 +223,7 @@ export function Gallery(): ReactElement {
         action={<NewBuildButton onClick={() => setDialog('new')} />}
         secondary={
           <Button variant="outline" onClick={() => setDialog('import')}>
-            Import builds…
+            Import builds
           </Button>
         }
       >
@@ -444,6 +447,7 @@ function Card({
   const busy = !!job
   // jobs are newest first: the build's latest job, so a later success clears the mark
   const failed = useJobs((s) => s.jobs.find((j) => j.spec.build === b.name)?.state === 'failed')
+  const publishOffered = usePublishOffered(b.published)
   const status =
     b.status.map(plain).find((s) => /^current/i.test(s)) ?? (b.status[0] && plain(b.status[0]))
   const items = (
@@ -455,6 +459,12 @@ function Card({
       <Item disabled={!b.versions.length} onSelect={onRender}>
         Render images
       </Item>
+      {b.published && <Item onSelect={() => window.open(b.published)}>View on site</Item>}
+      {publishOffered && (
+        <Item disabled={!b.versions.length} onSelect={() => openPublish(b.name)}>
+          Publish <BetaBadge className="ms-auto" />
+        </Item>
+      )}
       <Item disabled={busy} onSelect={onRename}>
         Rename
       </Item>

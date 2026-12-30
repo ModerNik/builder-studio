@@ -58,7 +58,10 @@ export class Publisher {
   constructor(private deps: PublisherDeps) {}
 
   runs(): PublishRun[] {
-    return [...this.uploads.values()].map((u) => ({ ...u.run }))
+    const workspace = this.deps.workspace()
+    return [...this.uploads.values()]
+      .filter((u) => u.workspace === workspace)
+      .map((u) => ({ ...u.run }))
   }
 
   busy(build?: string): boolean {
@@ -96,7 +99,7 @@ export class Publisher {
   /** Goes on with what is missing: the exported files are kept, and the site says what it already has. */
   retry(build: string): void {
     const upload = this.uploads.get(build)
-    if (upload?.run.state !== 'failed') return
+    if (upload?.run.state !== 'failed' || upload.workspace !== this.deps.workspace()) return
     const fresh = { state: 'running', stage: 'files', done: 0, total: 0 } as const
     const run = { ...upload.run, ...fresh, problem: undefined, ended: undefined }
     this.launch({ ...upload, run, abort: new AbortController() })
@@ -179,8 +182,9 @@ export class Publisher {
         this.dropDraft(workspace, input.build)
         run.state = 'stopped'
       } else {
-        run.state = 'failed'
+        // asks the site, so the upload counts as running until the reason is known
         run.problem = await this.explain(e, upload)
+        run.state = 'failed'
       }
     }
     run.ended = Date.now()
