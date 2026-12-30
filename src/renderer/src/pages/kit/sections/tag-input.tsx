@@ -56,8 +56,8 @@ export default function TagInputSection(): ReactElement {
         </Specimen>
       </Specimens>
       <Guidance>
-        Enter or a comma adds the marked suggestion, or the text as a new tag. Backspace in the empty
-        field removes the last one. Use Combobox to choose one thing from a list.
+        Enter or a comma adds the marked suggestion, or the text as a new tag. Backspace in the
+        empty field removes the last one. Use Combobox to choose one thing from a list.
       </Guidance>
     </div>
   )

@@ -281,6 +281,7 @@ export const RenderStage = forwardRef<
 
     return () => {
       disposed = true
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- generation counter, not a DOM ref
       sheetGenRef.current++
       if (sheetRafRef.current !== null) {
         cancelAnimationFrame(sheetRafRef.current)
@@ -452,6 +453,7 @@ export const RenderStage = forwardRef<
     const timer = window.setTimeout(refreshSheetPreview, 120)
     return () => {
       window.clearTimeout(timer)
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- generation counter, not a DOM ref
       sheetGenRef.current++
       if (sheetRafRef.current !== null) {
         cancelAnimationFrame(sheetRafRef.current)
