@@ -23,6 +23,7 @@ const form: PublishForm = {
   style: null,
   tags: [],
   madeWithAi: false,
+  schematic: true,
   pictures: ['builds/keep/out/v1_3d/iso_se.png']
 }
 const page = {
@@ -39,6 +40,7 @@ const run = (over: Partial<PublishRun>): PublishRun => ({
   displayName: 'Keep',
   version: 'builds/keep/out/v1.litematic',
   cover: '',
+  schematic: true,
   update: false,
   state: 'failed',
   stage: 'files',
@@ -96,8 +98,13 @@ describe('the view', () => {
 
 describe('the problem above the form', () => {
   const version = run({}).version
-  const of = (r?: PublishRun, over: Partial<SiteState> = {}, v = version): string | undefined =>
-    problemOf({ site: { ...site, ...over }, info, run: r, version: v })?.kind
+  const of = (
+    r?: PublishRun,
+    over: Partial<SiteState> = {},
+    v = version,
+    schematic = true
+  ): string | undefined =>
+    problemOf({ site: { ...site, ...over }, info, run: r, version: v, schematic })?.kind
   it('names what has to be fixed first', () => {
     expect(of()).toBeUndefined()
     expect(of(undefined, { reachable: false, signedIn: false })).toBe('offline')
@@ -114,6 +121,15 @@ describe('the problem above the form', () => {
     const large = run({ problem: { kind: 'too-large', size: 2, limit: 1 } })
     expect(of(large)).toBe('too-large')
     expect(of(large, {}, 'builds/keep/out/v2.litematic')).toBeUndefined()
+  })
+  it('goes away when the schematic that caused it is left out', () => {
+    const full = run({ problem: { kind: 'space', needed: 60, left: 10 } })
+    const large = run({ problem: { kind: 'too-large', size: 2, limit: 1 } })
+    const over = { account: { ...site.account!, storageUsed: 90 } }
+    expect(of(large, {}, version, false)).toBeUndefined()
+    expect(of(full, over, version, false)).toBeUndefined()
+    // the pictures alone didn't fit either
+    expect(of({ ...full, schematic: false }, over, version, false)).toBe('space')
   })
 })
 

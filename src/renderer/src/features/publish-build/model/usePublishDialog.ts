@@ -150,6 +150,7 @@ export function usePublishDialog(
     style: null,
     tags: [],
     madeWithAi: !!sessions.data?.length,
+    schematic: true,
     pictures: firstPictures(pictures ?? [])
   }
   const current = draft ?? saved
@@ -182,7 +183,11 @@ export function usePublishDialog(
     src: pictureUrl(path, pictures ?? []),
     label: pictureLabel(path)
   })
-  const problem = site && info && version && problemOf({ site, info, run, version: version.path })
+  const problem =
+    site &&
+    info &&
+    version &&
+    problemOf({ site, info, run, version: version.path, schematic: form.schematic })
 
   const close = (): void => {
     if (site?.signIn) void signIn('cancel')

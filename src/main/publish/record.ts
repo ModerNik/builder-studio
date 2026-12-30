@@ -10,8 +10,8 @@ import { toolPath, writeAtomic } from '../workspace/paths'
 export const website = { origin: 'https://builder-studio.modernik.dev' }
 
 /** The form's texts, which people can also change on the website. */
-const TextsSchema = PublishFormSchema.omit({ pictures: true })
-type Texts = z.infer<typeof TextsSchema>
+const TextsSchema = PublishFormSchema.omit({ pictures: true, schematic: true })
+export type Texts = z.infer<typeof TextsSchema>
 
 // every part stands alone: a damaged or older file keeps what is still readable
 const RecordSchema = z.object({

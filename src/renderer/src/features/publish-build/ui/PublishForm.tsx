@@ -27,21 +27,30 @@ export const FormNote = ({ children }: { children: ReactNode }): ReactElement =>
   </span>
 )
 
-const WhatIsSent = ({ className }: { className: string }): ReactElement => (
+const WhatIsSent = ({
+  schematic,
+  className
+}: {
+  schematic: boolean
+  className: string
+}): ReactElement => (
   <p className={`text-sm text-fg-muted ${className}`}>
-    Only the schematic, pictures and text are uploaded. Chats and other project files stay on your
-    PC.
+    {schematic
+      ? 'Only the schematic, pictures and text are uploaded. Chats and other project files stay on your PC.'
+      : 'Only the pictures and text are uploaded. The schematic, chats and other project files stay on your PC.'}
   </p>
 )
 
 function PicturesColumn({
   pictures,
   max,
+  schematic,
   error,
   onChoose
 }: {
   pictures: Picture[]
   max: number
+  schematic: boolean
   error?: string
   onChoose: () => void
 }): ReactElement {
@@ -102,7 +111,7 @@ function PicturesColumn({
           {error}
         </InlineNotice>
       )}
-      <WhatIsSent className="max-sm:hidden" />
+      <WhatIsSent schematic={schematic} className="max-sm:hidden" />
     </div>
   )
 }
@@ -172,6 +181,7 @@ export function PublishFormFields({
       <PicturesColumn
         pictures={pictures}
         max={limits?.images ?? 10}
+        schematic={form.schematic}
         error={errors.pictures}
         onChoose={onPictures}
       />
@@ -235,13 +245,23 @@ export function PublishFormFields({
             </SelectContent>
           </Select>
         </Field>
+        <Field
+          label="Include the schematic"
+          hint="People can download the build. Without it, the page also has no size or material list."
+          orientation="horizontal"
+        >
+          <Checkbox
+            checked={form.schematic}
+            onCheckedChange={(on) => onChange({ schematic: on === true })}
+          />
+        </Field>
         <Field label="Made with AI" orientation="horizontal">
           <Checkbox
             checked={form.madeWithAi}
             onCheckedChange={(on) => onChange({ madeWithAi: on === true })}
           />
         </Field>
-        <WhatIsSent className="sm:hidden" />
+        <WhatIsSent schematic={form.schematic} className="sm:hidden" />
       </div>
     </div>
   )

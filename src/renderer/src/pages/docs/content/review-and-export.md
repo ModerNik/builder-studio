@@ -101,13 +101,14 @@ in.
 
 1. Give the build a title and at least one picture. Description, category, style and tags are optional.
    **Choose pictures** offers what you saved from Render Studio and the automatic views; the first picture
-   is the cover.
+   is the cover. **Include the schematic** is on, so people can download the build. Turn it off to publish
+   only the pictures and text: the page then has no download, size or material list.
 2. Choose **Send for approval**. A moderator checks every new build before it goes online. You can close
    the dialog while it uploads: **Background activity** shows the progress, and an upload that lost the
    connection continues where it stopped.
 3. Open **Publish** again to see whether the build is online, to update it, or to **Remove** it. An update
    of a build that is online replaces it at once.
 
-Only this is sent: the pictures you chose, what you typed, the material list, the list of parts, and the
-schematic of the version you picked. The build script, `DESIGN.md`, chats, references and your worlds stay
+Only this is sent: the pictures you chose, what you typed, and, with **Include the schematic** on, the
+schematic of the version you picked with its material list and list of parts. The build script, `DESIGN.md`, chats, references and your worlds stay
 on your PC. Builds for Minecraft 1.12 can't be published.

@@ -87,12 +87,15 @@ export function problemOf({
   site,
   info,
   run,
-  version
+  version,
+  schematic
 }: {
   site: SiteState
   info: PublishInfo
   run: PublishRun | undefined
   version: string
+  /** The form includes the schematic. */
+  schematic: boolean
 }): PublishProblem | null {
   if (!site.reachable || !site.features) return { kind: 'offline' }
   if (!site.signedIn) return { kind: 'signed-out' }
@@ -101,12 +104,13 @@ export function problemOf({
   const failed = run?.state === 'failed' ? run.problem : undefined
   switch (failed?.kind) {
     case 'space': {
+      if (run?.schematic && !schematic) break // needs less now, and the site checks again
       const left = site.account ? site.account.storageLimit - site.account.storageUsed : failed.left
       if (left < failed.needed) return { ...failed, left: Math.max(0, left) }
       break
     }
     case 'too-large':
-      if (version === run?.version) return failed
+      if (schematic && version === run?.version) return failed
       break
     case 'blocked':
     case 'paused':

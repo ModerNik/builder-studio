@@ -29,6 +29,7 @@ const form: PublishForm = {
   style: null,
   tags: ['desert'],
   madeWithAi: true,
+  schematic: true,
   pictures: ['builds/citadel/out/v4_pictures/a.png', 'builds/citadel/out/v4_pictures/b.png']
 }
 const input: PublishInput = {
@@ -276,6 +277,10 @@ describe('publish.json', () => {
     expect(readRecord(root, 'citadel')).toEqual(none)
     writeFileSync(file(), JSON.stringify({ origin: site.origin, form, site: { old: true } }))
     expect(readRecord(root, 'citadel')).toEqual({ ...none, form })
+    // saved before the schematic was optional
+    const older = { ...form, schematic: undefined }
+    writeFileSync(file(), JSON.stringify({ origin: site.origin, form: older }))
+    expect(readRecord(root, 'citadel').form).toEqual(form)
   })
 
   it('never hands out an address of another site', () => {
@@ -319,6 +324,26 @@ describe('publishing', () => {
     expect(changed).toContain('citadel')
     // nothing about this PC leaves it
     expect(JSON.stringify([...site.builds.values()])).not.toContain('builds/citadel')
+  })
+
+  it('keeps the schematic on this PC when the form leaves it out', async () => {
+    // files of an upload that began with it are in the draft
+    site.fault = (call) => (call.includes('/images/') ? 'drop' : undefined)
+    publisher.start(input)
+    await ended('failed')
+    expect(only().files).toHaveLength(3)
+
+    site.fault = () => undefined
+    site.calls = []
+    exportFile.mockClear()
+    runs = []
+    publisher.start({ ...input, form: { ...form, schematic: false } })
+    await ended()
+    expect(only()).toMatchObject({ status: 'pending', files: [] })
+    expect(only().order).toEqual(input.images.map(pictureKey))
+    expect(exportFile).not.toHaveBeenCalled()
+    expect(site.calls.filter((c) => c.includes('/files/'))).toEqual([])
+    expect([...new Set(runs.map((r) => r.stage))]).toEqual(['pictures', 'finish'])
   })
 
   it('goes on where a lost connection stopped it, without sending anything twice', async () => {
@@ -483,6 +508,20 @@ describe('a published build', () => {
       form: { title: 'Edited on the site', description: 'Edited in the app.' }
     })
   })
+
+  it.each([true, false])(
+    'loses its schematic in an update without one, also when the answer is lost (%s)',
+    async (lost) => {
+      const { id } = only()
+      let calls = 0
+      site.fault = (call) =>
+        lost && call.endsWith('/publish') && !calls++ ? 'drop-answer' : undefined
+      publisher.start({ ...input, form: { ...form, schematic: false } })
+      expect((await ended()).result).toMatchObject({ id, status: 'published' })
+      expect(only().files).toEqual([])
+      expect(readRecord(root, 'citadel').form?.schematic).toBe(false)
+    }
+  )
 
   it('can be published again when the website no longer has it', async () => {
     site.builds.clear()
