@@ -19,6 +19,7 @@ import { MinecraftVersionSelect } from '@/entities/settings/ui/MinecraftVersionS
 import { useAvailability } from '@/entities/availability/model/availability'
 import { packProblem } from '@/entities/availability/model/setupIssues'
 import type { GameFile, Settings } from '@shared/api'
+import { NO_CLIENT_JAR } from '@shared/availability'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 import { SettingInput } from './bits'
 import { useLocations, useMissingPaths, useSaveSettings } from '@/entities/settings/model/save'
@@ -193,7 +194,7 @@ function AddVersionForm({
         <BrowsePathField
           kind="jar"
           label="Client jar"
-          hint={version ? jarHint(version, detectedJar) : 'Optional.'}
+          hint={version ? jarHint(version, detectedJar, jar) : 'Optional.'}
           value={jar}
           placeholder={detectedJar || 'Not found automatically'}
           browseLabel={`Browse for ${version || 'selected version'} client jar`}
@@ -251,6 +252,8 @@ export function Minecraft({ settings }: { settings: Settings }): ReactElement {
   const availability = useAvailability()
   const requirements = availability.data?.requirements
   const problem = packProblem(availability.data)
+  // an empty field is not an error: the badge and the hint say what to do
+  const noJar = problem?.startsWith(NO_CLIENT_JAR)
   const found = useLocations()
   const missing = useMissingPaths()
   const save = useSaveSettings()
@@ -309,7 +312,7 @@ export function Minecraft({ settings }: { settings: Settings }): ReactElement {
           const savedPack = configured[version]?.pack ?? (legacy ? settings.pack : '')
           const isTarget = version === target
           // the check covers only the default version; a texture pack replaces the jar
-          const broken = isTarget && problem ? (savedPack ? 'pack' : 'jar') : undefined
+          const broken = isTarget && problem && !noJar ? (savedPack ? 'pack' : 'jar') : undefined
           return (
             <div key={version} className="flex flex-col gap-4 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -337,7 +340,7 @@ export function Minecraft({ settings }: { settings: Settings }): ReactElement {
                 saved={savedJar}
                 detected={auto}
                 settings={settings}
-                hint={`${isTarget ? 'Gives blocks their textures.' : `Only for builds that target Minecraft ${version}.`} ${jarHint(version, auto)}`}
+                hint={`${isTarget ? 'Source of block textures.' : `Only for builds that target Minecraft ${version}.`} ${jarHint(version, auto, savedJar)}`}
                 problem={broken === 'jar' ? problem : undefined}
                 issue={isTarget && !savedPack ? 'pack' : undefined}
               />

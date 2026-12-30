@@ -51,7 +51,7 @@ export const ISSUES: Record<Issue, IssueInfo> = {
   },
   pack: {
     name: '3D view textures (optional)',
-    why: 'Add your Minecraft files to see blocks with their textures.',
+    why: 'Shows block textures in the 3D view. Requires Minecraft game files.',
     effect: 'The 3D view has no textures',
     action: 'Set up',
     section: 'minecraft'
@@ -111,15 +111,15 @@ export function packProblem(availability: Availability | undefined): string | un
 }
 
 // without the build engine no file works, so the file is not to blame
-const pickedFileFailed = (availability: Availability | undefined): boolean =>
+const selectedFileFailed = (availability: Availability | undefined): boolean =>
   !!availability?.requirements.engine?.ok && !packProblem(availability)?.startsWith(NO_CLIENT_JAR)
 
-/** The issue's texts; a picked game file that failed is named, and an installed engine from another app version reads as an update. */
+/** The issue's texts; a selected game file that failed is named, and an installed engine from another app version reads as an update. */
 export const issueInfo = (id: Issue, availability: Availability | undefined): IssueInfo =>
   id === 'engine' && isEngineOutdated(availability?.requirements.engine)
     ? ENGINE_UPDATE
-    : id === 'pack' && pickedFileFailed(availability)
-      ? { ...ISSUES.pack, why: 'The game file you picked didn’t work. Let’s try another one.' }
+    : id === 'pack' && selectedFileFailed(availability)
+      ? { ...ISSUES.pack, why: 'The selected game file can’t be used.' }
       : ISSUES[id]
 
 export function missingIssues(availability: Availability | undefined): Issue[] {

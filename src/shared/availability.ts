@@ -31,8 +31,8 @@ export const REQUIREMENT_REPAIR: Record<Requirement, Repair> = {
   git: 'runtime',
   identity: 'runtime'
 }
-/** Starts the texture check's message when no client jar is set or found, so nothing was picked wrong. */
-export const NO_CLIENT_JAR = 'Pick your Minecraft'
+/** Starts the texture check's message when no client jar is set or found, so no selected file is wrong. */
+export const NO_CLIENT_JAR = 'No client jar found'
 /** The engine check's message when an engine is installed but it is not the one this app version pins. */
 export const ENGINE_OUTDATED = 'The installed build engine does not match this app version'
 export const isEngineOutdated = (check?: { ok: boolean; detail: string }): boolean =>

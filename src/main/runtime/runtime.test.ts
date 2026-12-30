@@ -475,13 +475,13 @@ describe.skipIf(process.platform !== 'win32')('Windows archive extraction & pack
         (e: Error) => e.message.split('\n')[0]
       )
     const json = join(folder, '1.21.11.json')
-    expect(await problem('')).toContain('Pick your Minecraft 26.3 jar')
-    expect(await problem(join(folder, 'gone.jar'))).toContain('isn’t there anymore')
+    expect(await problem('')).toContain('No client jar found for Minecraft 26.3')
+    expect(await problem(join(folder, 'gone.jar'))).toContain('File not found')
     expect(await problem(folder)).toContain('This is a folder')
-    expect(await problem(json)).toContain('Pick 1.21.11.jar, right next to this file')
+    expect(await problem(json)).toContain('Select 1.21.11.jar in the same folder')
     const jar = join(folder, '1.21.11.jar')
-    expect(await problem(jar)).toContain('couldn’t be opened')
-    expect(await problem(jar, join(f.root, 'no-python.exe'))).toContain('Install the build engine')
+    expect(await problem(jar)).toContain('can’t be read')
+    expect(await problem(jar, join(f.root, 'no-python.exe'))).toContain('build engine is required')
   }, 30000)
 
   it('extracts ordinary paths and rejects traversal, ADS, links, reserved names and case collisions before writing', async () => {

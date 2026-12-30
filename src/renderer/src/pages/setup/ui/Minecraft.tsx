@@ -93,41 +93,47 @@ export function Minecraft({ form, patch, act, save }: StepProps): ReactElement {
         </SettingsRow>
         <SettingsRow
           title={`Minecraft ${version} game files`}
-          detail={`The client jar. ${jarHint(version, installed?.jar)}`}
-        >
-          <Input
-            aria-label={`Minecraft ${version} client jar path`}
-            value={jar}
-            placeholder={installed?.jar || 'Path to client jar'}
-            className="w-64 max-w-full font-mono text-sm"
-            spellCheck={false}
-            onChange={(e) => patchPath('jar', e.target.value)}
-          />
-          <Button variant="outline" onClick={() => pickMinecraftFile('jar')}>
-            {jar || installed?.jar ? 'Change' : 'Choose client jar'}
-          </Button>
-          {installed && jar && jar !== installed.jar && (
-            <Button variant="outline" onClick={() => patchPath('jar', '')}>
-              Use found jar
-            </Button>
-          )}
-        </SettingsRow>
+          detail={jarHint(version, installed?.jar, jar)}
+          below={
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                aria-label={`Minecraft ${version} client jar path`}
+                value={jar}
+                placeholder={installed?.jar || 'Path to client jar'}
+                className="min-w-64 flex-1 font-mono text-sm"
+                spellCheck={false}
+                onChange={(e) => patchPath('jar', e.target.value)}
+              />
+              <Button variant="outline" onClick={() => pickMinecraftFile('jar')}>
+                {jar || installed?.jar ? 'Change' : 'Choose client jar'}
+              </Button>
+              {installed && jar && jar !== installed.jar && (
+                <Button variant="outline" onClick={() => patchPath('jar', '')}>
+                  Use found jar
+                </Button>
+              )}
+            </div>
+          }
+        />
         <SettingsRow
           title="Texture pack"
           detail="Optional. Uses textures from the client jar when empty."
-        >
-          <Input
-            aria-label={`${version} texture pack path`}
-            value={pack}
-            placeholder="Path to texture pack ZIP"
-            className="w-64 max-w-full font-mono text-sm"
-            spellCheck={false}
-            onChange={(e) => patchPath('pack', e.target.value)}
-          />
-          <Button variant="outline" onClick={() => pickMinecraftFile('pack')}>
-            {pack ? 'Change' : 'Choose texture pack'}
-          </Button>
-        </SettingsRow>
+          below={
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                aria-label={`${version} texture pack path`}
+                value={pack}
+                placeholder="Path to texture pack ZIP"
+                className="min-w-64 flex-1 font-mono text-sm"
+                spellCheck={false}
+                onChange={(e) => patchPath('pack', e.target.value)}
+              />
+              <Button variant="outline" onClick={() => pickMinecraftFile('pack')}>
+                {pack ? 'Change' : 'Choose texture pack'}
+              </Button>
+            </div>
+          }
+        />
         {row('schematics', 'Save exported schematics to', 'export folder', 'Not chosen yet')}
         {row('saves', 'Worlds folder (optional)', 'worlds folder', 'Not chosen yet')}
       </SettingsPanel>
@@ -145,9 +151,9 @@ export function Minecraft({ form, patch, act, save }: StepProps): ReactElement {
       {availability.data && (
         <InlineNotice tone={unchecked ? 'info' : problem ? 'warning' : 'success'}>
           {unchecked
-            ? 'Press Check textures to test these files.'
+            ? 'Textures not checked yet.'
             : problem
-              ? `${problem} You can also do this later.`
+              ? `${problem} Textures are optional.`
               : `Minecraft ${version} textures are ready.`}
         </InlineNotice>
       )}

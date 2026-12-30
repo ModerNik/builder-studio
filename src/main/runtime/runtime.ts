@@ -454,27 +454,27 @@ export async function engineCheck(
 
 /** Why no texture pack came out of the client jar, in words the settings can show. */
 function jarProblem(s: Settings, version: string): string {
-  if (!s.jar) return `${NO_CLIENT_JAR} ${version} jar to see blocks with their textures.`
+  if (!s.jar) return `${NO_CLIENT_JAR} for Minecraft ${version}.`
   const file = statSync(s.jar, { throwIfNoEntry: false })
-  if (!file) return `This file isn’t there anymore. Pick your Minecraft ${version} jar again.`
-  if (file.isDirectory()) return `This is a folder. Pick the Minecraft ${version} jar file instead.`
+  if (!file) return 'File not found.'
+  if (file.isDirectory()) return `This is a folder. Select the Minecraft ${version} client jar.`
   const type = extname(s.jar).toLowerCase()
   if (type !== '.jar') {
     const jar = `${basename(s.jar, extname(s.jar))}.jar`
     return existsSync(join(dirname(s.jar), jar))
-      ? `Almost! Pick ${jar}, right next to this file.`
-      : `This isn’t the game file. Pick the one that ends in .jar.`
+      ? `Not a jar file. Select ${jar} in the same folder.`
+      : `Not a jar file. Select the Minecraft ${version} client jar.`
   }
   if (isAbsolute(s.python) && !existsSync(s.python))
-    return 'Install the build engine in Build tools first. It prepares the textures.'
-  return `This jar couldn’t be opened. Try another Minecraft ${version} jar.`
+    return 'The build engine is required to read textures. Install it in Build tools.'
+  return `The jar can’t be read. Select another Minecraft ${version} client jar.`
 }
 
 /** The first line of a failure is for the user, the rest for the diagnostics report. */
 export async function packCheck(s: Settings, env = runtimeEnv(s)): Promise<string> {
   const version = s.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
   if (!existsSync(s.pack) && s.minecraftFiles?.[version]?.pack)
-    throw new Error(`This texture pack isn’t there anymore. Pick it again, or leave this empty.`)
+    throw new Error('Texture pack not found.')
   if (!existsSync(s.pack))
     await command(
       s.python,
@@ -500,8 +500,8 @@ export async function packCheck(s: Settings, env = runtimeEnv(s)): Promise<strin
   ).catch((e) => {
     const built = dirname(s.pack) === join(s.cache, 'packs')
     const problem = built
-      ? `This jar has no block textures. Pick the Minecraft ${version} game jar, not a mod.`
-      : `This texture pack has no block textures. Try another ZIP.`
+      ? `The jar has no block textures. Select the Minecraft ${version} client jar.`
+      : 'The texture pack can’t be read or has no block textures.'
     throw new Error(`${problem}\n${e}`)
   })
   return s.pack
