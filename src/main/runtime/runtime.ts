@@ -1,8 +1,8 @@
 import { execFile } from 'child_process'
 import { createHash, randomUUID } from 'crypto'
-import { createReadStream, createWriteStream, existsSync } from 'fs'
+import { createReadStream, createWriteStream, existsSync, statSync } from 'fs'
 import { mkdir, mkdtemp, readdir, readFile, rename, rm } from 'fs/promises'
-import { delimiter, join, isAbsolute, resolve } from 'path'
+import { basename, delimiter, dirname, extname, join, isAbsolute, resolve } from 'path'
 import { Readable, Transform } from 'stream'
 import { pipeline } from 'stream/promises'
 import { z } from 'zod'
@@ -452,16 +452,43 @@ export async function engineCheck(
   )
 }
 
+/** Why no texture pack came out of the client jar, in words the settings can show. */
+function jarProblem(s: Settings, version: string): string {
+  if (!s.jar)
+    return `No Minecraft ${version} client jar was found. Choose one to see block textures in the 3D view.`
+  const file = statSync(s.jar, { throwIfNoEntry: false })
+  if (!file)
+    return `Nothing is at the Minecraft ${version} client jar path. Check it, or clear it to use what Builder Studio finds.`
+  if (file.isDirectory())
+    return `The Minecraft ${version} client jar path is a folder, not a jar. Choose the .jar file, or clear the path to use what Builder Studio finds.`
+  const type = extname(s.jar).toLowerCase()
+  if (type !== '.jar') {
+    const jar = `${basename(s.jar, extname(s.jar))}.jar`
+    const next = existsSync(join(dirname(s.jar), jar))
+      ? `Choose ${jar} from the same folder.`
+      : `Choose the file that ends in .jar.`
+    return `The Minecraft ${version} client jar path points to ${type ? `a ${type}` : 'another'} file. ${next}`
+  }
+  if (isAbsolute(s.python) && !existsSync(s.python))
+    return 'The build engine reads textures from the client jar, and it isn’t installed. Install it in Build tools.'
+  return `Builder Studio couldn’t read textures from the Minecraft ${version} client jar. It may be damaged or not a game jar.`
+}
+
+/** The first line of a failure is for the user, the rest for the diagnostics report. */
 export async function packCheck(s: Settings, env = runtimeEnv(s)): Promise<string> {
   const version = s.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
   if (!existsSync(s.pack) && s.minecraftFiles?.[version]?.pack)
-    throw new Error(`The selected Minecraft ${version} texture pack could not be found`)
+    throw new Error(
+      `Nothing is at the Minecraft ${version} texture pack path. Check it, or clear it to use the client jar.`
+    )
   if (!existsSync(s.pack))
     await command(
       s.python,
       ['-s', '-c', 'from tools.render.render import ensure_pack; print(ensure_pack())'],
       { cwd: s.resources, env, timeout: 30000 }
-    )
+    ).catch((e) => {
+      throw new Error(`${jarProblem(s, version)}\n${e}`)
+    })
   // Windows supplies ZIP reading through .NET; an existing pack must not require Python.
   await command(
     'powershell.exe',
@@ -471,12 +498,18 @@ export async function packCheck(s: Settings, env = runtimeEnv(s)): Promise<strin
       '-Command',
       '$ErrorActionPreference="Stop"; Add-Type -AssemblyName System.IO.Compression.FileSystem; ' +
         '$zip=[IO.Compression.ZipFile]::OpenRead($env:BS_CHECK_PACK); try { ' +
-        '$meta=$zip.GetEntry("pack.mcmeta"); if (!$meta -or !($zip.Entries | Where-Object { $_.FullName -like "assets/minecraft/textures/*.png" } | Select-Object -First 1)) { throw "Select a usable Minecraft texture pack or client jar" }; ' +
+        '$meta=$zip.GetEntry("pack.mcmeta"); if (!$meta -or !($zip.Entries | Where-Object { $_.FullName -like "assets/minecraft/textures/*.png" } | Select-Object -First 1)) { throw "No pack.mcmeta or block textures" }; ' +
         '$reader=[IO.StreamReader]::new($meta.Open()); try { $json=$reader.ReadToEnd() | ConvertFrom-Json; if (!$json.pack) { throw "Invalid pack metadata" } } finally { $reader.Dispose() }; ' +
         'Write-Output $env:BS_CHECK_PACK } finally { $zip.Dispose() }'
     ],
     { env: { ...env, BS_CHECK_PACK: s.pack }, timeout: 30000 }
-  )
+  ).catch((e) => {
+    const built = dirname(s.pack) === join(s.cache, 'packs')
+    const problem = built
+      ? `The Minecraft ${version} client jar has no usable block textures. Choose the game’s own jar, not a mod or loader jar.`
+      : `The Minecraft ${version} texture pack can’t be used. Choose a resource pack ZIP with block textures.`
+    throw new Error(`${problem}\n${e}`)
+  })
   return s.pack
 }
 

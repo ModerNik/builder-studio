@@ -20,6 +20,17 @@ const defaults = {
 }
 
 describe('resolved locations', () => {
+  it('drops the quotes of a path pasted with Copy as path', () => {
+    const s = SettingsSchema.parse({
+      jar: ' "C:\\Games\\26.3.jar" ',
+      minecraftFiles: { '1.21.11': { jar: '"C:\\My games\\1.21.11.jar"', pack: '' } }
+    })
+    expect(s.jar).toBe('C:\\Games\\26.3.jar')
+    expect(s.minecraftFiles).toEqual({
+      '1.21.11': { jar: 'C:\\My games\\1.21.11.jar', pack: '' }
+    })
+  })
+
   it('uses only the selected release’s overrides and passes the target to Python', () => {
     const s = resolveLocations(
       {

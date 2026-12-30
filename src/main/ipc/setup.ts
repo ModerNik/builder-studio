@@ -3,6 +3,7 @@ import { join } from 'path'
 import { z } from 'zod'
 import {
   AppStateSchema,
+  GameFileSchema,
   SettingsSchema,
   MinecraftVersionSchema,
   SetupProgressSchema,
@@ -101,11 +102,16 @@ export function registerSetup(ctx: IpcContext, handle: Handle): void {
       })
     })
   )
-  handle('setup:pickFile', z.string(), (defaultPath) =>
+  handle('setup:pickFile', z.object({ kind: GameFileSchema, path: z.string() }), ({ kind, path }) =>
     pickPath(state.win, {
-      title: 'Select a file',
-      defaultPath: defaultPath || undefined,
-      properties: ['openFile']
+      title: kind === 'jar' ? 'Select the Minecraft client jar' : 'Select a texture pack',
+      defaultPath: path || undefined,
+      properties: ['openFile'],
+      filters: [
+        kind === 'jar'
+          ? { name: 'Minecraft client jar', extensions: ['jar'] }
+          : { name: 'Texture pack', extensions: ['zip', 'jar'] }
+      ]
     })
   )
   handle('runtime:state', none, () => ({

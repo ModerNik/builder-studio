@@ -1,4 +1,5 @@
+import type { GameFile } from '@shared/api'
 import { studio } from '@/shared/api/studio'
 
-export const pickPath = (browse: 'file' | 'folder', start: string): Promise<string | null> =>
-  browse === 'file' ? studio.setup.pickFile(start) : studio.workspace.pick(start)
+export const pickPath = (browse: GameFile | 'folder', start: string): Promise<string | null> =>
+  browse === 'folder' ? studio.workspace.pick(start) : studio.setup.pickFile(browse, start)

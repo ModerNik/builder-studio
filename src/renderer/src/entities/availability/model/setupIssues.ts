@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware'
 import type { Availability, Repair, Requirement, RuntimeAction } from '@shared/api'
 import { isEngineOutdated } from '@shared/availability'
+import { errorMessage } from '@/shared/ui/feedback/errors'
 
 export const SECTIONS = [
   'general',
@@ -102,11 +103,20 @@ const ENGINE_UPDATE: IssueInfo = {
   action: 'Update'
 }
 
-/** The issue's texts; an installed engine from another app version reads as an update. */
+/** What is wrong with the default version's game files; undefined while they work or are unchecked. */
+export function packProblem(availability: Availability | undefined): string | undefined {
+  const pack = availability?.requirements.pack
+  // only the first line is for the user; the rest is the tool's own output
+  return pack && !pack.ok ? errorMessage(pack.detail.split('\n', 1)[0]) : undefined
+}
+
+/** The issue's texts; missing textures say what the check found, and an installed engine from another app version reads as an update. */
 export const issueInfo = (id: Issue, availability: Availability | undefined): IssueInfo =>
   id === 'engine' && isEngineOutdated(availability?.requirements.engine)
     ? ENGINE_UPDATE
-    : ISSUES[id]
+    : id === 'pack'
+      ? { ...ISSUES.pack, why: packProblem(availability) ?? ISSUES.pack.why }
+      : ISSUES[id]
 
 export function missingIssues(availability: Availability | undefined): Issue[] {
   if (!availability) return []

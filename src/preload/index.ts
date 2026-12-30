@@ -37,7 +37,7 @@ const studio: StudioApi = {
     prepare: () => invoke('setup:prepare'),
     suggestion: () => invoke('setup:suggestion'),
     progress: (progress) => invoke('setup:progress', progress),
-    pickFile: (path) => invoke('setup:pickFile', path)
+    pickFile: (kind, path) => invoke('setup:pickFile', { kind, path })
   },
   availability: {
     get: (refresh = false) => invoke('availability:get', refresh),

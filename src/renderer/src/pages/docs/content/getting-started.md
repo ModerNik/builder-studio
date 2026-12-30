@@ -48,7 +48,9 @@ A failed or canceled install keeps the tools that already worked. See
 
 ### Minecraft
 
-- **Game files**: leave empty to search the vanilla and Modrinth launchers. Builder Studio builds a
+- **Game files**: leave empty to search the vanilla and Modrinth launchers, or choose the client jar,
+  `.minecraft\versions\26.3\26.3.jar` (not the `.json` next to it) or, for the Modrinth App, the jar under
+  `ModrinthApp\meta\versions` (not the profile folder). Builder Studio builds a
   texture pack from your own jar. No Mojang textures ship with the app.
 - **Texture pack**: optional; use a resource pack ZIP instead.
 - **Exported schematics folder**: defaults to `%APPDATA%\builder-studio\schematics`.

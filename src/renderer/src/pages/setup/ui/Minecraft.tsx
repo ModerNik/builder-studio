@@ -7,10 +7,12 @@ import { SettingsPanel, SettingsRow } from '@/entities/settings/ui/Settings'
 import { InlineNotice } from '@/shared/ui/feedback/Alert'
 import { MinecraftVersionSelect } from '@/entities/settings/ui/MinecraftVersionSelect'
 import { useAvailability } from '@/entities/availability/model/availability'
+import { packProblem } from '@/entities/availability/model/setupIssues'
+import { useSettings } from '@/entities/settings/model/settings'
 import { useDetected } from '@/entities/settings/model/detected'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 import { StepHeader, type StepProps } from './parts'
-import { useInstallations } from '@/entities/settings/model/detected'
+import { jarHint, useInstallations } from '@/entities/settings/model/detected'
 import { checkTextures, pickFile, pickFolder } from '../model/setup'
 
 type Key = 'schematics' | 'saves'
@@ -29,13 +31,13 @@ export function Minecraft({ form, patch, act, save }: StepProps): ReactElement {
     patch({ minecraftFiles: { ...form.minecraftFiles, [version]: { ...paths, [key]: value } } })
   const pickMinecraftFile = (key: 'jar' | 'pack'): Promise<void> =>
     act(async () => {
-      const path = await pickFile(key === 'jar' ? jar || installed?.jar || '' : pack)
+      const path = await pickFile(key, key === 'jar' ? jar || installed?.jar || '' : pack)
       if (path) patchPath(key, path)
     })
-  const pick = (key: Key, file: boolean): Promise<void> =>
+  const pick = (key: Key): Promise<void> =>
     act(async () => {
       const current = form[key] || (key === 'saves' ? (detected?.[key] ?? '') : '')
-      const path = await (file ? pickFile(current) : pickFolder(current))
+      const path = await pickFolder(current)
       if (path) patch({ [key]: path })
     })
   const row = (key: Key, title: string, label: string, empty: string): ReactElement => {
@@ -56,13 +58,19 @@ export function Minecraft({ form, patch, act, save }: StepProps): ReactElement {
         mono={!!path}
         detail={path ? <span className={found ? 'text-fg-muted' : 'text-fg'}>{path}</span> : empty}
       >
-        <Button variant="outline" aria-label={`Change ${label}`} onClick={() => pick(key, false)}>
+        <Button variant="outline" aria-label={`Change ${label}`} onClick={() => pick(key)}>
           {path ? 'Change' : 'Choose'}
         </Button>
       </SettingsRow>
     )
   }
   const availability = useAvailability()
+  const saved = useSettings().data
+  // the last check read the saved files, not the ones being edited here
+  const unchecked =
+    form.minecraftVersion !== saved?.minecraftVersion ||
+    JSON.stringify(form.minecraftFiles) !== JSON.stringify(saved?.minecraftFiles)
+  const problem = packProblem(availability.data)
   return (
     <div className="flex flex-col gap-6">
       <StepHeader eyebrow="Step 4 of 6" title="Connect Minecraft">
@@ -85,7 +93,7 @@ export function Minecraft({ form, patch, act, save }: StepProps): ReactElement {
         </SettingsRow>
         <SettingsRow
           title={`Minecraft ${version} game files`}
-          detail="Client jar for this version."
+          detail={`The client jar. ${jarHint(version, installed?.jar)}`}
         >
           <Input
             aria-label={`Minecraft ${version} client jar path`}
@@ -98,6 +106,11 @@ export function Minecraft({ form, patch, act, save }: StepProps): ReactElement {
           <Button variant="outline" onClick={() => pickMinecraftFile('jar')}>
             {jar || installed?.jar ? 'Change' : 'Choose client jar'}
           </Button>
+          {installed && jar && jar !== installed.jar && (
+            <Button variant="outline" onClick={() => patchPath('jar', '')}>
+              Use found jar
+            </Button>
+          )}
         </SettingsRow>
         <SettingsRow
           title="Texture pack"
@@ -130,10 +143,12 @@ export function Minecraft({ form, patch, act, save }: StepProps): ReactElement {
         Check textures
       </Button>
       {availability.data && (
-        <InlineNotice tone={availability.data.requirements.pack.ok ? 'success' : 'warning'}>
-          {availability.data.requirements.pack.ok
-            ? `Minecraft ${version} textures are ready.`
-            : `Minecraft ${version} textures are not set up yet. You can continue and configure them later for the 3D view.`}
+        <InlineNotice tone={unchecked ? 'info' : problem ? 'warning' : 'success'}>
+          {unchecked
+            ? 'Press Check textures to test these files.'
+            : problem
+              ? `${problem} You can also continue and set this up later.`
+              : `Minecraft ${version} textures are ready.`}
         </InlineNotice>
       )}
     </div>

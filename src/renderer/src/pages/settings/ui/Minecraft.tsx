@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactElement } from 'react'
-import { CircleCheck, CircleDashed, Plus, Trash2, TriangleAlert } from 'lucide-react'
+import { CircleCheck, CircleDashed, LoaderCircle, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { Badge } from '@/shared/ui/primitives/badge'
 import { Button } from '@/shared/ui/primitives/button'
 import {
@@ -17,11 +17,12 @@ import { StatusBadge } from '@/shared/ui/status/StatusBadge'
 import { SettingsPanel, SettingsRow } from '@/entities/settings/ui/Settings'
 import { MinecraftVersionSelect } from '@/entities/settings/ui/MinecraftVersionSelect'
 import { useAvailability } from '@/entities/availability/model/availability'
-import type { Settings } from '@shared/api'
+import { packProblem } from '@/entities/availability/model/setupIssues'
+import type { GameFile, Settings } from '@shared/api'
 import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
 import { SettingInput } from './bits'
 import { useLocations, useMissingPaths, useSaveSettings } from '@/entities/settings/model/save'
-import { useInstallations } from '@/entities/settings/model/detected'
+import { jarHint, useInstallations } from '@/entities/settings/model/detected'
 import { refreshAvailability } from '../model/minecraft'
 import {
   addableMinecraftVersions,
@@ -41,12 +42,16 @@ const BADGE: Record<StatusTone, [tone: 'success' | 'warning' | 'neutral', text: 
 const ICON = { success: CircleCheck, warning: TriangleAlert, neutral: CircleDashed }
 
 function BrowsePathField(p: {
+  kind: GameFile
+  issue?: string
   label: string
   hint: string
   error?: string
   value: string
   placeholder: string
   browseLabel: string
+  /** The jar found on this PC, offered while another path is set. */
+  onUseFound?: () => void
   startPath?: string
   onChange: (next: string) => void
   onPick?: (picked: string) => void
@@ -57,6 +62,7 @@ function BrowsePathField(p: {
     <Field label={p.label} hint={p.hint} error={p.error}>
       <div className="flex min-w-0 gap-2">
         <Input
+          data-issue={p.issue}
           value={p.value}
           placeholder={p.placeholder}
           className="min-w-0 flex-1 font-mono text-sm"
@@ -70,13 +76,18 @@ function BrowsePathField(p: {
           variant="outline"
           aria-label={p.browseLabel}
           onClick={() =>
-            pickPath('file', p.startPath ?? p.value).then(
+            pickPath(p.kind, p.startPath ?? p.value).then(
               (picked) => picked && (p.onPick ?? p.onChange)(picked)
             )
           }
         >
           Browse
         </Button>
+        {p.onUseFound && (
+          <Button type="button" variant="outline" onClick={p.onUseFound}>
+            Use found jar
+          </Button>
+        )}
       </div>
     </Field>
   )
@@ -87,42 +98,53 @@ function VersionPath({
   kind,
   saved,
   detected,
-  settings
+  settings,
+  hint,
+  problem,
+  issue
 }: {
   version: string
-  kind: 'jar' | 'pack'
+  kind: GameFile
   saved: string
   detected: string
   settings: Settings
+  hint: string
+  problem?: string
+  issue?: string
 }): ReactElement {
-  const [value, setValue] = useState(saved)
+  const [draft, setDraft] = useState<string | null>(null)
+  const value = draft ?? saved
   const save = useSaveSettings()
   const label = kind === 'jar' ? 'Client jar' : 'Texture pack'
   const write = (next: string): void => {
-    setValue(next)
+    if (next.trim() === saved) return setDraft(null)
+    setDraft(next)
     const files = {
       ...settings.minecraftFiles,
       [version]: { ...settings.minecraftFiles?.[version], [kind]: next }
     }
-    save.mutate({ minecraftFiles: files })
+    // the saved path replaces the draft: main cleans it up (surrounding quotes)
+    save.mutate(
+      { minecraftFiles: files },
+      { onSuccess: () => setDraft((d) => (d === next ? null : d)) }
+    )
   }
   return (
     <BrowsePathField
+      kind={kind}
+      issue={issue}
       label={label}
-      hint={
-        kind === 'jar'
-          ? 'Used to inspect this version’s blocks.'
-          : 'Overrides the client jar textures.'
-      }
-      error={save.error ? String(save.error) : undefined}
+      hint={hint}
+      error={save.error ? String(save.error) : draft === null ? problem : undefined}
       value={value}
-      placeholder={detected || 'Not found automatically'}
+      placeholder={detected || (kind === 'jar' ? 'Not found automatically' : 'Not set')}
       browseLabel={`Browse for ${version} ${label.toLowerCase()}`}
       startPath={value || detected}
-      onChange={setValue}
+      onChange={setDraft}
       onPick={write}
-      onBlur={() => value !== saved && write(value.trim())}
-      onEnter={() => write(value.trim())}
+      onUseFound={detected && value && value !== detected ? () => write('') : undefined}
+      onBlur={() => draft !== null && write(draft)}
+      onEnter={() => draft !== null && write(draft)}
     />
   )
 }
@@ -169,8 +191,9 @@ function AddVersionForm({
           />
         </Field>
         <BrowsePathField
+          kind="jar"
           label="Client jar"
-          hint="Optional. Used to inspect this version’s blocks."
+          hint={version ? jarHint(version, detectedJar) : 'Optional.'}
           value={jar}
           placeholder={detectedJar || 'Not found automatically'}
           browseLabel={`Browse for ${version || 'selected version'} client jar`}
@@ -178,6 +201,7 @@ function AddVersionForm({
           onChange={setJar}
         />
         <BrowsePathField
+          kind="pack"
           label="Texture pack"
           hint="Optional. Overrides the client jar textures."
           value={pack}
@@ -198,8 +222,35 @@ function AddVersionForm({
   )
 }
 
+function TexturesBadge({
+  ok,
+  checking
+}: {
+  ok: boolean | undefined
+  checking: boolean
+}): ReactElement | null {
+  if (checking)
+    return (
+      <StatusBadge tone="neutral" icon={LoaderCircle}>
+        Checking textures
+      </StatusBadge>
+    )
+  if (ok === undefined) return null
+  return ok ? (
+    <StatusBadge tone="success" icon={CircleCheck}>
+      Textures ready
+    </StatusBadge>
+  ) : (
+    <StatusBadge tone="warning" icon={TriangleAlert}>
+      No textures
+    </StatusBadge>
+  )
+}
+
 export function Minecraft({ settings }: { settings: Settings }): ReactElement {
-  const requirements = useAvailability().data?.requirements
+  const availability = useAvailability()
+  const requirements = availability.data?.requirements
+  const problem = packProblem(availability.data)
   const found = useLocations()
   const missing = useMissingPaths()
   const save = useSaveSettings()
@@ -210,6 +261,7 @@ export function Minecraft({ settings }: { settings: Settings }): ReactElement {
   const versions = visibleMinecraftVersions(target, configured)
   const addable = addableMinecraftVersions(versions)
   const [addOpen, setAddOpen] = useState(false)
+  const checking = availability.isFetching
   const fields: {
     key: 'schematics' | 'saves'
     label: string
@@ -256,12 +308,15 @@ export function Minecraft({ settings }: { settings: Settings }): ReactElement {
           const savedJar = configured[version]?.jar ?? (legacy ? settings.jar : '')
           const savedPack = configured[version]?.pack ?? (legacy ? settings.pack : '')
           const isTarget = version === target
+          // the check covers only the default version; a texture pack replaces the jar
+          const broken = isTarget && problem ? (savedPack ? 'pack' : 'jar') : undefined
           return (
             <div key={version} className="flex flex-col gap-4 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <h3 className="font-medium text-fg">Minecraft {version}</h3>
                   {isTarget && <Badge variant="outline">Default</Badge>}
+                  {isTarget && <TexturesBadge ok={requirements?.pack.ok} checking={checking} />}
                 </div>
                 {!isTarget && (
                   <Button
@@ -282,6 +337,9 @@ export function Minecraft({ settings }: { settings: Settings }): ReactElement {
                 saved={savedJar}
                 detected={auto}
                 settings={settings}
+                hint={`${isTarget ? 'Block textures in the 3D view and previews come from this file.' : `Only for builds that target Minecraft ${version}.`} ${jarHint(version, auto)}`}
+                problem={broken === 'jar' ? problem : undefined}
+                issue={isTarget && !savedPack ? 'pack' : undefined}
               />
               <VersionPath
                 version={version}
@@ -289,6 +347,9 @@ export function Minecraft({ settings }: { settings: Settings }): ReactElement {
                 saved={savedPack}
                 detected=""
                 settings={settings}
+                hint="Optional. A resource pack ZIP used instead of the client jar’s textures."
+                problem={broken === 'pack' ? problem : undefined}
+                issue={isTarget && savedPack ? 'pack' : undefined}
               />
             </div>
           )

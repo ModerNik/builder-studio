@@ -454,6 +454,36 @@ describe.skipIf(process.platform !== 'win32')('Windows archive extraction & pack
     await expect(packCheck(s)).rejects.toThrow()
   }, 15000)
 
+  it('says in the first line why the client jar gives no textures', async () => {
+    const f = await setup()
+    const folder = join(f.root, '1.21.11')
+    await mkdir(folder)
+    await writeFile(join(folder, '1.21.11.json'), '{}')
+    await writeFile(join(folder, '1.21.11.jar'), 'not a zip')
+    const problem = (jar: string, python = process.execPath): Promise<string> =>
+      packCheck(
+        SettingsSchema.parse({
+          workspace: f.root,
+          resources: f.root,
+          cache: f.root,
+          python,
+          jar,
+          pack: join(f.root, 'packs', 'built.zip')
+        })
+      ).then(
+        () => 'passed',
+        (e: Error) => e.message.split('\n')[0]
+      )
+    const json = join(folder, '1.21.11.json')
+    expect(await problem('')).toContain('No Minecraft 26.3 client jar was found')
+    expect(await problem(join(folder, 'gone.jar'))).toContain('Nothing is at')
+    expect(await problem(folder)).toContain('is a folder')
+    expect(await problem(json)).toContain('a .json file. Choose 1.21.11.jar from the same folder')
+    const jar = join(folder, '1.21.11.jar')
+    expect(await problem(jar)).toContain('couldn’t read textures')
+    expect(await problem(jar, join(f.root, 'no-python.exe'))).toContain('isn’t installed')
+  }, 30000)
+
   it('extracts ordinary paths and rejects traversal, ADS, links, reserved names and case collisions before writing', async () => {
     const f = await setup()
     const fixtures = [
