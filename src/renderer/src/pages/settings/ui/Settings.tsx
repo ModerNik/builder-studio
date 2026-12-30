@@ -3,6 +3,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 import {
   Bot,
   Cable,
+  CircleUserRound,
   Gamepad2,
   Keyboard,
   ScanSearch,
@@ -11,11 +12,13 @@ import {
   TestTubes,
   Wrench
 } from 'lucide-react'
+import { BetaBadge } from '@/shared/ui/primitives/badge'
 import { LoadingText } from '@/shared/ui/primitives/spinner'
 import { PageHeader } from '@/shared/ui/layout/PageHeader'
 import { SideNavLayout } from '@/shared/ui/layout/SideNavLayout'
 import { ErrorState } from '@/shared/ui/feedback/ErrorState'
 import { LoadingState } from '@/shared/ui/feedback/LoadingState'
+import { useAccountOffered } from '@/entities/account/model/account'
 import { useAvailability } from '@/entities/availability/model/availability'
 import { useSettings } from '@/entities/settings/model/settings'
 import {
@@ -25,6 +28,7 @@ import {
   SECTIONS,
   type Section
 } from '@/entities/availability/model/setupIssues'
+import { Account } from './Account'
 import { General } from './General'
 import { Shortcuts } from './Shortcuts'
 import { Minecraft } from './Minecraft'
@@ -41,6 +45,11 @@ const SECTION: Record<Section, { label: string; icon: typeof Bot; lead: string }
     label: 'General',
     icon: Settings2,
     lead: 'How the app looks, where your builds are kept, and app updates.'
+  },
+  account: {
+    label: 'Account',
+    icon: CircleUserRound,
+    lead: 'You only need an account to publish builds.'
   },
   shortcuts: {
     label: 'Keyboard shortcuts',
@@ -104,6 +113,7 @@ export function SettingsPage(): ReactElement {
   const { section: linked } = useSearch({ from: '/settings' })
   const section = linked ?? 'general'
   const navigate = useNavigate()
+  const accountOffered = useAccountOffered()
   const availability = useAvailability().data
   const missing = missingIssues(availability)
   if (settings.isError)
@@ -115,7 +125,9 @@ export function SettingsPage(): ReactElement {
       />
     )
   if (!settings.data) return <LoadingState label="Loading settings" />
-  const items = SECTIONS.map((id) => {
+  const items = SECTIONS.filter(
+    (id) => id !== 'account' || accountOffered || section === 'account'
+  ).map((id) => {
     const needs = missing.filter((issue) => ISSUES[issue].section === id)
     return {
       id,
@@ -147,13 +159,17 @@ export function SettingsPage(): ReactElement {
           <PageHeader
             title={SECTION[section].label}
             description={SECTION[section].lead}
+            meta={section === 'account' && <BetaBadge />}
             actions={
-              <span className="text-sm text-fg-secondary">
-                <SaveStatus />
-              </span>
+              section !== 'account' && (
+                <span className="text-sm text-fg-secondary">
+                  <SaveStatus />
+                </span>
+              )
             }
           />
           {section === 'general' && <General settings={data} />}
+          {section === 'account' && <Account />}
           {section === 'shortcuts' && <Shortcuts settings={data} />}
           {section === 'minecraft' && <Minecraft settings={data} />}
           {section === 'linter' && <Linter settings={data} />}

@@ -160,6 +160,8 @@ export interface StudioSettings extends LookPresetSettings {
   autoCrop: boolean
   sheetViews: StudioCameraPreset[]
   sheetLabels: boolean
+  /** Exported images are also kept with the version, where the Publish dialog finds them. */
+  saveToProject: boolean
 }
 
 export interface RenderPresetDefinition {
@@ -648,7 +650,8 @@ export function defaultStudioSettings(): StudioSettings {
     ssaa: 2,
     autoCrop: false,
     sheetViews: [...DEFAULT_SHEET_VIEWS],
-    sheetLabels: true
+    sheetLabels: true,
+    saveToProject: true
   }
 }
 

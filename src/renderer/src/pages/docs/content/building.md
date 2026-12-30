@@ -104,7 +104,9 @@ A full build runs from the [Export screen](review-and-export.md#export).
 To export high-resolution renders or multi-angle contact sheets with sun shadows, physical sky,
 emissive block glow, bloom, water sheen, or transparent cutouts, click **Render** (`Ctrl Shift E`)
 in the Workspace toolbar, **Render images** on the Export screen, or **Render images** in a
-build card's menu.
+build card's menu. An exported picture is also saved in the project (`out/<version>_pictures/`), so
+you can use it when you [publish the build](review-and-export.md#publish). Turn that off with **Save
+exports here too** in the studio.
 
 Pick the older version in **Compare with**. In **Highlight changes**, the bridge writes added (lime),
 removed (red) and changed (yellow) stained-glass overlays into `out/.diff/<a>__<b>/`; each kind

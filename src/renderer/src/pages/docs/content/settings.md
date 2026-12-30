@@ -22,6 +22,13 @@ are preserved when setup is run again.
 | Licenses         | Open **Licenses and notices** (`THIRD_PARTY_NOTICES.txt`)                                                                                                                             |
 | Setup guide      | **Run setup again**. Builds and settings are kept                                                                                                                                     |
 
+## Account
+
+You only need an account to publish builds, so this section shows once the site takes them. **Sign in**
+opens your browser; check that it shows the same code as the app. Signed in, you see your username, how
+much of your storage is used, **Your builds** (opens the site) and **Sign out**. Your builds stay online
+when you sign out. The sign-in is encrypted by Windows and kept apart from `settings.json`.
+
 ## Minecraft
 
 Leave a field empty to use what Builder Studio finds, shown in gray.

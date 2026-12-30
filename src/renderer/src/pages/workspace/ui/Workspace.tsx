@@ -31,6 +31,8 @@ import {
   useReportOpenView,
   useShow
 } from '@/entities/build/model/builds'
+import { usePublishOffered } from '@/entities/account/model/account'
+import { openPublish } from '@/features/publish-build/model/store'
 import { useMinecraftPack, useSettings } from '@/entities/settings/model/settings'
 import { useSaveSettings } from '@/entities/settings/model/save'
 import { type LintRule } from '@shared/api'
@@ -103,6 +105,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
 
   const [picked, setPicked] = useState<string | null>(null)
   const studioOpen = useRenderStudio((s) => s.open)
+  const publishOffered = usePublishOffered(build?.published)
   const main = mainVersionOf(build)
   const liveVersion = build?.versions.find((v) => v.path === picked) ?? main
   // Defer background version reloads while Render Studio is open so the hidden 3D viewer and analysis bridge
@@ -566,6 +569,7 @@ function BuildWorkspace({ name }: { name: string }): ReactElement {
         onDraftSettings={() => void executeCommand(COMMAND_IDS.buildDraftSettings, 'menu')}
         canImport={!!build && engine && !running}
         onImport={() => void executeCommand(COMMAND_IDS.buildImportSchematic, 'menu')}
+        onPublish={publishOffered ? () => openPublish(name, version?.path) : undefined}
         canDelete={!!version && !running}
         onDelete={() => void executeCommand(COMMAND_IDS.buildDeleteVersion, 'menu')}
         moreRef={moreTrigger}

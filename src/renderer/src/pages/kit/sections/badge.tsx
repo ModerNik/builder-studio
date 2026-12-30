@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { CheckIcon, CircleAlertIcon, InfoIcon, TriangleAlertIcon } from 'lucide-react'
-import { Badge } from '@/shared/ui/primitives/badge'
+import { Badge, BetaBadge } from '@/shared/ui/primitives/badge'
 import { Guidance, LONG, Specimen, Specimens } from '../specimen'
 
 export const meta = { group: 'Display', title: 'Badge' }
@@ -48,6 +48,9 @@ export default function BadgeSection(): ReactElement {
             <InfoIcon />
             Beta
           </Badge>
+        </Specimen>
+        <Specimen label="BetaBadge (a feature being tried out)">
+          <BetaBadge />
         </Specimen>
         <Specimen label="as link (hover)">
           <Badge asChild variant="secondary">

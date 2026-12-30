@@ -58,6 +58,22 @@ const DEMO_ITEMS: ActivityItem[] = [
     dismissible: false
   },
   {
+    id: 'publish:harbor:1',
+    kind: 'publish',
+    status: 'running',
+    title: 'Uploading to the site',
+    subtitle: 'Picture 3 of 5',
+    build: 'harbor',
+    buildLabel: 'Harbor Lighthouse',
+    startedAt: NOW - 14_000,
+    progress: { fraction: 0.4, label: 'Picture 3 of 5' },
+    canCancel: true,
+    cancelLabel: 'Stop',
+    actionLabel: 'Open',
+    target: { kind: 'publish', build: 'harbor' },
+    dismissible: false
+  },
+  {
     id: 'runtime:2',
     kind: 'runtime',
     status: 'failed',

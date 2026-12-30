@@ -9,6 +9,7 @@ import {
   MessageCircle,
   RotateCcw,
   ScanEye,
+  Send,
   Square,
   Wrench,
   X,
@@ -39,7 +40,8 @@ const KIND_ICON: Record<ActivityKind, LucideIcon> = {
   variant: GitBranch,
   render: Camera,
   review: ScanEye,
-  runtime: Wrench
+  runtime: Wrench,
+  publish: Send
 }
 
 const KIND_LABEL: Record<ActivityKind, string> = {
@@ -49,7 +51,8 @@ const KIND_LABEL: Record<ActivityKind, string> = {
   variant: 'Variant',
   render: 'Render export',
   review: 'Review',
-  runtime: 'Setup'
+  runtime: 'Setup',
+  publish: 'Publish'
 }
 
 export interface ActivityCenterContentProps {
@@ -335,7 +338,7 @@ export function ActivityCenterContent({
             title={filter === 'all' ? 'All quiet' : `No ${filter} activity`}
           >
             {filter === 'all'
-              ? 'Build jobs, agent sessions, render exports, approvals, reviews, and setup tasks appear here.'
+              ? 'Build jobs, agent sessions, render exports, uploads, approvals, reviews, and setup tasks appear here.'
               : 'Switch back to All to inspect recent completed tasks.'}
           </EmptyState>
         ) : (
