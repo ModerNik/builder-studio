@@ -24,7 +24,7 @@ export function ProviderBadge({
 }): ReactElement {
   if (!check)
     return checking ? (
-      <StatusBadge state="running">Checking…</StatusBadge>
+      <StatusBadge state="running">Checking</StatusBadge>
     ) : (
       <StatusBadge tone="neutral" icon={CircleDashed}>
         Not checked
@@ -137,7 +137,7 @@ export function ProviderDetail({
                 : 'Finish signing in in the provider window.'}
             </LoadingText>
           ) : (
-            (check?.detail ?? (checking && <LoadingText>Checking…</LoadingText>))
+            (check?.detail ?? (checking && <LoadingText>Checking</LoadingText>))
           )}
         </span>
         {install && (
@@ -146,7 +146,7 @@ export function ProviderDetail({
             loading={installing}
             onClick={() => action.mutate(install)}
           >
-            {installing ? 'Installing…' : 'Install ' + tools[install]}
+            {installing ? 'Installing' : 'Install ' + tools[install]}
           </Button>
         )}
         {login ? (

@@ -57,7 +57,7 @@ export function startRenderExport(opts: {
     kind: opts.kind,
     label: opts.label,
     state: 'running',
-    stage: opts.stage ?? 'Rendering…',
+    stage: opts.stage ?? 'Rendering',
     completed: 0,
     total: Math.max(1, opts.total ?? 1),
     startedAt: Date.now(),

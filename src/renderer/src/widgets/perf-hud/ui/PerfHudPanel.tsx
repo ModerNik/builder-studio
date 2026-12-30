@@ -38,7 +38,7 @@ export function PerfHudPanel({
         )}
       </header>
       {groups.length === 0 && (
-        <LoadingText className="text-sm text-fg-secondary">Sampling…</LoadingText>
+        <LoadingText className="text-sm text-fg-secondary">Sampling</LoadingText>
       )}
       {groups.map((g) => (
         <dl key={g.title} className="mb-2 last:mb-0">

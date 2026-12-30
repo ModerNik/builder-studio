@@ -166,7 +166,7 @@ export function Gallery(): ReactElement {
         <span className="flex gap-2 max-sm:hidden">
           <Button variant="outline" onClick={() => setDialog('import')}>
             <Download aria-hidden />
-            Import builds…
+            Import builds
           </Button>
           <NewBuildButton onClick={() => setDialog('new')} />
         </span>
@@ -202,7 +202,7 @@ export function Gallery(): ReactElement {
             variant="primary"
             onClick={() => void navigate({ to: '/settings', search: { section: 'general' } })}
           >
-            Choose another folder…
+            Choose another folder
           </Button>
         }
       >
@@ -220,7 +220,7 @@ export function Gallery(): ReactElement {
         action={<NewBuildButton onClick={() => setDialog('new')} />}
         secondary={
           <Button variant="outline" onClick={() => setDialog('import')}>
-            Import builds…
+            Import builds
           </Button>
         }
       >

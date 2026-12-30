@@ -436,7 +436,7 @@ export default function AgentTranscript(): ReactElement {
                 </MessageBubble>
                 <AssistantMessage streaming>
                   {
-                    'Reading `builds/stone_watchtower_with_north_gatehouse_and_river_bridge/build.py`…'
+                    'Reading `builds/stone_watchtower_with_north_gatehouse_and_river_bridge/build.py`'
                   }
                 </AssistantMessage>
               </div>

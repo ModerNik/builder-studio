@@ -261,7 +261,7 @@ export async function copyCanvasToClipboard(
         versionPath,
         kind: 'clipboard',
         label: 'Copy render',
-        stage: 'Encoding PNG…'
+        stage: 'Encoding PNG'
       })
     : null
   try {
@@ -290,11 +290,11 @@ export async function saveCanvasToFile(
     versionPath,
     kind: isSheet ? 'sheet' : 'image',
     label: isSheet ? 'Export contact sheet' : 'Export render image',
-    stage: `Encoding ${format.toUpperCase()}…`
+    stage: `Encoding ${format.toUpperCase()}`
   })
   try {
     const bytes = await encodeCanvas(canvas, format, quality)
-    updateRenderExport(track.id, { stage: 'Waiting for destination…' })
+    updateRenderExport(track.id, { stage: 'Waiting for destination' })
     const stem = versionPath ? versionName(versionPath) : build
     const defaultName = [stem, preset, suffix].filter(Boolean).join('_')
     const saved = await studio.render.saveImage(defaultName, format, bytes)
@@ -334,7 +334,7 @@ export async function saveBatchCanvases(
     versionPath,
     kind: 'batch',
     label: `Batch export (${total} images)`,
-    stage: `Encoding 0/${total}…`,
+    stage: `Encoding 0/${total}`,
     total,
     cancelable: true
   })
@@ -347,7 +347,7 @@ export async function saveBatchCanvases(
       if (track.signal.aborted) throw new DOMException('Render export canceled', 'AbortError')
       updateRenderExport(track.id, {
         completed: done,
-        stage: `Encoding ${done + 1}/${total} (${tile.id})…`
+        stage: `Encoding ${done + 1}/${total} (${tile.id})`
       })
       files.push({
         name: `${stem}_${tile.id}.${ext}`,
@@ -360,7 +360,7 @@ export async function saveBatchCanvases(
       if (track.signal.aborted) throw new DOMException('Render export canceled', 'AbortError')
       updateRenderExport(track.id, {
         completed: done,
-        stage: `Encoding ${done + 1}/${total} (sheet)…`
+        stage: `Encoding ${done + 1}/${total} (sheet)`
       })
       files.push({
         name: `${stem}_sheet.${ext}`,
@@ -370,7 +370,7 @@ export async function saveBatchCanvases(
       updateRenderExport(track.id, { completed: done })
     }
     if (track.signal.aborted) throw new DOMException('Render export canceled', 'AbortError')
-    updateRenderExport(track.id, { stage: 'Saving folder…' })
+    updateRenderExport(track.id, { stage: 'Saving folder' })
     const result = await studio.render.saveBatch(files)
     if (result) {
       finishRenderExport(track.id, {
@@ -408,11 +408,11 @@ export async function saveCanvasAsBuildPreview(
     versionPath,
     kind: kind === 'sheet' ? 'build-sheet' : 'thumbnail',
     label: kind === 'sheet' ? 'Save version render sheet' : 'Update build thumbnail',
-    stage: 'Encoding PNG…'
+    stage: 'Encoding PNG'
   })
   try {
     const bytes = await encodeCanvas(canvas, 'png', 1)
-    updateRenderExport(track.id, { stage: 'Saving to build…' })
+    updateRenderExport(track.id, { stage: 'Saving to build' })
     await studio.render.saveBuildPreview(build, versionPath, kind, bytes)
     const msg =
       kind === 'sheet' ? 'Saved as version render sheet' : 'Updated build thumbnail in Gallery'

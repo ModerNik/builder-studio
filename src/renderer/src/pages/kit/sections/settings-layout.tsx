@@ -36,7 +36,7 @@ function Demo({ p }: { p: string }): ReactElement {
           detail="D:\\Games\\Minecraft\\versions\\26.3\\26.3.jar"
           mono
         >
-          <Button variant="outline">Change…</Button>
+          <Button variant="outline">Change</Button>
         </SettingsRow>
         <SettingsRow
           title="Exported schematics folder"
@@ -54,7 +54,7 @@ function Demo({ p }: { p: string }): ReactElement {
             className="h-(--density-control) w-72 max-w-full font-mono text-sm"
           />
           <Button variant="outline" className="h-(--density-control)">
-            Browse…
+            Browse
           </Button>
         </SettingsRow>
         <SettingsRow

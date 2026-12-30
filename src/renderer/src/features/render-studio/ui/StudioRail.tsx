@@ -776,7 +776,7 @@ export function StudioRail({
           <SectionTitle title="Export actions" />
           <Button variant="primary" disabled={busy} onClick={onSave}>
             <Download aria-hidden="true" />
-            {settings.shotMode === 'sheet' ? 'Save contact sheet…' : 'Save image…'}
+            {settings.shotMode === 'sheet' ? 'Save contact sheet' : 'Save image'}
           </Button>
           <Button variant="outline" disabled={busy} onClick={onCopy}>
             <Copy aria-hidden="true" />
@@ -785,7 +785,7 @@ export function StudioRail({
           {settings.shotMode === 'sheet' && (
             <Button variant="outline" disabled={busy} onClick={onBatchSave}>
               <FolderDown aria-hidden="true" />
-              Export {settings.sheetViews.length} angles to folder…
+              Export {settings.sheetViews.length} angles to folder
             </Button>
           )}
         </div>

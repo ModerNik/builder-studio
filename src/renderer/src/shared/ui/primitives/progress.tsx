@@ -44,7 +44,7 @@ function Progress({
           )}
           {showValue && (
             <span className="shrink-0 font-mono text-fg-muted tabular-nums">
-              {value == null ? 'Working…' : (getValueLabel?.(value, max) ?? `${pct}%`)}
+              {value == null ? 'Working' : (getValueLabel?.(value, max) ?? `${pct}%`)}
             </span>
           )}
         </div>

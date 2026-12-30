@@ -327,7 +327,7 @@ export function RenderStudioLightbox({
           </Button>
           <Button size="sm" variant="primary" disabled={busy || !version} onClick={handleSave}>
             <Download aria-hidden="true" />
-            {busy ? 'Rendering…' : settings.shotMode === 'sheet' ? 'Export sheet…' : 'Export…'}
+            {busy ? 'Rendering' : settings.shotMode === 'sheet' ? 'Export sheet' : 'Export'}
           </Button>
         </header>
 

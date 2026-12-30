@@ -87,14 +87,14 @@ export default function CommandSection(): ReactElement {
           <Command className="border border-border-default">
             <CommandInput placeholder="Searching docs" loading />
             <CommandList>
-              <CommandEmpty>Searching…</CommandEmpty>
+              <CommandEmpty>Searching</CommandEmpty>
             </CommandList>
           </Command>
         </Specimen>
       </Specimens>
       <Guidance>
-        The app’s palette opens with Ctrl+K (the Shell owns that binding). Arrow keys move, Enter runs, Esc
-        closes and returns focus.
+        The app’s palette opens with Ctrl+K (the Shell owns that binding). Arrow keys move, Enter
+        runs, Esc closes and returns focus.
       </Guidance>
     </div>
   )

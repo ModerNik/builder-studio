@@ -29,7 +29,7 @@ describe('useRenderExports', () => {
       label: 'Export render image'
     })
 
-    updateRenderExport(a.id, { completed: 2, stage: 'Encoding 2/3…' })
+    updateRenderExport(a.id, { completed: 2, stage: 'Encoding 2/3' })
     finishRenderExport(b.id, { outputPath: '/tmp/citadel.png' })
     failRenderExport(a.id, 'Disk full')
 

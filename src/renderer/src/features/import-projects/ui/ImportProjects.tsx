@@ -150,7 +150,7 @@ function ImportForm({
             disabled={busy}
             onClick={() => pick(kind)}
           >
-            Browse…
+            Browse
           </Button>
           <IconButton
             label={`Browse for ${label.toLowerCase()}`}
@@ -204,7 +204,7 @@ function ImportForm({
           </div>
         ) : checking || busy ? (
           <LoadingText role="status" className="text-sm text-fg-secondary">
-            {checking ? `Counting files in ${source.trim()}…` : 'Working on your workspace…'}
+            {checking ? `Counting files in ${source.trim()}` : 'Working on your workspace'}
           </LoadingText>
         ) : preview ? (
           <>
@@ -324,7 +324,7 @@ function ImportForm({
                 loading={checking}
                 onClick={triggerPreview}
               >
-                {checking ? 'Checking…' : error ? 'Try again' : 'Preview import'}
+                {checking ? 'Checking' : error ? 'Try again' : 'Preview import'}
               </Button>
             )}
           </>

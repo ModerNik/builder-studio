@@ -267,7 +267,7 @@ function Export({ name, initialVersion }: { name: string; initialVersion?: strin
                       {exportDir || 'No destination folder configured'}
                     </div>
                     <Button variant="outline" disabled={busy} onClick={() => pickExportDir()}>
-                      Change…
+                      Change
                     </Button>
                   </div>
                   {!exportDir && (
@@ -347,7 +347,7 @@ function Export({ name, initialVersion }: { name: string; initialVersion?: strin
             disabled={!build.versions.length}
             onClick={() => openRenderStudio({ build: name })}
           >
-            <Camera aria-hidden="true" /> Render images…
+            <Camera aria-hidden="true" /> Render images
           </Button>
         </Card>
       </div>

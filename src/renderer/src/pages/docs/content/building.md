@@ -103,7 +103,7 @@ A full build runs from the [Export screen](review-and-export.md#export).
 
 To export high-resolution renders or multi-angle contact sheets with sun shadows, physical sky,
 emissive block glow, bloom, water sheen, or transparent cutouts, click **Render** (`Ctrl Shift E`)
-in the Workspace toolbar, **Render images…** on the Export screen, or **Render images** in a
+in the Workspace toolbar, **Render images** on the Export screen, or **Render images** in a
 build card's menu.
 
 Pick the older version in **Compare with**. In **Highlight changes**, the bridge writes added (lime),
@@ -117,7 +117,7 @@ toggles on its own.
   keys move between the bubbles and Enter turns the camera.
 - **Mouse**: left-drag on empty space or middle-drag anywhere to orbit, right-drag to pan, the wheel
   to zoom. Middle-drag orbits even while a drawing tool is on.
-- **Floor grid and ground axes**: the grid's lines are one block apart up close and 2, 4, 8 … blocks
+- **Floor grid and ground axes**: the grid's lines are one block apart up close and 2, 4, 8 or more blocks
   apart as you zoom out. The X (red) and Z (blue) lines on the floor cross at the build's own (0, 0, 0),
   solid toward plus and faint toward minus.
 - **Height** (right edge): clips the view at a Y level to look inside. `[` and `]` step it.

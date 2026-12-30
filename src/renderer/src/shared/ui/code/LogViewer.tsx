@@ -166,7 +166,7 @@ export function LogViewer({
         )}
         {shown.length === 0 && (
           <div className="px-3 text-fg-muted">
-            {streaming ? <LoadingText>Waiting for output…</LoadingText> : 'No output.'}
+            {streaming ? <LoadingText>Waiting for output</LoadingText> : 'No output.'}
           </div>
         )}
         {shown.map((line, i) => {

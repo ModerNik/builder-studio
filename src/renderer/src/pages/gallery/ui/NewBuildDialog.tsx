@@ -102,7 +102,7 @@ export function NewBuildDialog({
             Cancel
           </Button>
           <Button type="submit" form="new-build" variant="primary" loading={locked}>
-            {busy ? 'Creating…' : 'Create build'}
+            {busy ? 'Creating' : 'Create build'}
           </Button>
         </DialogFooter>
       </DialogContent>

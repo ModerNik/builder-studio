@@ -89,7 +89,7 @@ function SaveStatus(): ReactElement {
   return (
     <span role="status" className={last === 'error' && !saving ? 'text-danger-text' : undefined}>
       {saving ? (
-        <LoadingText>Saving…</LoadingText>
+        <LoadingText>Saving</LoadingText>
       ) : last === 'error' ? (
         'Couldn’t save'
       ) : (

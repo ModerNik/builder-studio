@@ -261,7 +261,7 @@ function LightboxNote({
   return (
     <Textarea
       aria-label={`Note for ${name}`}
-      placeholder="Add a note…"
+      placeholder="Add a note"
       value={text}
       rows={1}
       onChange={(e) => {

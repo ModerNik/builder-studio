@@ -93,7 +93,7 @@ export function CanvasState({
         }
         secondary={
           <Button variant="outline" onClick={onDraftSettings}>
-            Draft settings…
+            Draft settings
           </Button>
         }
       >

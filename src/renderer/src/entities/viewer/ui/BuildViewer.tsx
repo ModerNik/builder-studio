@@ -572,7 +572,7 @@ export function BuildViewer({
       const buf = await res.arrayBuffer()
       if (stale) return
       const obj = await renderer.loadSchematic(id, buf, {
-        onProgress: (frac) => !stale && setProgress({ label: 'Preparing preview…', frac }),
+        onProgress: (frac) => !stale && setProgress({ label: 'Preparing preview', frac }),
         stale: () => stale,
         signal: ac.signal
       })
@@ -1407,7 +1407,7 @@ export function BuildViewer({
       />
       {gizmo &&
         (gizmoTarget === undefined ? gizmo : gizmoTarget && createPortal(gizmo, gizmoTarget))}
-      {contextLost && !contextStuck && <ViewerLoadingCard label="Restoring 3D graphics…" />}
+      {contextLost && !contextStuck && <ViewerLoadingCard label="Restoring 3D graphics" />}
       {contextLost && contextStuck && (
         <ViewerErrorCard
           title="3D graphics were reset"
@@ -1421,12 +1421,12 @@ export function BuildViewer({
       )}
       {!contextLost && (!ready || progress) && (
         <ViewerLoadingCard
-          label={!ready ? 'Loading texture pack…' : progress!.label}
+          label={!ready ? 'Loading texture pack' : progress!.label}
           value={ready ? progress?.frac : undefined}
         />
       )}
       {!contextLost && ready && !progress && placementSrc && placementLoading && (
-        <ViewerLoadingCard label="Preparing placement preview…" />
+        <ViewerLoadingCard label="Preparing placement preview" />
       )}
       {!contextLost && (status || (placementSrc && placementError)) && (
         <ViewerErrorCard

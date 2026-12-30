@@ -122,7 +122,7 @@ function CommandEmpty({
 
 function CommandLoading({
   className,
-  children = 'Loading…',
+  children = 'Loading',
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Loading>): React.ReactElement {
   return (

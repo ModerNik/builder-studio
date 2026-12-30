@@ -74,7 +74,7 @@ export function SettingInput({
               pickPath(browse, value || placeholder || '').then((path) => path && commit(path))
             }
           >
-            Browse…
+            Browse
           </Button>
         )}
       </span>

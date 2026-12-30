@@ -50,7 +50,7 @@ function EditCardFrame(p: {
           Cancel
         </Button>
         <Button type="button" disabled={!p.canSave} loading={p.saving} onClick={p.onSave}>
-          {p.saving ? 'Saving…' : 'Save'}
+          {p.saving ? 'Saving' : 'Save'}
         </Button>
       </div>
     </article>
@@ -165,7 +165,7 @@ export function LinkCard({
         </Field>
         <Field label="Note">
           <Input
-            placeholder="Optional note…"
+            placeholder="Optional note"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             onKeyDown={(e) => {

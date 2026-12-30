@@ -21,7 +21,7 @@ export default function SetupNoticesDemo(): ReactElement {
       detail: 'Unlocks preview images',
       icon: Monitor,
       action: 'Install',
-      busy: installing ? 'Installing…' : undefined,
+      busy: installing ? 'Installing' : undefined,
       onFix: () => setInstalling(true)
     },
     {
