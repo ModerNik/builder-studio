@@ -8,6 +8,7 @@ import {
   type StudioSettings
 } from '@/entities/viewer/lib/cinematic/presets'
 import type { CameraState, Projection } from '@/entities/viewer/lib/render/renderer'
+import type { StudioWorld } from './world-scene'
 
 export interface RenderStudioLaunch {
   build: string
@@ -17,6 +18,8 @@ export interface RenderStudioLaunch {
   /** Where to open instead of `initialView`. */
   initialCamera?: CameraState
   initialClipY?: number | null
+  /** Renders the build standing in this world instead of on its own. */
+  world?: StudioWorld
 }
 
 interface RenderStudioStore {

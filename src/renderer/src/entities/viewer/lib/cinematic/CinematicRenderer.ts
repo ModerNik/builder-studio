@@ -84,7 +84,12 @@ export class CinematicRenderer {
   private baseWaterMaterial: THREE.MeshLambertMaterial | null = null
   private sheenWaterMaterial: THREE.MeshStandardMaterial | null = null
   private emissiveLayer: EmissiveLayer | null = null
+  /** What the camera frames: the build. */
   private box = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(1, 1, 1))
+  /** Everything on stage: the build, or the build with the world around it. */
+  private sceneBox = this.box
+  /** A cut at layer y of the build is at y + clipBase in the grid. */
+  private clipBase = 0
   private center = new THREE.Vector3()
   private radius = 1
   private currentLook: LookPresetSettings | null = null
@@ -229,7 +234,18 @@ export class CinematicRenderer {
   }
 
   get dims(): Vec3 | null {
-    return this.schematicObj ? [...this.schematicObj.schematic.size] : null
+    if (!this.schematicObj) return null
+    const size = this.box.getSize(new THREE.Vector3())
+    return [Math.round(size.x), Math.round(size.y), Math.round(size.z)]
+  }
+
+  /** The world staged around the build, so nothing needs a floor of its own. */
+  private get inWorld(): boolean {
+    return this.sceneBox !== this.box
+  }
+
+  private get clipAt(): number | null {
+    return this.clipY === null ? null : this.clipY + this.clipBase
   }
 
   get emissiveCount(): number {
@@ -269,6 +285,11 @@ export class CinematicRenderer {
       stale?: () => boolean
       signal?: AbortSignal
       transfer?: boolean
+      /** Stages the parsed build in a bigger grid, such as a world; `focus` is the build's cells in it. */
+      place?: (
+        build: Schematic,
+        signal: AbortSignal
+      ) => Promise<{ schematic: Schematic; focus: { min: Vec3; max: Vec3 } }>
     } = {}
   ): Promise<boolean> {
     if (this.disposed || this.contextLost || opts.stale?.() || opts.signal?.aborted) return false
@@ -293,12 +314,15 @@ export class CinematicRenderer {
 
     try {
       let schematic: Schematic
+      let focus: { min: Vec3; max: Vec3 } | null = null
       try {
         schematic = await this.parser.parse(buf, {
           signal: ac.signal,
           stale: isStale,
           transfer: opts.transfer ?? buf instanceof ArrayBuffer
         })
+        if (opts.place && !isStale())
+          ({ schematic, focus } = await opts.place(schematic, ac.signal))
       } catch (err) {
         if (isStale() && isAbortError(err)) return false
         throw err
@@ -354,13 +378,17 @@ export class CinematicRenderer {
       this.scene.add(obj.group)
       this.scene.add(emissive.group)
 
-      this.box = new THREE.Box3(
-        new THREE.Vector3(...obj.box.min).subScalar(0.5),
-        new THREE.Vector3(...obj.box.max).addScalar(0.5)
-      )
+      const cells = (c: { min: Vec3; max: Vec3 }): THREE.Box3 =>
+        new THREE.Box3(
+          new THREE.Vector3(...c.min).subScalar(0.5),
+          new THREE.Vector3(...c.max).addScalar(0.5)
+        )
+      this.sceneBox = cells(obj.box)
+      this.box = focus ? cells(focus) : this.sceneBox
+      this.clipBase = focus ? focus.min[1] : 0
       this.center = this.box.getCenter(new THREE.Vector3())
       this.radius = Math.max(this.box.getSize(new THREE.Vector3()).length() / 2, 1)
-      this.cameras.setBounds(this.box)
+      this.cameras.setBounds(this.sceneBox)
 
       const span = Math.max(this.radius * 8, 64)
       this.shadowCatcher.scale.set(span, span, 1)
@@ -403,7 +431,7 @@ export class CinematicRenderer {
   }
 
   private applyClip(): void {
-    const planes = clipPlane(this.clipY)
+    const planes = clipPlane(this.clipAt)
     if (this.schematicObj) this.schematicObj.clippingPlanes = planes
     if (this.sheenWaterMaterial) this.sheenWaterMaterial.clippingPlanes = planes
     if (this.emissiveLayer) {
@@ -414,17 +442,22 @@ export class CinematicRenderer {
   framePreset(preset: StudioCameraPreset, projection?: Projection, fov?: number): void {
     const spec = STUDIO_CAMERA_PRESETS.find((v) => v.id === preset) ?? STUDIO_CAMERA_PRESETS[0]
     if (fov !== undefined) this.setFov(fov)
-    this.cameras.frame(this.box, viewDir(spec), projection ?? spec.mode)
+    this.frame(viewDir(spec), projection ?? spec.mode)
     this.invalidate()
   }
 
   setProjection(projection: Projection, fov?: number): void {
     if (fov !== undefined) this.setFov(fov)
     if (this.cameras.projection !== projection) {
-      const dir = this.cameras.active.getWorldDirection(new THREE.Vector3()).negate()
-      this.cameras.frame(this.box, dir, projection)
+      this.frame(this.cameras.active.getWorldDirection(new THREE.Vector3()).negate(), projection)
     }
     this.invalidate()
+  }
+
+  /** Aims at the build; the near and far planes still take in the whole stage. */
+  private frame(dir: THREE.Vector3, projection: Projection): void {
+    this.cameras.frame(this.box, dir, projection)
+    if (this.inWorld) this.cameras.setBounds(this.sceneBox)
   }
 
   setFov(fov: number): void {
@@ -493,7 +526,8 @@ export class CinematicRenderer {
       )
       sun.castShadow = true
       const mapSize = Math.min(look.shadowMapSize, this.gl.capabilities.maxTextureSize)
-      fitDirectionalShadow(sun, this.box, lightDir, mapSize, look.groundShadow)
+      // in a world the terrain casts and catches shadows too
+      fitDirectionalShadow(sun, this.sceneBox, lightDir, mapSize, look.groundShadow)
       const hemi = new THREE.HemisphereLight(
         palette.hemiSky.getHex(),
         palette.hemiGround.getHex(),
@@ -533,7 +567,7 @@ export class CinematicRenderer {
       this.scene.background = null
     }
 
-    this.shadowCatcher.visible = look.groundShadow && look.lightingMode === 'sun'
+    this.shadowCatcher.visible = !this.inWorld && look.groundShadow && look.lightingMode === 'sun'
     this.shadowCatcher.material.opacity = look.groundShadowOpacity
 
     this.updateMaterials(look)
@@ -731,7 +765,7 @@ export class CinematicRenderer {
         resources: this.resources,
         colors: this.colors,
         blockId: pack.blockIds(),
-        clipY: this.clipY,
+        clipY: this.clipAt,
         separateAo: pack.properties.get('separateAo') === 'true',
         aoLevel: pack.number('ambientOcclusionLevel', 1)
       },
