@@ -26,7 +26,7 @@ import { toolOf } from '../model/tools'
 
 const SAVE_WORD: Record<SaveState, string> = {
   saved: 'saved',
-  saving: 'saving…',
+  saving: 'saving',
   failed: 'not saved'
 }
 

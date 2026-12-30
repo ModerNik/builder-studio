@@ -252,7 +252,7 @@ function MessageBubbleEditor({
       ) : null}
       <div aria-live="polite" className="space-y-1 text-xs text-fg-secondary">
         {!preview ? (
-          <LoadingText className="text-fg-muted">Checking build file changes…</LoadingText>
+          <LoadingText className="text-fg-muted">Checking build file changes</LoadingText>
         ) : preview.unavailable ? (
           <p className="text-fg-muted">
             Build file undo unavailable —{' '}
@@ -305,8 +305,8 @@ function MessageBubbleEditor({
         >
           {editing.submitting
             ? effectiveUndo
-              ? 'Undoing and resending…'
-              : 'Resending…'
+              ? 'Undoing and resending'
+              : 'Resending'
             : effectiveUndo
               ? 'Resend & undo files'
               : 'Resend'}

@@ -57,7 +57,7 @@ export function Minecraft({ form, patch, act, save }: StepProps): ReactElement {
         detail={path ? <span className={found ? 'text-fg-muted' : 'text-fg'}>{path}</span> : empty}
       >
         <Button variant="outline" aria-label={`Change ${label}`} onClick={() => pick(key, false)}>
-          {path ? 'Change…' : 'Choose…'}
+          {path ? 'Change' : 'Choose'}
         </Button>
       </SettingsRow>
     )
@@ -96,7 +96,7 @@ export function Minecraft({ form, patch, act, save }: StepProps): ReactElement {
             onChange={(e) => patchPath('jar', e.target.value)}
           />
           <Button variant="outline" onClick={() => pickMinecraftFile('jar')}>
-            {jar || installed?.jar ? 'Change…' : 'Choose client jar…'}
+            {jar || installed?.jar ? 'Change' : 'Choose client jar'}
           </Button>
         </SettingsRow>
         <SettingsRow
@@ -112,7 +112,7 @@ export function Minecraft({ form, patch, act, save }: StepProps): ReactElement {
             onChange={(e) => patchPath('pack', e.target.value)}
           />
           <Button variant="outline" onClick={() => pickMinecraftFile('pack')}>
-            {pack ? 'Change…' : 'Choose texture pack…'}
+            {pack ? 'Change' : 'Choose texture pack'}
           </Button>
         </SettingsRow>
         {row('schematics', 'Save exported schematics to', 'export folder', 'Not chosen yet')}

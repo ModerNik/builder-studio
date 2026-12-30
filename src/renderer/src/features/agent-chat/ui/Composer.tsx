@@ -592,10 +592,10 @@ export function Composer({
                 ? ''
                 : running
                   ? compact
-                    ? 'Working…'
+                    ? 'Working'
                     : steerable
                       ? 'Steer the assistant while it works'
-                      : 'The assistant is working…'
+                      : 'The assistant is working'
                   : (placeholder ??
                     `Ask the assistant (Enter sends, Shift Enter for a new line, ${sigil} for skills)`)
             }

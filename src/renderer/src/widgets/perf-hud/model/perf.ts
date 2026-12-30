@@ -175,7 +175,7 @@ export function usePerfHud(open: boolean): PerfGroup[] {
           title: 'Processes',
           rows: main
             ? processRows(main)
-            : [{ label: mainError ? 'Main sampler off' : 'Waiting…', value: '' }]
+            : [{ label: mainError ? 'Main sampler off' : 'Waiting', value: '' }]
         },
         ...(ipc.length ? [{ title: 'IPC', rows: ipc }] : []),
         ...(gpu.length ? [{ title: 'WebGL', rows: gpu }] : []),

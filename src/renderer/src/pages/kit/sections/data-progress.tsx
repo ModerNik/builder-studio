@@ -43,7 +43,7 @@ const EXPORT = [
 const FOUND: Record<number, string> = {
   1: 'Engine bridge answered in 0.4s. Python 3.12, WorldEdit schematic writer ok.',
   2: 'gravity: sand at 12 64 -3 and 13 64 -3 has air under it. halves: one slab faces the wrong way.',
-  3: 'Building 4 of 7 modules… 18,204 blocks so far.',
+  3: 'Building 4 of 7 modules, 18,204 blocks so far.',
   5: 'lodestone ×4 and sculk_catalyst ×1 are rare in survival; the BOM marks them.'
 }
 
@@ -226,7 +226,7 @@ export default function DataProgress(): ReactElement {
                 status="idle"
                 action={
                   <Button size="xs" disabled>
-                    Finalize…
+                    Finalize
                   </Button>
                 }
               />
@@ -277,7 +277,7 @@ export default function DataProgress(): ReactElement {
                   detail="M builds/stone_watchtower/build.py"
                   action={
                     <Button size="xs" variant="outline">
-                      Commit…
+                      Commit
                     </Button>
                   }
                 />

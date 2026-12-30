@@ -142,7 +142,7 @@ export function ToolResult({
         error && 'text-danger-text'
       )}
     >
-      {cut ? `${text.slice(0, 6000)}\n…` : text || '(no output)'}
+      {cut ? `${text.slice(0, 6000)}\n(cut off)` : text || '(no output)'}
     </pre>
   )
 }
@@ -278,14 +278,14 @@ function LazyToolResult({
             className="text-xs text-fg-secondary"
           >
             <Download aria-hidden className="size-3" />
-            {exporting ? 'Exporting…' : 'Export'}
+            {exporting ? 'Exporting' : 'Export'}
           </Button>
         )}
       </div>
       {state.status === 'loading' ? (
         <div className="flex items-center gap-1.5 rounded-md bg-surface-sunken px-2 py-2 text-xs text-fg-muted">
           <LoaderCircle aria-hidden className="size-3.5 motion-safe:animate-spin" />
-          Loading full output…
+          Loading full output
         </div>
       ) : state.status === 'error' && !state.text ? (
         <div className="flex items-center justify-between gap-2 rounded-md bg-surface-sunken px-2 py-2 text-xs text-danger-text">
@@ -328,7 +328,7 @@ function LazyToolResult({
                 className="text-xs"
               >
                 {state.status === 'loading-more'
-                  ? 'Loading more…'
+                  ? 'Loading more'
                   : `Load more (${formatOutputBytes(remainingChars)} remaining)`}
               </Button>
             </div>
@@ -421,7 +421,7 @@ function JobDiffSummary({ diff }: { diff: JobCardDiffState }): ReactElement {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-fg-muted">
         <LoaderCircle aria-hidden className="size-3 motion-safe:animate-spin" />
-        Diffing…
+        Diffing
       </span>
     )
   }
@@ -501,7 +501,7 @@ export function JobCard({
     <>
       <span className="font-mono text-xs text-fg-muted tabular-nums">
         {status === 'running'
-          ? 'running…'
+          ? 'running'
           : seconds !== undefined
             ? formatElapsed(seconds)
             : stoppedAt

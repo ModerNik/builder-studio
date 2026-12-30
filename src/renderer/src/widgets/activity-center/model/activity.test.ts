@@ -190,7 +190,7 @@ describe('collectActivities', () => {
         kind: 'batch',
         label: 'Batch export (4 images)',
         state: 'running',
-        stage: 'Encoding 2/4 (iso_ne)…',
+        stage: 'Encoding 2/4 (iso_ne)',
         completed: 2,
         total: 4,
         startedAt: 1_300,
@@ -368,7 +368,7 @@ describe('collectActivities', () => {
     expect(formatBytes(5 * 1024 * 1024)).toBe('5.0 MB')
     expect(runtimeProgress({ busy: false, stage: 'idle' })).toBeUndefined()
     expect(runtimeProgress({ busy: true, stage: 'extracting' })).toEqual({
-      label: 'Extracting…'
+      label: 'Extracting'
     })
   })
 })

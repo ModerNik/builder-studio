@@ -3,14 +3,14 @@ import { Progress } from '@/shared/ui/primitives/progress'
 import type { BridgeProgress } from '@shared/api'
 
 const LABELS: Record<BridgeProgress['stage'], string> = {
-  waiting: 'Waiting to prepare parts…',
-  reading: 'Reading parts…',
-  selecting: 'Selecting parts…',
-  colors: 'Assigning part colors…',
-  encoding: 'Encoding parts…',
-  saving: 'Saving parts…',
-  loading: 'Loading parts…',
-  meshing: 'Preparing parts view…'
+  waiting: 'Waiting to prepare parts',
+  reading: 'Reading parts',
+  selecting: 'Selecting parts',
+  colors: 'Assigning part colors',
+  encoding: 'Encoding parts',
+  saving: 'Saving parts',
+  loading: 'Loading parts',
+  meshing: 'Preparing parts view'
 }
 
 export function PartsProgress({ progress }: { progress: BridgeProgress }): ReactElement {

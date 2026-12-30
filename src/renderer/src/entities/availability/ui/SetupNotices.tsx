@@ -13,7 +13,7 @@ export interface SetupNotice {
   icon?: LucideIcon
   action: string
   onFix: () => void
-  /** Set while the fix runs, e.g. "Installing…"; the button shows it with a spinner. */
+  /** Set while the fix runs, e.g. "Installing"; the button shows it with a spinner. */
   busy?: string
 }
 

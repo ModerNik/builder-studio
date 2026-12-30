@@ -60,7 +60,7 @@ export function VoxelDiff({
   const kinds = KINDS.filter(([k]) => diff.data?.paths[k])
   if (!engine)
     return availability.isFetching ? (
-      <LoadingState label="Checking build tools…" className="m-auto" />
+      <LoadingState label="Checking build tools" className="m-auto" />
     ) : (
       <EmptyState
         icon={Wrench}
@@ -116,7 +116,7 @@ export function VoxelDiff({
           ))}
         </ViewerToolbar>
       )}
-      {diff.isFetching && <ViewerLoadingCard label="Comparing versions…" />}
+      {diff.isFetching && <ViewerLoadingCard label="Comparing versions" />}
       {diff.error && (
         <ViewerErrorCard
           title="These versions could not be compared"

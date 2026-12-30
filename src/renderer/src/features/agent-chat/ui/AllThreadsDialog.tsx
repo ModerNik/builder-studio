@@ -65,7 +65,7 @@ export function AllThreadsDialog({
               leading={<Search aria-hidden />}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search projects…"
+              placeholder="Search projects"
               aria-label="Search projects"
             />
           </div>

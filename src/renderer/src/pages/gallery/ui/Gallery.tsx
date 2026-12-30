@@ -205,7 +205,7 @@ export function Gallery(): ReactElement {
             variant="primary"
             onClick={() => void navigate({ to: '/settings', search: { section: 'general' } })}
           >
-            Choose another folder…
+            Choose another folder
           </Button>
         }
       >

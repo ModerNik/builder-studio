@@ -110,7 +110,7 @@ export function General({ settings }: { settings: Settings }): ReactElement {
                 )
               }
             >
-              {settings.workspace ? 'Change…' : 'Choose folder…'}
+              {settings.workspace ? 'Change' : 'Choose folder'}
             </Button>
           </SettingsRow>
           <SettingsRow

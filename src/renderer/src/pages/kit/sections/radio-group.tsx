@@ -98,7 +98,7 @@ export default function RadioGroupSection(): ReactElement {
               value="other"
               title="Git for Windows"
               description="Claude Code needs Git Bash"
-              badge={<Badge variant="secondary">Installing…</Badge>}
+              badge={<Badge variant="secondary">Installing</Badge>}
               disabled
             />
           </RadioGroup>

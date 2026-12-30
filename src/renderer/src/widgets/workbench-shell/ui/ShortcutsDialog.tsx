@@ -66,7 +66,7 @@ export function ShortcutsDialog({
                   }}
                 >
                   <Settings2 aria-hidden="true" />
-                  Customize…
+                  Customize
                 </Button>
               )}
               <Dialog.Close asChild>

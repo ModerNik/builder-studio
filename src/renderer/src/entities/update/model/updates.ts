@@ -11,9 +11,9 @@ export function updateText(state: UpdateState): string {
     case 'idle':
       return 'You’re up to date. New versions download in the background.'
     case 'checking':
-      return 'Checking for a new version…'
+      return 'Checking for a new version'
     case 'downloading':
-      return `Downloading ${state.version}… ${state.percent}%`
+      return `Downloading ${state.version}, ${state.percent}%`
     case 'ready':
       return `${state.version} is downloaded. Restart to install it.`
     case 'error':

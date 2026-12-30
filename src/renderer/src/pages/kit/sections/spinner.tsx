@@ -17,7 +17,7 @@ export default function SpinnerSection(): ReactElement {
         <Spinner className="size-6 text-primary-text" />
       </Specimen>
       <Specimen label="LoadingText">
-        <LoadingText className="text-sm text-fg-secondary">Installing the engine…</LoadingText>
+        <LoadingText className="text-sm text-fg-secondary">Installing the engine</LoadingText>
       </Specimen>
     </Specimens>
   )

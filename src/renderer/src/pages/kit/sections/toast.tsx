@@ -6,7 +6,9 @@ import { Guidance } from '../specimen'
 export const meta = { group: 'Overlays', title: 'Toast' }
 
 const wait = (ms: number, fail = false): Promise<void> =>
-  new Promise((resolve, reject) => setTimeout(() => (fail ? reject(new Error('x')) : resolve()), ms))
+  new Promise((resolve, reject) =>
+    setTimeout(() => (fail ? reject(new Error('x')) : resolve()), ms)
+  )
 
 export default function ToastSection(): ReactElement {
   return (
@@ -18,7 +20,9 @@ export default function ToastSection(): ReactElement {
         <Button
           variant="outline"
           onClick={() =>
-            toast.success('Exported watchtower_v14.litematic', { description: 'builds/watchtower/out/' })
+            toast.success('Exported watchtower_v14.litematic', {
+              description: 'builds/watchtower/out/'
+            })
           }
         >
           Success
@@ -26,7 +30,9 @@ export default function ToastSection(): ReactElement {
         <Button
           variant="outline"
           onClick={() =>
-            toast.error('Draft failed', { description: 'build.py line 42: name “roof_hieght” is not defined' })
+            toast.error('Draft failed', {
+              description: 'build.py line 42: name “roof_hieght” is not defined'
+            })
           }
         >
           Error
@@ -40,7 +46,7 @@ export default function ToastSection(): ReactElement {
         <Button
           variant="outline"
           onClick={() => {
-            const id = toast.loading('Running checks…')
+            const id = toast.loading('Running checks')
             setTimeout(() => toast.success('Checks passed', { id }), 2000)
           }}
         >
@@ -50,7 +56,7 @@ export default function ToastSection(): ReactElement {
           variant="outline"
           onClick={() =>
             toast.promise(wait(1500, Math.random() < 0.5), {
-              loading: 'Exporting…',
+              loading: 'Exporting',
               success: 'Exported',
               error: 'Export failed: disk is full'
             })
@@ -91,9 +97,8 @@ export default function ToastSection(): ReactElement {
         </Button>
       </div>
       <Guidance>
-        Toasts confirm what just happened and offer one undo; they never carry the only copy of an error the
-        user must fix (show that inline too). Type is an icon and words, not color alone.
-
+        Toasts confirm what just happened and offer one undo; they never carry the only copy of an
+        error the user must fix (show that inline too). Type is an icon and words, not color alone.
       </Guidance>
     </div>
   )

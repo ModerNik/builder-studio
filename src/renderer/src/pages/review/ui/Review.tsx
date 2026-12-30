@@ -281,7 +281,7 @@ function BuildReview({ name }: { name: string }): ReactElement {
 
   const canvas = !build ? (
     <div role="status" className="grid h-full place-items-center bg-surface-viewer text-fg-muted">
-      Loading {name}…
+      Loading {name}
     </div>
   ) : tab === '3d' ? (
     files.length ? (
@@ -498,7 +498,7 @@ function BuildReview({ name }: { name: string }): ReactElement {
       )}
       <footer className="flex shrink-0 flex-col gap-2 border-t border-border-subtle p-3">
         <Button onClick={() => void save()} disabled={!files.length} loading={saving}>
-          {saving ? `Saving review ${nextRound}…` : d.requestId ? 'Save and send' : 'Save review'}
+          {saving ? `Saving review ${nextRound}` : d.requestId ? 'Save and send' : 'Save review'}
         </Button>
         <div className="flex gap-2">
           {d.requestId && (

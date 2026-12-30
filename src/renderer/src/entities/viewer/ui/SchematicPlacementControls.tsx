@@ -55,7 +55,7 @@ export function SchematicPlacementControls({
       <Fieldset legend="Overlapping blocks">
         <p role="status" className="text-sm text-fg-secondary empty:hidden">
           {checking ? (
-            <LoadingText>Checking overlaps…</LoadingText>
+            <LoadingText>Checking overlaps</LoadingText>
           ) : overlaps.length === 0 ? (
             'No overlaps.'
           ) : (

@@ -87,7 +87,7 @@ export function LoadingState({
   }, [longAfter])
   return (
     <div role="status" aria-busy="true" className={cn('flex flex-col gap-3', className)}>
-      <span className="sr-only">{label}…</span>
+      <span className="sr-only">{label}</span>
       <div aria-hidden>{LAYOUTS[layout](rows)}</div>
       {long && (
         <p className="text-sm text-fg-secondary">

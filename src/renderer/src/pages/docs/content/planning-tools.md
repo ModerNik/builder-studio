@@ -49,7 +49,7 @@ Builder Studio reads only cached copies of region files and never writes to a wo
 `/build/<name>/variants`: draft 2 to 6 directions at once from one brief or one piece of feedback.
 Works with Claude, Codex or Ollama, on the provider picked in Settings.
 
-- Each lane (A, B, C…) is its own assistant session with its own direction line. Lanes fork the
+- Each lane (A, B, C and so on) is its own assistant session with its own direction line. Lanes fork the
   Agent panel's session when one is open, or start fresh.
 - Lane A copies `<script>.py` to `<script>_A.py`, runs it with `--name <script>_A`, and may write
   nothing else. Builder Studio denies any other write, any Git change and any other build name,

@@ -109,7 +109,7 @@ export function PackStatusCard({
   showSettingsLink?: boolean
 }): ReactElement {
   if (loading) {
-    return <ViewerLoadingCard label={`Preparing Minecraft ${version} textures…`} />
+    return <ViewerLoadingCard label={`Preparing Minecraft ${version} textures`} />
   }
   return (
     <ViewerErrorCard

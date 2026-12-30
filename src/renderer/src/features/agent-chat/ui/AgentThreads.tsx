@@ -90,7 +90,7 @@ export function AgentThreads({
             leading={<Search aria-hidden />}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Search threads in ${buildLabel}…`}
+            placeholder={`Search threads in ${buildLabel}`}
             aria-label={`Search threads in ${buildLabel}`}
           />
           {sibling && (

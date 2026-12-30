@@ -54,7 +54,7 @@ export function Ready({
             <SettingsRow key={step} title={STEPS[step].label}>
               {!data ? (
                 checking ? (
-                  <StatusBadge state="running">Checking…</StatusBadge>
+                  <StatusBadge state="running">Checking</StatusBadge>
                 ) : (
                   <StatusBadge tone="neutral" icon={CircleDashed}>
                     Unknown

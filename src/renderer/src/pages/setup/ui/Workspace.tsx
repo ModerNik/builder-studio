@@ -56,7 +56,7 @@ export function Workspace({
               })
             }
           >
-            Browse…
+            Browse
           </Button>
         </span>
       </Field>
@@ -131,7 +131,7 @@ export function Workspace({
                     })
                   }
                 >
-                  Browse…
+                  Browse
                 </Button>
               </span>
             </Field>

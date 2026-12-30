@@ -94,7 +94,7 @@ export default function RefTileSection(): ReactElement {
               </Button>
               <Button variant="outline" size="sm">
                 <Trash2 aria-hidden />
-                Delete…
+                Delete
               </Button>
             </>
           )

@@ -63,7 +63,7 @@ function AddRefPopoverFrame({
               Cancel
             </Button>
             <Button type="submit" disabled={!canSubmit} loading={busy}>
-              {busy ? 'Adding…' : label}
+              {busy ? 'Adding' : label}
             </Button>
           </div>
         </form>
@@ -103,7 +103,7 @@ export function AddLinkPopover({ onAdd }: { onAdd: (ref: RefAdd) => Promise<void
           <Field label="Link URL" error={error ?? undefined}>
             <Input
               autoFocus
-              placeholder="https://…"
+              placeholder="https://example.com"
               value={url}
               aria-invalid={!!error}
               onChange={(e) => {
@@ -114,7 +114,7 @@ export function AddLinkPopover({ onAdd }: { onAdd: (ref: RefAdd) => Promise<void
           </Field>
           <Field label="Note" hint="Optional">
             <Input
-              placeholder="What to take from this link…"
+              placeholder="What to take from this link"
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
@@ -148,7 +148,7 @@ export function AddNotePopover({ onAdd }: { onAdd: (ref: RefAdd) => Promise<void
           <Textarea
             autoFocus
             rows={4}
-            placeholder="Palette idea, proportions, architectural detail…"
+            placeholder="Palette idea, proportions, architectural detail"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             onKeyDown={(e) => {

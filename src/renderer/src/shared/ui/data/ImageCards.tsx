@@ -334,7 +334,7 @@ export function RefTile({
         )}
       >
         <Skeleton className="aspect-[4/3] w-full rounded-none" />
-        <span className="truncate px-2.5 py-2 text-xs text-fg-muted">Adding {name}…</span>
+        <span className="truncate px-2.5 py-2 text-xs text-fg-muted">Adding {name}</span>
       </div>
     )
 
@@ -469,7 +469,7 @@ function RefNoteEditor({
       <Textarea
         ref={ref}
         aria-label={`Note for ${name}`}
-        placeholder="Add a note…"
+        placeholder="Add a note"
         value={text}
         rows={2}
         onChange={(e) => setText(e.target.value)}

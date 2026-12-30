@@ -63,7 +63,7 @@ export function SchematicFileField({
             loading={choosing}
             onClick={() => void choose()}
           >
-            {choosing ? 'Reading schematic…' : source ? 'Choose another file' : 'Choose schematic…'}
+            {choosing ? 'Reading schematic' : source ? 'Choose another file' : 'Choose schematic'}
           </Button>
           {optional && source && (
             <Button type="button" variant="ghost" disabled={choosing || disabled} onClick={clear}>
@@ -142,7 +142,7 @@ export function ImportSchematicDialog({
             {buildInfo ? (
               `Place the schematic as a part of this build using Minecraft Java ${target}.`
             ) : (
-              <LoadingText>Loading this build’s Minecraft target…</LoadingText>
+              <LoadingText>Loading this build’s Minecraft target</LoadingText>
             )}
           </DialogDescription>
         </DialogHeader>
@@ -240,7 +240,7 @@ function Placement({
         {preview ? (
           <div className="relative h-72 min-w-0 shrink-0 overflow-hidden rounded-lg border border-border-default bg-surface-viewer">
             {pack ? (
-              <Suspense fallback={<ViewerLoadingCard label="Loading the 3D view…" />}>
+              <Suspense fallback={<ViewerLoadingCard label="Loading the 3D view" />}>
                 <BuildViewer
                   src={preview.result.baseUrl}
                   pack={pack}
@@ -297,7 +297,7 @@ function Placement({
           loading={busy}
           onClick={() => void confirm()}
         >
-          {busy ? 'Importing…' : 'Import part'}
+          {busy ? 'Importing' : 'Import part'}
         </Button>
       </DialogFooter>
     </>

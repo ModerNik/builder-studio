@@ -270,7 +270,7 @@ function Export({ name, initialVersion }: { name: string; initialVersion?: strin
                       {exportDir || 'No destination folder configured'}
                     </div>
                     <Button variant="outline" disabled={busy} onClick={() => pickExportDir()}>
-                      Change…
+                      Change
                     </Button>
                   </div>
                   {!exportDir && (

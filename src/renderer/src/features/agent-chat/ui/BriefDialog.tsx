@@ -38,7 +38,7 @@ export function useBriefDialog(build: string): {
               value={brief?.text ?? ''}
               onChange={(e) => brief && setBriefOpen({ ...brief, text: e.target.value })}
               rows={12}
-              placeholder="What to build, for whom, size, style, references, must-haves…"
+              placeholder="What to build, for whom, size, style, references, must-haves"
             />
           </Field>
           <div>

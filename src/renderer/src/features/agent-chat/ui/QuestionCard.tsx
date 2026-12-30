@@ -122,7 +122,7 @@ export function QuestionCard({
   const field = {
     value: custom,
     'aria-label': current.options.length ? 'Custom answer' : current.question,
-    placeholder: current.options.length ? 'Or type your own answer…' : 'Type your answer…',
+    placeholder: current.options.length ? 'Or type your own answer' : 'Type your answer',
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       const value = e.target.value
       update({ picked: current.multiSelect || !value.trim() ? picked : [], custom: value })

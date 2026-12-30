@@ -111,12 +111,12 @@ export default function FeedbackAlerts(): ReactElement {
         <Grid min="16rem">
           <Cell label="Plain confirm">
             <Button size="sm" variant="destructive" onClick={() => setConfirm('plain')}>
-              Delete selected version…
+              Delete selected version
             </Button>
           </Cell>
           <Cell label="Typed-name confirm">
             <Button size="sm" variant="destructive" onClick={() => setConfirm('typed')}>
-              Delete build…
+              Delete build
             </Button>
           </Cell>
         </Grid>

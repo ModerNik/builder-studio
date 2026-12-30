@@ -326,7 +326,7 @@ function Log({ name }: { name: string }): ReactElement {
                   Copy my edit
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => setAsk('reload')}>
-                  Reload file…
+                  Reload file
                 </Button>
               </>
             }
@@ -471,7 +471,7 @@ function Log({ name }: { name: string }): ReactElement {
                 Cancel
               </Button>
               <Button onClick={() => void save()} disabled={!dirty} loading={saving}>
-                {saving ? 'Saving…' : 'Save'}
+                {saving ? 'Saving' : 'Save'}
               </Button>
             </>
           ) : (
@@ -479,7 +479,7 @@ function Log({ name }: { name: string }): ReactElement {
               {hasContent && (
                 <Input
                   aria-label="Search design log"
-                  placeholder="Search log…"
+                  placeholder="Search log"
                   leading={<Search aria-hidden />}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
