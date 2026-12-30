@@ -9,7 +9,7 @@ export const useDetected = (): UseQueryResult<Detected> =>
 export const jarHint = (version: string, found: string | undefined): string =>
   found
     ? `Found on this PC: ${found}`
-    : `Not found on this PC. Start Minecraft ${version} once in your launcher, or choose the jar: .minecraft\\versions\\${version}\\${version}.jar, or under ModrinthApp\\meta\\versions for the Modrinth App.`
+    : `Start Minecraft ${version} once and it shows up here. Or look in .minecraft\\versions, or ModrinthApp\\meta\\versions.`
 
 export const useInstallations = (
   enabled = true

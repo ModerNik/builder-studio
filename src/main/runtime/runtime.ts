@@ -13,7 +13,7 @@ import type {
   RuntimeState,
   Settings
 } from '@shared/api'
-import { ENGINE_OUTDATED } from '@shared/availability'
+import { ENGINE_OUTDATED, NO_CLIENT_JAR } from '@shared/availability'
 import { DEFAULT_MINECRAFT_VERSION, MINECRAFT_VERSIONS } from '@shared/minecraft'
 import { runtimeEnv } from '../app/locations'
 import { killTree } from '../engine/kill-tree'
@@ -454,33 +454,27 @@ export async function engineCheck(
 
 /** Why no texture pack came out of the client jar, in words the settings can show. */
 function jarProblem(s: Settings, version: string): string {
-  if (!s.jar)
-    return `No Minecraft ${version} client jar was found. Choose one to see block textures in the 3D view.`
+  if (!s.jar) return `${NO_CLIENT_JAR} ${version} jar to see blocks with their textures.`
   const file = statSync(s.jar, { throwIfNoEntry: false })
-  if (!file)
-    return `Nothing is at the Minecraft ${version} client jar path. Check it, or clear it to use what Builder Studio finds.`
-  if (file.isDirectory())
-    return `The Minecraft ${version} client jar path is a folder, not a jar. Choose the .jar file, or clear the path to use what Builder Studio finds.`
+  if (!file) return `This file isn’t there anymore. Pick your Minecraft ${version} jar again.`
+  if (file.isDirectory()) return `This is a folder. Pick the Minecraft ${version} jar file instead.`
   const type = extname(s.jar).toLowerCase()
   if (type !== '.jar') {
     const jar = `${basename(s.jar, extname(s.jar))}.jar`
-    const next = existsSync(join(dirname(s.jar), jar))
-      ? `Choose ${jar} from the same folder.`
-      : `Choose the file that ends in .jar.`
-    return `The Minecraft ${version} client jar path points to ${type ? `a ${type}` : 'another'} file. ${next}`
+    return existsSync(join(dirname(s.jar), jar))
+      ? `Almost! Pick ${jar}, right next to this file.`
+      : `This isn’t the game file. Pick the one that ends in .jar.`
   }
   if (isAbsolute(s.python) && !existsSync(s.python))
-    return 'The build engine reads textures from the client jar, and it isn’t installed. Install it in Build tools.'
-  return `Builder Studio couldn’t read textures from the Minecraft ${version} client jar. It may be damaged or not a game jar.`
+    return 'Install the build engine in Build tools first. It prepares the textures.'
+  return `This jar couldn’t be opened. Try another Minecraft ${version} jar.`
 }
 
 /** The first line of a failure is for the user, the rest for the diagnostics report. */
 export async function packCheck(s: Settings, env = runtimeEnv(s)): Promise<string> {
   const version = s.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION
   if (!existsSync(s.pack) && s.minecraftFiles?.[version]?.pack)
-    throw new Error(
-      `Nothing is at the Minecraft ${version} texture pack path. Check it, or clear it to use the client jar.`
-    )
+    throw new Error(`This texture pack isn’t there anymore. Pick it again, or leave this empty.`)
   if (!existsSync(s.pack))
     await command(
       s.python,
@@ -506,8 +500,8 @@ export async function packCheck(s: Settings, env = runtimeEnv(s)): Promise<strin
   ).catch((e) => {
     const built = dirname(s.pack) === join(s.cache, 'packs')
     const problem = built
-      ? `The Minecraft ${version} client jar has no usable block textures. Choose the game’s own jar, not a mod or loader jar.`
-      : `The Minecraft ${version} texture pack can’t be used. Choose a resource pack ZIP with block textures.`
+      ? `This jar has no block textures. Pick the Minecraft ${version} game jar, not a mod.`
+      : `This texture pack has no block textures. Try another ZIP.`
     throw new Error(`${problem}\n${e}`)
   })
   return s.pack

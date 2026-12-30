@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware'
 import type { Availability, Repair, Requirement, RuntimeAction } from '@shared/api'
-import { isEngineOutdated } from '@shared/availability'
+import { isEngineOutdated, NO_CLIENT_JAR } from '@shared/availability'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 
 export const SECTIONS = [
@@ -51,7 +51,7 @@ export const ISSUES: Record<Issue, IssueInfo> = {
   },
   pack: {
     name: '3D view textures (optional)',
-    why: 'Add game files to see blocks textured in the 3D view. Builds still work without them.',
+    why: 'Add your Minecraft files to see blocks with their textures.',
     effect: 'The 3D view has no textures',
     action: 'Set up',
     section: 'minecraft'
@@ -110,12 +110,16 @@ export function packProblem(availability: Availability | undefined): string | un
   return pack && !pack.ok ? errorMessage(pack.detail.split('\n', 1)[0]) : undefined
 }
 
-/** The issue's texts; missing textures say what the check found, and an installed engine from another app version reads as an update. */
+// without the build engine no file works, so the file is not to blame
+const pickedFileFailed = (availability: Availability | undefined): boolean =>
+  !!availability?.requirements.engine?.ok && !packProblem(availability)?.startsWith(NO_CLIENT_JAR)
+
+/** The issue's texts; a picked game file that failed is named, and an installed engine from another app version reads as an update. */
 export const issueInfo = (id: Issue, availability: Availability | undefined): IssueInfo =>
   id === 'engine' && isEngineOutdated(availability?.requirements.engine)
     ? ENGINE_UPDATE
-    : id === 'pack'
-      ? { ...ISSUES.pack, why: packProblem(availability) ?? ISSUES.pack.why }
+    : id === 'pack' && pickedFileFailed(availability)
+      ? { ...ISSUES.pack, why: 'The game file you picked didn’t work. Let’s try another one.' }
       : ISSUES[id]
 
 export function missingIssues(availability: Availability | undefined): Issue[] {

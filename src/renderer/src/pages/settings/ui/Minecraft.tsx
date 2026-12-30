@@ -337,7 +337,7 @@ export function Minecraft({ settings }: { settings: Settings }): ReactElement {
                 saved={savedJar}
                 detected={auto}
                 settings={settings}
-                hint={`${isTarget ? 'Block textures in the 3D view and previews come from this file.' : `Only for builds that target Minecraft ${version}.`} ${jarHint(version, auto)}`}
+                hint={`${isTarget ? 'Gives blocks their textures.' : `Only for builds that target Minecraft ${version}.`} ${jarHint(version, auto)}`}
                 problem={broken === 'jar' ? problem : undefined}
                 issue={isTarget && !savedPack ? 'pack' : undefined}
               />

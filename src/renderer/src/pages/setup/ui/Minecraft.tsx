@@ -147,7 +147,7 @@ export function Minecraft({ form, patch, act, save }: StepProps): ReactElement {
           {unchecked
             ? 'Press Check textures to test these files.'
             : problem
-              ? `${problem} You can also continue and set this up later.`
+              ? `${problem} You can also do this later.`
               : `Minecraft ${version} textures are ready.`}
         </InlineNotice>
       )}
