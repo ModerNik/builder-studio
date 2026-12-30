@@ -117,7 +117,8 @@ export function problemOf({
 
 const nameIn = (path: string): string | undefined => /_((?:pictures|3d)\/[^/]+)$/.exec(path)?.[1]
 
-/** The chosen pictures for another version: the same views of it. Those it doesn't have stay as they are. */
+/** The chosen pictures for another version: the same views of it, and the person's own. An automatic view it
+ *  doesn't have is left out, as it would show the wrong version. */
 export function picturesFor(
   chosen: readonly string[],
   version: string,
@@ -129,7 +130,7 @@ export function picturesFor(
     const same = here.get(nameIn(path))
     if (same) return [same]
     // one of this version that is not in its folder any more was deleted
-    return path === `${stem}_${nameIn(path)}` ? [] : [path]
+    return nameIn(path)?.startsWith('3d/') || path.startsWith(`${stem}_pictures/`) ? [] : [path]
   })
   return [...new Set(next)]
 }

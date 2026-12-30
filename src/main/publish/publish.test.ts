@@ -192,7 +192,7 @@ describe('sign-in', () => {
       return undefined
     }
     await signIn()
-    expect(opened).toEqual([`${site.origin}/device?user_code=WXYZ-2345`])
+    expect(opened).toEqual([`${site.origin}/device?user_code=WXYZ2345`])
     expect(waits).toEqual([1000, 1000, 6000])
     expect(states.find((s) => s.signIn?.status === 'waiting')?.signIn?.code).toBe('WXYZ-2345')
     expect(account.state).toMatchObject({ signedIn: true, account: { username: 'mason' } })
@@ -365,6 +365,41 @@ describe('publishing', () => {
     }
   )
 
+  it.each([
+    ['new', 'retry'],
+    ['new', 'start'],
+    ['update', 'retry'],
+    ['update', 'start']
+  ])(
+    'makes no second page when the site went away after a %s was sent in (%s)',
+    async (kind, how) => {
+      if (kind === 'update') {
+        publisher.start(input)
+        await ended()
+      }
+      const page = kind === 'update' ? only().id : undefined
+      let sent = false
+      site.fault = (call) => {
+        if (sent) return 'drop'
+        sent = call.endsWith('/publish')
+        return sent ? 'drop-answer' : undefined
+      }
+      publisher.start(input)
+      expect((await ended('failed')).problem).toEqual({ kind: 'offline' })
+      const { id } = only()
+      if (page) expect(id).toBe(page)
+
+      site.fault = () => undefined
+      site.calls = []
+      if (how === 'retry') publisher.retry('citadel')
+      else publisher.start(input)
+      expect((await ended()).result?.id).toBe(id)
+      expect(only().id).toBe(id)
+      expect(readRecord(root, 'citadel')).toMatchObject({ site: { id }, draft: null })
+      if (how === 'retry') expect(site.calls.filter((c) => c.includes('/files/'))).toEqual([])
+    }
+  )
+
   it('stops, deletes the draft and keeps the form', async () => {
     const gate = Promise.withResolvers<void>()
     exportFile.mockImplementationOnce(async (_a, _b, ...rest) => {
@@ -386,6 +421,7 @@ describe('publishing', () => {
     ['account_blocked', { kind: 'blocked' }],
     ['username_required', { kind: 'username' }],
     ['signed_out', { kind: 'signed-out' }],
+    ['rate_limited', { kind: 'busy' }],
     ['invalid_field', { kind: 'other', message: 'The site says invalid_field' }]
   ])('explains %s', async (code, problem) => {
     site.fault = (call) => (call === 'POST /api/v1/builds' ? { status: 403, code } : undefined)

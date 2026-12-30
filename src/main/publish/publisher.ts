@@ -46,6 +46,8 @@ interface Upload {
   settled: Promise<void>
 }
 
+type Landed = NonNullable<PublishRun['result']>
+
 class Problem extends Error {
   constructor(readonly problem: PublishProblem) {
     super(problem.kind)
@@ -100,7 +102,13 @@ export class Publisher {
   retry(build: string): void {
     const upload = this.uploads.get(build)
     if (upload?.run.state !== 'failed' || upload.workspace !== this.deps.workspace()) return
-    const fresh = { state: 'running', stage: 'files', done: 0, total: 0 } as const
+    const fresh = {
+      state: 'running',
+      stage: 'files',
+      done: 0,
+      total: 0,
+      started: Date.now()
+    } as const
     const run = { ...upload.run, ...fresh, problem: undefined, ended: undefined }
     this.launch({ ...upload, run, abort: new AbortController() })
   }
@@ -158,7 +166,7 @@ export class Publisher {
       if (problem.kind !== 'gone')
         throw new Error(problem.kind === 'other' ? problem.message : messageOf(e), { cause: e })
     }
-    writeRecord(workspace, build, { site: null })
+    writeRecord(workspace, build, { site: null, draft: null })
     this.uploads.delete(build)
     this.deps.changed(build)
     void this.deps.refreshSite()
@@ -191,13 +199,14 @@ export class Publisher {
     this.emit(upload)
   }
 
-  private async upload(upload: Upload): Promise<NonNullable<PublishRun['result']>> {
+  private async upload(upload: Upload): Promise<Landed> {
     const { client } = this.deps
-    const { input, workspace, files, run } = upload
+    const { input, workspace, files } = upload
     const { signal } = upload.abort
     const formats = supportedExportFormats(input.minecraftVersion)
     this.stage(upload, 'files', formats.length)
     const draft = await this.openDraft(upload)
+    if (draft.status !== 'draft') return this.landed(upload, draft)
 
     const { limits } = this.deps.site().features ?? {}
     for (const format of formats) {
@@ -231,13 +240,18 @@ export class Publisher {
 
     signal.throwIfAborted()
     this.stage(upload, 'finish', 0)
-    const before = readRecord(workspace, input.build).site
-    const answer = await this.finish(draft.id, before?.id ?? draft.id, keys, files, signal)
+    const { site } = readRecord(workspace, input.build)
+    const answer = await this.finish(draft.id, site?.id ?? draft.id, keys, files, signal)
+    return this.landed(upload, answer)
+  }
+
+  /** The site has the build: from now on that is the build's page. */
+  private landed({ run, input, workspace }: Upload, answer: SiteBuild): Landed {
     const site = {
       id: answer.id,
       version: posix.basename(run.version, '.litematic'),
       at: new Date().toISOString(),
-      by: this.deps.site().account?.username ?? before?.by ?? null,
+      by: this.deps.site().account?.username ?? readRecord(workspace, input.build).site?.by ?? null,
       sent: textsFrom(answer),
       ...stateFrom(answer)
     }
@@ -246,11 +260,14 @@ export class Publisher {
     return { id: site.id, ...stateFrom(answer), version: site.version, at: site.at }
   }
 
-  /** Continues the draft an earlier upload left behind, or makes a new one. */
-  private async openDraft({ input, workspace, requestId, abort }: Upload): Promise<SiteBuild> {
+  /** Continues the draft an earlier upload left behind, or makes a new one. The answer is no longer a draft when
+   *  this upload was already sent in and only the site's answer got lost. */
+  private async openDraft(upload: Upload): Promise<SiteBuild> {
+    const { input, workspace, requestId, abort } = upload
     const { client } = this.deps
     const { signal } = abort
-    const { draft, site } = readRecord(workspace, input.build)
+    const { draft, site: known } = readRecord(workspace, input.build)
+    let site = known && { id: known.id }
     const fields: BuildFields = {
       ...textsOf(input.form),
       title: input.form.title.trim(),
@@ -262,6 +279,7 @@ export class Publisher {
         const left = await client.build(draft, { signal, retry: true })
         if (left.status === 'draft' && (left.replaces ?? null) === (site?.id ?? null))
           return await client.change(draft, fields, signal)
+        if (left.status !== 'draft' && !site) site = this.landed(upload, left)
       } catch (e) {
         if (!(e instanceof SiteError) || !['not_found', 'wrong_status'].includes(e.code)) throw e
       }
@@ -370,7 +388,8 @@ const PROBLEMS: Record<
   feature_disabled: 'paused',
   account_blocked: 'blocked',
   username_required: 'username',
-  rate_limited: 'busy'
+  rate_limited: 'busy',
+  server_error: 'busy'
 }
 
 const sha256 = (data: Bytes): string => createHash('sha256').update(data).digest('hex')

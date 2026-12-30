@@ -138,6 +138,7 @@ it('takes the same pictures of another version, and forgets deleted ones', () =>
     picturesFor(
       [
         'builds/keep/out/v1_3d/iso_se.png',
+        'builds/keep/out/v1_3d/iso_sw.png',
         'builds/keep/out/v1_pictures/tower.png',
         'builds/keep/out/v2_pictures/deleted.png',
         'builds/keep/out/v2_pictures/front.png'

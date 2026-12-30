@@ -46,12 +46,6 @@ interface Frame {
   footer: ReactNode
 }
 
-const Site = ({ href, children }: { href: string; children: ReactNode }): ReactElement => (
-  <a href={href} target="_blank" rel="noreferrer">
-    <ExternalLink aria-hidden /> {children}
-  </a>
-)
-
 const longDate = (iso: string): string =>
   new Intl.DateTimeFormat(undefined, { dateStyle: 'long' }).format(new Date(iso))
 
@@ -158,10 +152,10 @@ function ProblemAlert({
       {children}
     </Button>
   )
-  const account = (label: string): ReactElement => (
-    <Button asChild size="sm" variant="outline">
-      <Site href={`${origin}/account`}>{label}</Site>
-    </Button>
+  const account = (label: string, path: string): ReactElement => (
+    <ViewOnSite url={origin + path} size="sm">
+      {label}
+    </ViewOnSite>
   )
   switch (problem.kind) {
     case 'offline':
@@ -192,7 +186,11 @@ function ProblemAlert({
       )
     case 'space':
       return (
-        <Alert tone="warning" title="Not enough space" action={account('Your builds')}>
+        <Alert
+          tone="warning"
+          title="Not enough space"
+          action={account('Your builds', '/account/builds')}
+        >
           This build needs {fileSize(problem.needed)}, but you have {fileSize(problem.left)} left.
           Remove an old build or use fewer pictures.
         </Alert>
@@ -205,7 +203,11 @@ function ProblemAlert({
       )
     case 'username':
       return (
-        <Alert tone="warning" title="Choose a username first" action={account('Choose username')}>
+        <Alert
+          tone="warning"
+          title="Choose a username first"
+          action={account('Choose username', '/account')}
+        >
           People will see it next to your builds.
         </Alert>
       )
@@ -524,13 +526,15 @@ function LinkBox({ url }: { url: string }): ReactElement {
 const ViewOnSite = ({
   url,
   primary,
+  size,
   children = 'View on site'
 }: {
   url: string
   primary?: boolean
+  size?: 'sm'
   children?: ReactNode
 }): ReactElement => (
-  <Button asChild variant={primary ? 'primary' : 'outline'}>
+  <Button asChild size={size} variant={primary ? 'primary' : 'outline'}>
     <a href={url} target="_blank" rel="noreferrer" autoFocus={primary}>
       <ExternalLink aria-hidden /> {children}
     </a>

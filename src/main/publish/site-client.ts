@@ -27,6 +27,10 @@ export class SiteError extends Error {
   }
 }
 
+/** Worth asking again: it says nothing about the request itself. */
+export const isPassing = (e: SiteError): boolean =>
+  ['offline', 'server_error', 'rate_limited'].includes(e.code)
+
 const DeviceCodeSchema = z.object({
   device_code: z.string(),
   user_code: z.string(),
@@ -133,7 +137,7 @@ export class SiteClient {
   async build(id: string, options: Call = {}): Promise<SiteBuild> {
     return this.call(SiteBuildSchema, 'GET', this.path(id), options)
   }
-  /** The same `requestId` returns the same draft, so this can be repeated. */
+  /** The same `requestId` returns the same build, also after it was sent in, so this can be repeated. */
   async create(
     fields: BuildFields & { requestId: string; replaces?: string },
     signal: AbortSignal
@@ -204,7 +208,7 @@ export class SiteClient {
       } catch (e) {
         signal?.throwIfAborted()
         if (!retry || !(e instanceof SiteError) || attempt >= PAUSES_MS.length) throw e
-        if (e.code !== 'offline' && e.code !== 'rate_limited') throw e
+        if (!isPassing(e)) throw e
         const pause = Math.max(PAUSES_MS[attempt], e.retryAfter ?? 0)
         if (pause > LONGEST_PAUSE_MS) throw e
         await (this.deps.wait ?? pauseFor)(pause, signal)
@@ -249,7 +253,12 @@ export class SiteClient {
     }
     if (res.ok) return body
     if (res.status >= 500)
-      throw new SiteError('offline', `The site answered with error ${res.status}.`, retryAfter(res))
+      // only a 500 comes from the site itself; the others mean that nothing answers behind the address
+      throw new SiteError(
+        res.status === 500 ? 'server_error' : 'offline',
+        `The site answered with error ${res.status}.`,
+        retryAfter(res)
+      )
     const error = ErrorSchema.safeParse(body)
     const code = error.success ? error.data.code : res.status === 401 ? 'signed_out' : 'unexpected'
     if (code === 'signed_out' && token) this.deps.signedOut?.(token)

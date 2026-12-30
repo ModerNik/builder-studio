@@ -42,6 +42,12 @@ function TagInput({
   const open = focused && !closed && rows.length > 0
 
   const change = (next: string): void => {
+    if (next.includes(',')) {
+      // a pasted list: what can't be a tag stays in the field
+      const parts = next.split(',').map(toTag).filter(Boolean)
+      onTagsChange([...new Set([...tags, ...parts.filter(isTag)])].slice(0, max))
+      next = parts.filter((t) => !isTag(t)).join(', ')
+    }
     onTextChange(next)
     setAt(-1)
     setClosed(false)
@@ -99,7 +105,9 @@ function TagInput({
               } else if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
                 e.preventDefault()
                 const step = e.key === 'ArrowDown' ? 1 : -1
-                setAt(at < 0 && step < 0 ? rows.length - 1 : (at + step + rows.length) % rows.length)
+                setAt(
+                  at < 0 && step < 0 ? rows.length - 1 : (at + step + rows.length) % rows.length
+                )
               } else if (open && e.key === 'Escape') {
                 // closes the list, not the dialog around the field
                 e.stopPropagation()

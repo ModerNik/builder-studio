@@ -1,9 +1,12 @@
 import type { SiteAccount, SiteFeatures, SiteState } from '@shared/api'
-import { SiteClient, SiteError, type SiteClientDeps } from './site-client'
+import { SiteClient, SiteError, isPassing, type SiteClientDeps } from './site-client'
 import type { TokenStore } from './token-store'
 
 const FRESH_MS = 3 * 60_000
 const RETRY_MS = 30_000
+
+/** As the website's page shows it. */
+const readable = (code: string): string => code.replace(/^(\w{4})(\w{4})$/, '$1-$2')
 
 export interface AccountDeps {
   origin: string
@@ -108,7 +111,7 @@ export class AccountService {
       const expires = Date.now() + device.expires_in * 1000
       signal.throwIfAborted()
       this.address = address
-      this.setSignIn({ status: 'waiting', code: device.user_code, expires })
+      this.setSignIn({ status: 'waiting', code: readable(device.user_code), expires })
       await this.deps.open(address)
       let interval = device.interval
       for (;;) {
@@ -128,7 +131,7 @@ export class AccountService {
           if (e.code === 'slow_down') interval += 5
           else if (e.code === 'expired_token') return this.setSignIn({ status: 'expired' })
           else if (e.code === 'access_denied') return this.setSignIn({ status: 'denied' })
-          else if (!['authorization_pending', 'offline', 'rate_limited'].includes(e.code)) throw e
+          else if (e.code !== 'authorization_pending' && !isPassing(e)) throw e
         }
         if (Date.now() >= expires) return this.setSignIn({ status: 'expired' })
       }

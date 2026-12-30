@@ -134,9 +134,9 @@ export async function startFakeSite(port = 0): Promise<FakeSite> {
     if (path === '/api/auth/device/code')
       return {
         device_code: 'device',
-        user_code: 'WXYZ-2345',
+        user_code: 'WXYZ2345',
         verification_uri: `${site.origin}/device`,
-        verification_uri_complete: site.signInAddress('WXYZ-2345'),
+        verification_uri_complete: site.signInAddress('WXYZ2345'),
         interval: 1
       }
     if (path === '/api/auth/device/token') {
@@ -212,7 +212,7 @@ export async function startFakeSite(port = 0): Promise<FakeSite> {
         build.files = build.files.filter((f) => f.format !== name)
         build.files.push({ format: name, size: body.length, sha256 })
       } else if (!build.images.some((i) => i.key === name)) {
-        if (build.images.length >= 10) throw new Refusal(400, 'invalid_field')
+        if (build.images.length >= 20) throw new Refusal(400, 'invalid_field')
         build.images.push({ key: name, size: body.length })
       }
       return view(build)

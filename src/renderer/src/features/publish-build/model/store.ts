@@ -13,9 +13,20 @@ interface PublishStore {
 
 export const usePublish = create<PublishStore>(() => ({ target: null, runs: {}, seen: {} }))
 
-export const openPublish = (build: string, version?: string): void =>
+let opener: HTMLElement | null = null
+export const openPublish = (build: string, version?: string): void => {
+  // a menu is gone by the time the dialog closes, so the focus goes back to the button that opened the menu
+  const from = document.activeElement
+  const menu = from?.closest('[role=menu]')
+  opener = menu
+    ? document.getElementById(menu.getAttribute('aria-labelledby') ?? '')
+    : (from as HTMLElement | null)
   usePublish.setState({ target: { build, version } })
-export const closePublish = (): void => usePublish.setState({ target: null })
+}
+export const closePublish = (): void => {
+  usePublish.setState({ target: null })
+  window.setTimeout(() => document.activeElement === document.body && opener?.focus())
+}
 
 /** The result of the build's last upload has been read: the dialog goes back to the form or the published build. */
 export const markSeen = (build: string): void =>

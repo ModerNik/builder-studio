@@ -73,7 +73,7 @@ export function Account(): ReactElement {
           }
         >
           <Button asChild variant="outline">
-            <a href={`${origin}/account`} target="_blank" rel="noreferrer">
+            <a href={`${origin}/account/builds`} target="_blank" rel="noreferrer">
               <ExternalLink aria-hidden /> Your builds
             </a>
           </Button>
