@@ -106,10 +106,10 @@ export const useStudioSettings = create<StudioSettingsStore>()(
       partialize: (s) => ({ settings: s.settings }),
       merge: (persisted, current) => {
         const stored = (persisted as { settings?: Partial<StudioSettings> } | undefined)?.settings
-        return {
-          ...current,
-          settings: { ...defaultStudioSettings(), ...(stored ?? {}) }
-        }
+        const settings = { ...defaultStudioSettings(), ...stored }
+        // a named preset always shows its current look, not the one saved by an older version
+        if (settings.preset !== 'custom') Object.assign(settings, getPreset(settings.preset).look)
+        return { ...current, settings }
       }
     }
   )
