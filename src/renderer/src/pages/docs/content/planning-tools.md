@@ -16,7 +16,8 @@ Open **Location** and **Refs** from a build's screen tabs (`Ctrl 4`, `Ctrl 5`). 
    - **Place build** _(once a `.litematic` draft exists)_: previews your 3D build directly on the terrain; move it with the X/Y/Z arrows (X and Z in 2D) or the arrow keys, press **Ground** to set it on the terrain, rotate in 90° steps (`R`), and slice the build layer-by-layer with the right-side layer slider (`[` / `]`).
 4. In the **Nether**, the bedrock roof and everything above it are hidden so you can see the caverns. Turn on **Bedrock roof and above** (the brick wall in the map toolbar) to show them, for example to place a build on the roof; the ground height then follows the roof.
 5. Turn on **Lock position** (the padlock in the map toolbar) to hold the area or build in place: the handles disappear, and the position fields, arrow keys and rotation do nothing until you unlock it.
-6. Click **Save location** to write `builds/<name>/data/terrain.npz` + `data/site.json` and update `ORIGIN` in `build.py`.
+6. Click **Render in this world** (the camera in the map toolbar) to open Render Studio with the placed build standing in the world: the terrain within the margin (up to 96 blocks) around it, the build turned as placed. It shows the draft as saved, without unsaved hand edits.
+7. Click **Save location** to write `builds/<name>/data/terrain.npz` + `data/site.json` and update `ORIGIN` in `build.py`.
 
 Or ask the assistant to place the build: it can list your worlds, read the ground heights and save the location for you.
 

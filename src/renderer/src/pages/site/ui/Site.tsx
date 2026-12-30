@@ -3,6 +3,7 @@ import { useNavigate, useParams } from '@tanstack/react-router'
 import {
   ArrowDownToLine,
   BrickWall,
+  Camera,
   Compass,
   FolderOpen,
   Globe,
@@ -25,6 +26,7 @@ import { ViewerToolbar, ViewerToolbarSeparator } from '@/entities/viewer/ui/View
 import { boxDimensions, formatOriginLine, normalizeBox } from '@/entities/world-map/model/placement'
 import type { Box2D, CameraMode, PlacementMode, Vec3 } from '@/entities/world-map/model/types'
 import { WorldMapViewport } from '@/entities/world-map/ui/WorldMapViewport'
+import { openRenderStudio } from '@/features/render-studio/model/store'
 import { buildUrl } from '@/shared/lib/urls'
 import { CopyButton } from '@/shared/ui/common/CopyButton'
 import { Tip } from '@/shared/ui/common/Tip'
@@ -111,6 +113,18 @@ function Location({ name }: { name: string }): ReactElement {
   const topLayer = Math.max(loc.buildHeight - 1, 0)
 
   const groundBadge = loc.groundStats ? `Y ${loc.groundStats.min}–${loc.groundStats.max}` : null
+
+  const renderInWorld = (): void => {
+    if (!loc.source || !loc.activeVersionPath) return
+    openRenderStudio({
+      build: name,
+      versionPath: loc.activeVersionPath,
+      initialView: loc.cameraMode === 'top' ? 'top' : 'iso_se',
+      initialProjection: loc.cameraMode === '3d' ? 'perspective' : 'isometric',
+      initialClipY: loc.clipY,
+      world: { source: loc.source, origin: loc.origin, rotation: loc.rotation, margin: loc.margin }
+    })
+  }
 
   const updateOriginAxis = (idx: 0 | 1 | 2, val: number | null): void => {
     if (val === null || !Number.isFinite(val)) return
@@ -587,6 +601,20 @@ function Location({ name }: { name: string }): ReactElement {
                 {loc.locked ? <Lock /> : <LockOpen />}
               </Toggle>
             </Tip>
+
+            {buildSrc && loc.source && (
+              <>
+                <ViewerToolbarSeparator />
+                <IconButton
+                  size="icon-sm"
+                  variant="ghost"
+                  label="Render in this world"
+                  onClick={renderInWorld}
+                >
+                  <Camera />
+                </IconButton>
+              </>
+            )}
           </ViewerToolbar>
 
           {loc.mode === 'build' && buildSrc && loc.buildHeight > 1 && (

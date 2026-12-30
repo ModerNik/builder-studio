@@ -33,6 +33,7 @@ import {
 import { ViewerOverlay, ViewerStatusToast } from '@/entities/viewer/ui/ViewerOverlay'
 import { errorMessage } from '@/shared/ui/feedback/errors'
 import { NO_SHADER_PACK, readShaderPack, type ShaderPackStatus } from '../model/shader-packs'
+import { composeWorldScene, type StudioWorld } from '../model/world-scene'
 import './render-studio.css'
 
 export interface CaptureSheetOptions {
@@ -105,6 +106,8 @@ export const RenderStage = forwardRef<
     clipY: number | null
     initialView?: StudioCameraPreset
     initialCamera?: CameraState
+    /** Stage the build in this world. */
+    world?: StudioWorld
     /** A shader pack draws the stage. */
     packed: boolean
     onShaderPack: (status: ShaderPackStatus) => void
@@ -129,6 +132,7 @@ export const RenderStage = forwardRef<
     clipY,
     initialView = 'iso_se',
     initialCamera,
+    world,
     packed,
     onShaderPack,
     onShaderPackFallback,
@@ -293,7 +297,8 @@ export const RenderStage = forwardRef<
     }
   }, [packUrl, rendererEpoch])
 
-  const activeEdits = settings.includeEdits ? edits : EMPTY_EDITS
+  // the Location tab places the file as saved, so a world scene shows it the same way
+  const activeEdits = settings.includeEdits && !world ? edits : EMPTY_EDITS
   useEffect(() => {
     const renderer = rendererRef.current
     if (!ready || !renderer || !sourceUrl) return
@@ -302,7 +307,7 @@ export const RenderStage = forwardRef<
     setLoaded(0)
     setSheetPreviewUrl(null)
     setLoadError('')
-    setLoadingLabel('Preparing cinematic scene')
+    setLoadingLabel(world ? 'Reading the world around the build' : 'Preparing cinematic scene')
     void (async () => {
       const res = await fetch(sourceUrl, { signal: ac.signal })
       if (!res.ok) throw new Error(`Could not load schematic (${res.status})`)
@@ -313,7 +318,8 @@ export const RenderStage = forwardRef<
         onProgress: (frac) =>
           !stale && setLoadingLabel(`Meshing build, ${Math.round(frac * 100)}%`),
         stale: () => stale,
-        signal: ac.signal
+        signal: ac.signal,
+        place: world && ((build, signal) => composeWorldScene(build, world, signal))
       })
       if (!ok || stale) return
       const cur = latest.current
@@ -341,7 +347,7 @@ export const RenderStage = forwardRef<
       stale = true
       ac.abort()
     }
-  }, [ready, sourceUrl, activeEdits])
+  }, [ready, sourceUrl, activeEdits, world])
 
   useEffect(() => {
     const renderer = rendererRef.current
