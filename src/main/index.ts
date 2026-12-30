@@ -53,6 +53,8 @@ import { registerVariants } from './ipc/variants'
 import { registerRefs } from './ipc/refs'
 import { registerEditor } from './ipc/editor'
 import { registerRender } from './ipc/render'
+import { createPublishServices, registerPublish } from './ipc/publish'
+import { website } from './publish/record'
 import { perfMark } from './app/perf'
 
 perfMark('main-entry')
@@ -62,6 +64,7 @@ registerSchemes()
 if (!app.isPackaged && !process.env['VITEST']) {
   setDevBaseUserData(app.getPath('userData'))
   loadDevEnv(app.getAppPath())
+  if (process.env['BS_SITE_URL']) website.origin = new URL(process.env['BS_SITE_URL']).origin
 }
 
 // BS_USER_DATA=out/test-profile runs on an isolated profile (cookies, cache, local writes) while inheriting
@@ -259,9 +262,15 @@ const variants = new VariantService(
   () => getSettings().variantCap
 )
 
+const publishing = createPublishServices(broadcast, (build) => {
+  void projects.notifyBuild(resolved().workspace, build, ['summary'])
+})
+
 const servicesIdle = (): void => {
   workspaceReady()
   if (state.buildOperations) throw new Error('Wait for the build change in progress to finish')
+  if (publishing.publisher.busy())
+    throw new Error('Wait for the build to finish publishing, or stop it first')
   if (
     jobs.list().some((j) => j.state === 'running') ||
     agent.busy() ||
@@ -533,6 +542,8 @@ const trash = (p: string): Promise<void> => shell.trashItem(p)
 const idle = (build: string): void => {
   if (jobs.list().some((j) => j.state === 'running' && j.spec.build === build))
     throw new Error(`a job is running on ${build}`)
+  if (publishing.publisher.busy(build))
+    throw new Error(`Wait for ${build} to finish publishing, or stop it first`)
 }
 /** Nothing works on this build; other builds don't matter. */
 const buildIdle = (build: string): void => {
@@ -573,7 +584,8 @@ const ctx = {
   saveSettings,
   idle,
   trash,
-  worlds
+  worlds,
+  publishing
 }
 export type IpcContext = typeof ctx
 
@@ -587,7 +599,8 @@ function registerIpc(): void {
     registerVariants,
     registerRefs,
     registerEditor,
-    registerRender
+    registerRender,
+    registerPublish
   ])
     register(ctx, handle)
 }
@@ -710,6 +723,7 @@ app.whenReady().then(() => {
   state.win?.on('ready-to-show', () => void projects.watch(resolved().workspace))
   const mcp = startMcp(toolDeps, () => agentResources(resolved()).instructions)
   startUpdater((s) => broadcast('updater:state', s))
+  void publishing.account.refresh()
   // a minute in, so it never competes with startup; development shares the installed app's folders
   if (app.isPackaged) setTimeout(() => void reclaimDisk(), 60_000)
   app.on('will-quit', () => {
@@ -727,6 +741,7 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   jobs.dispose()
+  publishing.publisher.dispose()
   disposeBridges()
   disposeWorldPool()
   void projects.dispose()

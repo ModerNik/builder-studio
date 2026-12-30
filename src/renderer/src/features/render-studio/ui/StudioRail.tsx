@@ -6,6 +6,7 @@ import {
   Download,
   FolderDown,
   Image as ImageIcon,
+  ImagePlus,
   Layers,
   RotateCcw,
   Sliders,
@@ -182,7 +183,9 @@ export function StudioRail({
   onBatchSave,
   onSaveThumbnail,
   onSaveSheet,
-  canSaveToBuild
+  canSaveToBuild,
+  pictureCount,
+  onSavePicture
 }: {
   tab: StudioRailTab
   onTabChange: (tab: StudioRailTab) => void
@@ -206,6 +209,8 @@ export function StudioRail({
   onSaveThumbnail: () => void
   onSaveSheet: () => void
   canSaveToBuild: boolean
+  pictureCount: number
+  onSavePicture: () => void
 }): ReactElement {
   const exportSize = studioExportSize(settings, stageAspect)
   const aspectValue =
@@ -776,7 +781,7 @@ export function StudioRail({
           <SectionTitle title="Export actions" />
           <Button variant="primary" disabled={busy} onClick={onSave}>
             <Download aria-hidden="true" />
-            {settings.shotMode === 'sheet' ? 'Save contact sheet…' : 'Save image…'}
+            {settings.shotMode === 'sheet' ? 'Save contact sheet' : 'Save image'}
           </Button>
           <Button variant="outline" disabled={busy} onClick={onCopy}>
             <Copy aria-hidden="true" />
@@ -785,9 +790,33 @@ export function StudioRail({
           {settings.shotMode === 'sheet' && (
             <Button variant="outline" disabled={busy} onClick={onBatchSave}>
               <FolderDown aria-hidden="true" />
-              Export {settings.sheetViews.length} angles to folder…
+              Export {settings.sheetViews.length} angles to folder
             </Button>
           )}
+        </div>
+
+        <div className="flex flex-col gap-2 border-t border-border-subtle pt-3">
+          <SectionTitle
+            title="Project pictures"
+            badge={
+              <span className="text-2xs text-fg-muted tabular-nums">{pictureCount} saved</span>
+            }
+          />
+          <SwitchField
+            label="Save exports here too"
+            checked={settings.saveToProject}
+            onChange={set('saveToProject')}
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy || !canSaveToBuild}
+            onClick={onSavePicture}
+          >
+            <ImagePlus aria-hidden="true" />
+            Save here
+          </Button>
+          <p className="text-xs text-fg-muted">You can use these when you publish.</p>
         </div>
 
         <div className="flex flex-col gap-2 border-t border-border-subtle pt-3">

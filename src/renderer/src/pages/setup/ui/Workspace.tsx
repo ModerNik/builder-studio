@@ -144,7 +144,7 @@ export function Workspace({
           detail="Copy them into this workspace. The originals are not changed."
         >
           <Button variant="outline" onClick={() => setImporting(true)}>
-            Import builds…
+            Import builds
           </Button>
         </SettingsRow>
       </SettingsPanel>

@@ -35,6 +35,7 @@ builds/<name>/
   DESIGN.md                   brief, status, review log and results (see below)
   project.json                display name shown in the app (optional; defaults to folder name)
   minecraft.json              project Minecraft version target (optional; defaults to 26.3)
+  publish.json                the publish form and the build's page on the site (optional)
   data/edits.json             hand edits applied in the Editor (optional)
   data/terrain.npz            terrain written by Build location (optional)
   data/schematics/            imported source files, normalized blocks and placement metadata
@@ -46,6 +47,7 @@ builds/<name>/
     <stem>_3d/iso_*.png       isometric renders used for Gallery project previews
     <stem>_3d/sheet.png       render sheet of that version
     <stem>_ctx/sheet.png      render sheet in context
+    <stem>_pictures/          pictures saved from Render Studio
     main.json                 the version you set as main (optional)
     .diff/<a>__<b>/           Diff overlays
     .parts/<stem>/            Highlight and Isolate overlays
@@ -70,6 +72,7 @@ their Minecraft version, and projects created before this setting use 26.3.
 | `refs/`                                                      | The **References** board, and the assistant's reference tools                                                                   |
 | `project.json`                                               | **New build** and **Rename**                                                                                                    |
 | `minecraft.json`                                             | **New build** and **⋯ → Change version**                                                                                        |
+| `publish.json`                                               | **⋯ → Publish**                                                                                                                 |
 | `data/edits.json`                                            | The **Editor** (hand block edits)                                                                                               |
 | `data/site.json`, `data/terrain.npz`, `ORIGIN` in `build.py` | **Build location → Save location** (confirms before overwriting terrain), and the assistant's `save_location` tool (asks first) |
 | `data/schematics/`                                           | **New build → Start from a schematic** and **Import schematic**                                                                 |

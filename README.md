@@ -71,6 +71,10 @@ Keep a per-build reference board (paste screenshots, drop images, save links and
 
 **Export** (`Ctrl+7`, at the end of the build tabs) builds the schematic and saves it to your schematics folder from one button, then updates `DESIGN.md` and commits `builds/<name>` locally. Open **Options** to change the format (`.litematic`, `.schem`, `.nbt`, or `.schematic`) or the folder.
 
+### 🌐 Publish your builds (beta)
+
+Share a finished build on the Builder Studio site with up to 10 pictures, a description, tags and the schematic, then update or remove it from the app. **Publish** appears when the site takes builds and needs a free account. Your build script, chats, references and worlds are never uploaded.
+
 ### 📜 Plain files, Git history, and external agents (MCP)
 
 There is no proprietary database and no vendor lock-in: builds are plain files in a workspace folder you choose, with local Git history for every build. Want to use **Claude Code**, **Codex CLI**, or **Claude Desktop** outside the app (including with a Claude subscription)? Builder Studio exposes a loopback-only MCP server at `http://127.0.0.1:7341/mcp` so external agents can view builds and open reviews directly inside the app.

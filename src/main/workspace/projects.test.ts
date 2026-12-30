@@ -164,9 +164,10 @@ describe('build file operations', () => {
 
   it('trashes a version and its renders, and refuses paths outside out/', async () => {
     const r = repo()
+    mkdirSync(join(r.root, 'builds/ring/out/v1_pictures'))
     await deleteVersion(r.root, 'builds/ring/out/v1.litematic', r.trash)
     expect(r.trashed).toEqual(
-      ['v1.litematic', 'v1_3d', 'v1.parts.npz', '.parts/v1'].map((p) =>
+      ['v1.litematic', 'v1_3d', 'v1_pictures', 'v1.parts.npz', '.parts/v1'].map((p) =>
         join(r.root, 'builds/ring/out', p)
       )
     )

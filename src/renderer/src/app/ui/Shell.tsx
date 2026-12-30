@@ -62,6 +62,7 @@ import { useSetupNotices } from '@/entities/availability/model/setupFix'
 import { useAppSubscriptions } from '../model/subscriptions'
 import { BUILD_ROUTE, BUILD_SCREENS, hasChatDock, type ScreenId } from '../model/screens'
 import { UsageLimits } from '@/features/agent-chat/ui/UsageLimits'
+import { PublishPortal } from '@/features/publish-build/ui/PublishPortal'
 import { RenderStudioPortal } from '@/features/render-studio/ui/RenderStudioPortal'
 import { recordCommit } from '@/widgets/perf-hud/model/perf'
 import {
@@ -629,6 +630,7 @@ export function Shell(): ReactElement {
         </Suspense>
       )}
       <RenderStudioPortal />
+      <PublishPortal />
       {sheetOpen && (
         <Suspense fallback={null}>
           <SheetViewerHost />

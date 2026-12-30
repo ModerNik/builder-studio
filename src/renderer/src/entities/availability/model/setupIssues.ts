@@ -5,6 +5,7 @@ import { isEngineOutdated } from '@shared/availability'
 
 export const SECTIONS = [
   'general',
+  'account',
   'shortcuts',
   'minecraft',
   'linter',

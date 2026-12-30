@@ -27,6 +27,14 @@ export function lintProblems(
   return Object.entries(counts).reduce((n, [k, v]) => (isLintRuleEnabled(k, rules) ? n + v : n), 0)
 }
 
+/** A size as people read it: "14.6 MB", "1 GB". */
+export function fileSize(bytes: number): string {
+  const mb = bytes / 1024 ** 2
+  const n = mb >= 1024 ? mb / 1024 : mb
+  const rounded = n > 0 && n < 0.1 ? 0.1 : n
+  return `${rounded.toLocaleString(undefined, { maximumFractionDigits: 1 })} ${mb >= 1024 ? 'GB' : 'MB'}`
+}
+
 export const short = (state: string): string => state.replace(/^minecraft:/, '')
 
 export const plain = (md: string): string => md.replace(/\*\*|__|`/g, '')
