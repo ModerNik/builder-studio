@@ -435,8 +435,246 @@ export const ReviewSaveContract = defineIpcContract<
   }
 })
 
+export const RENDER_IMAGE_FORMATS = ['png', 'webp', 'jpeg'] as const
+export const RenderImageFormatSchema = z.enum(RENDER_IMAGE_FORMATS)
+export type RenderImageFormat = z.infer<typeof RenderImageFormatSchema>
+
+const NonEmptyBytes = z.instanceof(Uint8Array).refine((b) => b.byteLength > 0, 'Empty image data')
+
+/* Publishing a build to the website: the main process makes every call, the renderer only sees these. */
+
+const SiteOptionSchema = z.object({ id: z.string(), label: z.string() })
+/** What the website has switched on, and the options of the publish form. */
+export const SiteFeaturesSchema = z.object({
+  publishing: z.object({ enabled: z.boolean(), beta: z.boolean() }),
+  categories: z.array(SiteOptionSchema),
+  styles: z.array(SiteOptionSchema),
+  limits: z.object({
+    images: z.number(),
+    imageBytes: z.number(),
+    fileBytes: z.number(),
+    tags: z.number(),
+    title: z.number(),
+    description: z.number()
+  })
+})
+export type SiteFeatures = z.infer<typeof SiteFeaturesSchema>
+
+export const SiteAccountSchema = z.object({
+  id: z.string(),
+  username: z.string().nullable(),
+  approval: z.enum(['none', 'new']).catch('new'), // 'none': a new build by this person doesn't wait for a moderator
+  storageUsed: z.number(),
+  storageLimit: z.number()
+})
+export type SiteAccount = z.infer<typeof SiteAccountSchema>
+
+export const SiteStateSchema = z.object({
+  origin: z.string(),
+  reachable: z.boolean(), // the last call got an answer
+  features: SiteFeaturesSchema.nullable(),
+  signedIn: z.boolean(),
+  account: SiteAccountSchema.nullable(), // null while signed in but not asked yet
+  sessionOnly: z.boolean(), // Windows can't encrypt the sign-in, so it isn't saved
+  signIn: z
+    .object({
+      status: z.enum(['starting', 'waiting', 'denied', 'expired', 'failed']),
+      code: z.string().optional(),
+      expires: z.number().optional(),
+      message: z.string().optional()
+    })
+    .nullable()
+})
+export type SiteState = z.infer<typeof SiteStateSchema>
+
+export const PublishFormSchema = z.object({
+  title: z.string().max(500),
+  description: z.string().max(20_000),
+  category: z.string().max(100).nullable(),
+  style: z.string().max(100).nullable(),
+  tags: z.array(z.string().max(100)).max(50),
+  madeWithAi: z.boolean(),
+  pictures: z.array(RepoPath).max(50) // the first one is the cover
+})
+export type PublishForm = z.infer<typeof PublishFormSchema>
+
+export const SiteBuildStatusSchema = z.enum(['draft', 'pending', 'published', 'rejected', 'hidden'])
+
+/** The page this project has on the website, as builds/<build>/publish.json keeps it. */
+export const PublishedSchema = z.object({
+  id: z.string(),
+  url: z.string().nullable(),
+  status: SiteBuildStatusSchema,
+  reviewReason: z.string().nullable(),
+  version: z.string(), // the stem last published
+  at: z.string() // when it was last published, ISO
+})
+export type Published = z.infer<typeof PublishedSchema>
+
+/** Why publishing can't go on. The renderer has the words. */
+export const PublishProblemSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.enum(['offline', 'signed-out', 'paused', 'blocked', 'username', 'gone', 'busy'])
+  }),
+  z.object({ kind: z.literal('space'), needed: z.number(), left: z.number() }),
+  z.object({ kind: z.literal('too-large'), size: z.number(), limit: z.number() }),
+  z.object({ kind: z.literal('other'), message: z.string() })
+])
+export type PublishProblem = z.infer<typeof PublishProblemSchema>
+
+export const PublishInfoSchema = z.object({
+  form: PublishFormSchema.nullable(),
+  site: PublishedSchema.nullable(),
+  problem: PublishProblemSchema.nullable() // from asking the website about the published build
+})
+export type PublishInfo = z.infer<typeof PublishInfoSchema>
+
+export type PublishStage = 'files' | 'upload' | 'pictures' | 'finish'
+
+/** One upload to the website: at most one per build, kept until the next one starts. */
+export interface PublishRun {
+  build: string
+  displayName: string
+  version: string // path of the .litematic
+  cover: string
+  update: boolean
+  state: 'running' | 'done' | 'failed' | 'stopped'
+  stage: PublishStage
+  done: number // files or pictures sent in this stage
+  total: number
+  started: number
+  ended?: number
+  problem?: PublishProblem
+  result?: Published
+}
+
+export const ProjectPictureSchema = z.object({
+  path: RepoPath,
+  mtime: z.number(),
+  kind: z.enum(['studio', 'engine']) // saved in Render Studio, or a view the build engine made
+})
+export type ProjectPicture = z.infer<typeof ProjectPictureSchema>
+
+const siteAuth = {
+  sender: 'main-window',
+  feature: null as Feature | null,
+  requireWorkspace: false,
+  allowDuringWorkspaceBusy: true,
+  blockDuringRuntimeBusy: false
+} as const
+/** A call about one build of the open workspace. */
+const buildAuth = {
+  sender: 'main-window',
+  feature: 'browse',
+  requireWorkspace: true,
+  allowDuringWorkspaceBusy: false,
+  blockDuringRuntimeBusy: false,
+  paths: { build: (r: { build: string }) => r.build }
+} as const
+const BuildRequestSchema = z.object({ build: z.string().min(1) })
+const ownVersion = (r: { build: string; version: string }): boolean =>
+  VERSION_PATH.exec(r.version)?.[1] === r.build
+const VersionRequestSchema = BuildRequestSchema.extend({
+  version: z.string().regex(VERSION_PATH)
+})
+
+/** The website's state; `refresh` asks the site again, however recent the last answer is. */
+export const SiteStateContract = defineIpcContract({
+  channel: 'account:state',
+  request: z.object({ refresh: z.boolean() }),
+  response: SiteStateSchema,
+  auth: siteAuth
+})
+export const SiteSignInContract = defineIpcContract({
+  channel: 'account:signIn',
+  request: z.enum(['start', 'reopen', 'cancel']),
+  response: z.void(),
+  auth: siteAuth
+})
+export const SiteSignOutContract = defineIpcContract({
+  channel: 'account:signOut',
+  request: z.void(),
+  response: z.void(),
+  auth: siteAuth
+})
+export const SiteTagsContract = defineIpcContract({
+  channel: 'publish:tags',
+  request: z.string().max(100),
+  response: z.array(z.string()),
+  auth: siteAuth
+})
+export const PublishReadContract = defineIpcContract({
+  channel: 'publish:read',
+  request: BuildRequestSchema.extend({ refresh: z.boolean() }),
+  response: PublishInfoSchema,
+  auth: buildAuth
+})
+export const PublishSaveFormContract = defineIpcContract({
+  channel: 'publish:saveForm',
+  request: BuildRequestSchema.extend({ form: PublishFormSchema }),
+  response: z.void(),
+  auth: buildAuth
+})
+export const PublishStartContract = defineIpcContract({
+  channel: 'publish:start',
+  request: VersionRequestSchema.extend({
+    form: PublishFormSchema,
+    images: z.array(NonEmptyBytes).min(1).max(50) // the form's pictures as WebP, in the same order
+  })
+    .refine(ownVersion, 'Choose a version of this build')
+    .refine((r) => r.images.length === r.form.pictures.length, 'A picture is missing'),
+  response: z.void(),
+  auth: { ...buildAuth, feature: 'engine', blockDuringRuntimeBusy: true }
+})
+export const PublishControlContract = defineIpcContract({
+  channel: 'publish:control',
+  request: BuildRequestSchema.extend({ action: z.enum(['stop', 'retry']) }),
+  response: z.void(),
+  auth: buildAuth
+})
+export const PublishRemoveContract = defineIpcContract({
+  channel: 'publish:remove',
+  request: BuildRequestSchema,
+  response: z.void(),
+  auth: buildAuth
+})
+export const PublishRunsContract = defineIpcContract({
+  channel: 'publish:runs',
+  request: z.void(),
+  response: z.array(z.custom<PublishRun>()),
+  auth: siteAuth
+})
+export const PicturesListContract = defineIpcContract({
+  channel: 'pictures:list',
+  request: VersionRequestSchema.refine(ownVersion, 'Choose a version of this build'),
+  response: z.array(ProjectPictureSchema),
+  auth: buildAuth
+})
+export const PicturesSaveContract = defineIpcContract({
+  channel: 'pictures:save',
+  request: VersionRequestSchema.extend({
+    name: z.string().min(1).max(100),
+    format: RenderImageFormatSchema,
+    data: NonEmptyBytes
+  }).refine(ownVersion, 'Choose a version of this build'),
+  response: RepoPath,
+  auth: buildAuth
+})
+
 export const IPC_CONTRACTS = {
-  'review:save': ReviewSaveContract
+  'review:save': ReviewSaveContract,
+  'account:state': SiteStateContract,
+  'account:signIn': SiteSignInContract,
+  'account:signOut': SiteSignOutContract,
+  'publish:tags': SiteTagsContract,
+  'publish:read': PublishReadContract,
+  'publish:saveForm': PublishSaveFormContract,
+  'publish:start': PublishStartContract,
+  'publish:control': PublishControlContract,
+  'publish:remove': PublishRemoveContract,
+  'publish:runs': PublishRunsContract,
+  'pictures:list': PicturesListContract,
+  'pictures:save': PicturesSaveContract
 } as const
 
 export type IpcContracts = typeof IPC_CONTRACTS
@@ -524,6 +762,7 @@ export interface BuildSummary {
   }[]
   mainVersion?: string // path of the version set as main in out/main.json; absent while the newest one is
   shipped: string[] // stems of exported versions, from the DESIGN.md "### Shipped <stem>" headings
+  published?: string // address of the build's page on the website, from publish.json; '' before it has one
   mtime: number
 }
 
@@ -1063,12 +1302,6 @@ export interface ShipCommitResult {
   output: string
 }
 
-export const RENDER_IMAGE_FORMATS = ['png', 'webp', 'jpeg'] as const
-export const RenderImageFormatSchema = z.enum(RENDER_IMAGE_FORMATS)
-export type RenderImageFormat = z.infer<typeof RenderImageFormatSchema>
-
-const NonEmptyBytes = z.instanceof(Uint8Array).refine((b) => b.byteLength > 0, 'Empty image data')
-
 export interface ShaderPackInfo {
   name: string
   path: string
@@ -1242,6 +1475,38 @@ export interface StudioApi {
     shaderPacks(): Promise<ShaderPackInfo[]> // the packs in the player's launchers, and those added here
     readShaderPack(path: string): Promise<ShaderPackFiles>
     addShaderPack(): Promise<ShaderPackInfo | null> // asks for a .zip; null when canceled
+  }
+  pictures: {
+    list(build: string, version: string): Promise<ProjectPicture[]> // newest first, Render Studio's before the engine's
+    save(
+      build: string,
+      version: string,
+      name: string,
+      format: RenderImageFormat,
+      data: Uint8Array<ArrayBuffer>
+    ): Promise<string>
+  }
+  account: {
+    state(refresh?: boolean): Promise<SiteState>
+    signIn(action: 'start' | 'reopen' | 'cancel'): Promise<void>
+    signOut(): Promise<void>
+    onState(cb: (s: SiteState) => void): () => void
+  }
+  publish: {
+    tags(query: string): Promise<string[]>
+    read(build: string, refresh?: boolean): Promise<PublishInfo> // refresh: ask the website about the published build
+    saveForm(build: string, form: PublishForm): Promise<void>
+    start(
+      build: string,
+      version: string,
+      form: PublishForm,
+      images: Uint8Array<ArrayBuffer>[]
+    ): Promise<void>
+    stop(build: string): Promise<void>
+    retry(build: string): Promise<void>
+    remove(build: string): Promise<void> // takes the page off the website
+    runs(): Promise<PublishRun[]>
+    onRun(cb: (run: PublishRun) => void): () => void
   }
   app: {
     report(s: AppState): void
