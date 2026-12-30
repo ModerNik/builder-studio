@@ -478,7 +478,7 @@ describe.skipIf(process.platform !== 'win32')('Windows archive extraction & pack
     expect(await problem('')).toContain('No client jar found for Minecraft 26.3')
     expect(await problem(join(folder, 'gone.jar'))).toContain('File not found')
     expect(await problem(folder)).toContain('This is a folder')
-    expect(await problem(json)).toContain('Select 1.21.11.jar in the same folder')
+    expect(await problem(json)).toBe('Not a jar file.')
     const jar = join(folder, '1.21.11.jar')
     expect(await problem(jar)).toContain('can’t be read')
     expect(await problem(jar, join(f.root, 'no-python.exe'))).toContain('build engine is required')

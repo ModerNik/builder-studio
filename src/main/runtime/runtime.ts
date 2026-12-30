@@ -2,7 +2,7 @@ import { execFile } from 'child_process'
 import { createHash, randomUUID } from 'crypto'
 import { createReadStream, createWriteStream, existsSync, statSync } from 'fs'
 import { mkdir, mkdtemp, readdir, readFile, rename, rm } from 'fs/promises'
-import { basename, delimiter, dirname, extname, join, isAbsolute, resolve } from 'path'
+import { delimiter, dirname, extname, join, isAbsolute, resolve } from 'path'
 import { Readable, Transform } from 'stream'
 import { pipeline } from 'stream/promises'
 import { z } from 'zod'
@@ -458,13 +458,7 @@ function jarProblem(s: Settings, version: string): string {
   const file = statSync(s.jar, { throwIfNoEntry: false })
   if (!file) return 'File not found.'
   if (file.isDirectory()) return `This is a folder. Select the Minecraft ${version} client jar.`
-  const type = extname(s.jar).toLowerCase()
-  if (type !== '.jar') {
-    const jar = `${basename(s.jar, extname(s.jar))}.jar`
-    return existsSync(join(dirname(s.jar), jar))
-      ? `Not a jar file. Select ${jar} in the same folder.`
-      : `Not a jar file. Select the Minecraft ${version} client jar.`
-  }
+  if (extname(s.jar).toLowerCase() !== '.jar') return 'Not a jar file.'
   if (isAbsolute(s.python) && !existsSync(s.python))
     return 'The build engine is required to read textures. Install it in Build tools.'
   return `The jar can’t be read. Select another Minecraft ${version} client jar.`
