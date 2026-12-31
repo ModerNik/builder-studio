@@ -480,7 +480,8 @@ export class AgentService {
         },
         agents: {
           'render-critic': {
-            description: 'Critique Minecraft render sheets against the bundled design checklist.',
+            description:
+              'Look at Minecraft build renders with fresh eyes and report what to improve.',
             prompt: resources.critic,
             tools: ['Read', 'Grep', 'Bash'],
             model: 'opus'
