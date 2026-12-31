@@ -5,7 +5,14 @@ import { reloadWorkspace } from './settings'
 import { useDetected } from '@/entities/settings/model/detected'
 import type { Settings } from '@shared/api'
 
-const RELOAD_KEYS = ['codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const
+const RELOAD_KEYS = [
+  'codex',
+  'opencode',
+  'opencodeUrl',
+  'gitBash',
+  'ollamaEndpoint',
+  'ollamaModel'
+] as const
 /** The hint of each of their fields. */
 export const reloadHint = (s: Settings): string =>
   s.experimental.variants

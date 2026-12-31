@@ -10,14 +10,15 @@ AI is optional. Everything else in Builder Studio works without it.
 Connect one or more in **Settings → Providers** (or setup step 5). The one picked there starts new threads;
 switch provider and model at any time in the [message box](#provider-model-reasoning-and-speed).
 
-| Provider        | Runs               | Sign-in                                     | Notes                                                                                                                                                                                             |
-| --------------- | ------------------ | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Claude**      | Online (Anthropic) | Claude Code account                         | Uses the installed Claude Code CLI                                                                                                                                                                |
-| **Antigravity** | Online (Google)    | **Sign in with Google**                     | Uses Antigravity CLI and your available models                                                                                                                                                    |
-| **Codex**       | Online (OpenAI)    | **Sign in with ChatGPT** opens your browser | Uses the `codex` CLI                                                                                                                                                                              |
-| **Ollama**      | On your PC         | None                                        | Runs through the Codex CLI against your Ollama server. Set **Server address** (default `http://127.0.0.1:11434`) and **Model**, an already-installed model. Builder Studio never downloads models |
+| Provider        | Runs                          | Sign-in                                                   | Notes                                                                                                                                                                                             |
+| --------------- | ----------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Claude**      | Online (Anthropic)            | Claude Code account                                       | Uses the installed Claude Code CLI                                                                                                                                                                |
+| **Antigravity** | Online (Google)               | **Sign in with Google**                                   | Uses Antigravity CLI and your available models                                                                                                                                                    |
+| **Codex**       | Online (OpenAI)               | **Sign in with ChatGPT** opens your browser               | Uses the `codex` CLI                                                                                                                                                                              |
+| **OpenCode**    | Depends on the model provider | **Connect a model provider** opens OpenCode's own sign-in | Uses the `opencode` program, version 1 or 2, with every model you connected to it                                                                                                                 |
+| **Ollama**      | On your PC                    | None                                                      | Runs through the Codex CLI against your Ollama server. Set **Server address** (default `http://127.0.0.1:11434`) and **Model**, an already-installed model. Builder Studio never downloads models |
 
-Studio detects installed CLIs. Choose **Install** to run WinGet for the missing program. If WinGet is unavailable, install the provider CLI yourself and choose **Check again**. A signed-in account still needs model access. Providers enforce plan quotas, regional limits and any paid usage you have enabled.
+Studio detects installed CLIs. Choose **Install** to run WinGet for the missing program, or npm for OpenCode. If that fails, install the provider CLI yourself and choose **Check again**. A signed-in account still needs model access. Providers enforce plan quotas, regional limits and any paid usage you have enabled.
 
 ### Credentials and isolation
 
@@ -26,6 +27,17 @@ Studio detects installed CLIs. Choose **Install** to run WinGet for the missing 
 - **Codex and Ollama** run with an app-owned `CODEX_HOME` and command-line overrides only. Your
   global `~/.codex/config.toml` is never written. The sandbox is `workspace-write`: only the workspace
   and the cache are writable, network access is off, and web search is disabled.
+
+- **OpenCode** runs as a local server that Studio starts when you need it and stops when it has been idle.
+  It listens on this PC only, with a new random password each time. Your OpenCode accounts, configuration,
+  agents, skills and MCP servers apply; the workspace's `.mcp.json` does not. Conversations are stored in
+  OpenCode. OpenCode has no sandbox: **Accept edits** and **Auto** run every command on this PC. An account
+  you connect outside Studio shows after the server restarts, at the latest when you reopen Studio.
+  Parallel variants and subagents are unavailable with this provider.
+
+  To use a server you start yourself with `opencode serve`, set its **Server address** and **Server password**.
+  It has to run on this PC, because the assistant works on the files here, and it needs the build tools'
+  environment itself: Studio cannot set it for a server it did not start.
 
 ## The Agent panel
 
@@ -36,7 +48,7 @@ added alongside the workspace's own `CLAUDE.md`, skills and hooks.
 ### Composer
 
 - **Enter** sends, **Shift Enter** adds a line.
-- Type `/` (Claude) or `$` (Codex, Ollama) to pick a skill.
+- Type `/` (Claude, OpenCode) or `$` (Codex, Ollama) to pick a skill.
 - Paste images and files, or attach them with **+**. The same menu lists the commands and the items on
   the build's References board.
 - Selected parts from the 3D view or the Editor's Parts tab arrive as a chip and are sent with the
@@ -51,7 +63,8 @@ between steps, after a running command finishes, and carries on with what it was
 - The message shows **Waiting to be read** until then. A turn that ends first answers it right after.
 - **Stop** ends the turn and drops messages the assistant has not read yet. They stay in the
   transcript, marked **Not read**.
-- Codex and Ollama load `$` skills only at the start of a turn, so a steer cannot use one.
+- Codex and Ollama load `$` skills only at the start of a turn, so a steer cannot use one. The same goes for
+  OpenCode's commands and skills.
 - A steer is part of its turn: rewind, fork and edit work from the message that started the turn.
 
 ### Provider, model, reasoning and speed
@@ -107,6 +120,7 @@ A card asks you before a call runs. This is when one appears:
 | ------------------------------------------------------------------------------------ | ------ | ------------ | ---- | ---- |
 | Claude: an edit, a command or another tool, except reads                             | Card   | No           | No   | Card |
 | Claude: `git push`, a delete outside `builds/*/out/` or a path outside the workspace | Card   | No           | No   | Card |
+| OpenCode: an edit, a command, a web request or a tool of your own MCP servers        | Card   | No           | No   | Card |
 | Codex and Ollama: a command or edit that Codex wants approved                        | Card   | n/a          | No   | No   |
 | Codex and Ollama: a request from one of your MCP servers                             | Card   | n/a          | Card | Card |
 | A [studio tool](#studio-tools) marked "asks first"                                   | Card   | No           | No   | Card |
@@ -115,6 +129,7 @@ A card asks you before a call runs. This is when one appears:
 
 The other studio tools run without a card. Plans and [questions](#questions-in-chat) wait for you in every mode.
 Calls that your own Claude settings allow run without a card, except those in the second row and `add_ref`.
+In **Plan** mode OpenCode cannot edit files; it can ask to run a command. Switch to another mode when you want it to carry out the plan.
 Antigravity decides for itself when to ask, also for the studio tools; its requests show here as cards too.
 
 - **Allow once**: this call only.
@@ -177,13 +192,13 @@ red from 90%, and “–” until the provider reports it. Click it for the deta
 
 The bar chart button next to **Chat** shows how much of your plans you have left, for every connected
 provider, and when each limit resets. It appears once a provider is connected and gets an amber dot
-when a limit has 25% left and a red one at 10%. Claude and Codex report limits; Antigravity and Ollama do not.
+when a limit has 25% left and a red one at 10%. Claude and Codex report limits; the others do not.
 If a provider does not answer, its last numbers stay with a note that they could not be refreshed.
 
 ### Chat commands
 
 Type `/` to filter commands. Enter runs the highlighted command. Tab completes its name so you can
-add arguments. Claude skills appear in the same menu. Use `$` for Codex and Ollama skills.
+add arguments. Skills of Claude, and commands and skills of OpenCode, appear in the same menu. Use `$` for Codex and Ollama skills.
 
 | Command          | Action                                                                                                                                                           |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -255,8 +270,8 @@ The four variants tools are offered only in chats started while **Variants** is 
 "Asks first" means a [permission card](#permission-cards) in **Manual** and **Plan** mode. **Auto** and **Accept edits** run
 the tool without a card.
 
-Antigravity gets its tools through the localhost companion server for
-[external agents](external-agents.md), and its own permissions decide when to ask. The other providers do not
+Antigravity and OpenCode get their tools through the localhost companion server for
+[external agents](external-agents.md). Antigravity's own permissions decide when to ask. The other providers do not
 use that server. Only embedded chats can open a quiz.
 
 ## Using an assistant outside the app

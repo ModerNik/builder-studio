@@ -3,7 +3,15 @@ import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { SettingsSchema } from '@shared/api'
-import { detected, findAntigravity, findClaude, findCodex, findJar, shimPackage } from './detect'
+import {
+  detected,
+  findAntigravity,
+  findClaude,
+  findCodex,
+  findJar,
+  findOpenCode,
+  shimPackage
+} from './detect'
 import { resolveLocations } from '../app/locations'
 
 let root = ''
@@ -93,6 +101,37 @@ it('finds Codex through an npm shim, then the newest Codex app install', () => {
   expect(findCodex()).toBe(vendored)
 })
 
+it('finds OpenCode 1 and 2 behind their npm shims, then the install script', () => {
+  expect(findOpenCode()).toBeNull()
+  const script = file(join(root, 'home', '.opencode', 'bin', exe('opencode')))
+  expect(findOpenCode()).toBe(script)
+
+  // OpenCode 1 copies its binary into the package, a global install without a PATH entry
+  const old = join(root, 'roaming', 'npm', 'node_modules', 'opencode-ai', 'bin', exe('opencode'))
+  file(old, 500)
+  expect(findOpenCode()).toBe(script)
+  file(old, 1_000_001)
+  expect(findOpenCode()).toBe(old)
+
+  const prefix = join(root, 'path')
+  writeFileSync(
+    file(join(prefix, 'opencode.cmd')),
+    npmShim('node_modules\\@opencode\\cli\\bin\\opencode.exe')
+  )
+  const os = process.platform === 'win32' ? 'windows' : process.platform
+  const native = file(
+    join(
+      prefix,
+      'node_modules/@opencode/cli/node_modules/@opencode',
+      `cli-${os}-${process.arch}`,
+      'bin',
+      exe('opencode')
+    ),
+    1_000_001
+  )
+  expect(findOpenCode()).toBe(native)
+})
+
 it('picks the client jar the engine would, and reports only what empty fields resolve to', () => {
   const appData = join(root, 'roaming')
   expect(findJar(appData)).toBeNull()
@@ -124,6 +163,7 @@ it('picks the client jar the engine would, and reports only what empty fields re
   expect(detected(s, (x) => resolveLocations(x, defaults), appData)).toEqual({
     claude: null,
     codex: null,
+    opencode: null,
     gitBash: null,
     jar: modrinth,
     saves: dirname(dirname(saves)),

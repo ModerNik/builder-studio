@@ -48,7 +48,7 @@ Builder Studio reads only cached copies of region files and never writes to a wo
 > Turning it off keeps the files your variants wrote.
 
 `/build/<name>/variants`: draft 2 to 6 directions at once from one brief or one piece of feedback.
-Works with Claude, Codex or Ollama, on the provider picked in Settings.
+Works with Claude, Codex or Ollama (not yet with Antigravity or OpenCode), on the provider picked in Settings.
 
 - Each lane (A, B, C and so on) is its own assistant session with its own direction line. Lanes fork the
   Agent panel's session when one is open, or start fresh.

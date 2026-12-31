@@ -30,11 +30,15 @@ export function registerAgent(ctx: IpcContext, handle: Handle): void {
     availability.invalidateAi()
     return agent.diagnose()
   })
-  handle('agent:install', z.enum(['claude', 'codex', 'antigravity', 'gitBash']), async (tool) => {
-    await installProvider(tool)
-    resetClaudeDetection()
-    availability.invalidateAi()
-  })
+  handle(
+    'agent:install',
+    z.enum(['claude', 'codex', 'antigravity', 'opencode', 'gitBash']),
+    async (tool) => {
+      await installProvider(tool)
+      resetClaudeDetection()
+      availability.invalidateAi()
+    }
+  )
   handle('agent:login', none, async () => {
     try {
       await agent.login()
@@ -43,6 +47,11 @@ export function registerAgent(ctx: IpcContext, handle: Handle): void {
     }
   })
   handle('agent:cancelLogin', none, () => agent.cancelLogin())
+  handle('agent:setOpencodePassword', z.string().max(4096), (password) => {
+    agent.setOpencodePassword(password)
+    availability.invalidateAi()
+  })
+  handle('agent:hasOpencodePassword', none, () => agent.hasOpencodePassword())
   handle('agent:interrupt', thread, (t) => agent.interrupt(t))
   handle('agent:close', thread, (t) => agent.close(t))
   handle(

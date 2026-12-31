@@ -2,22 +2,34 @@ import { existsSync, readFileSync } from 'fs'
 import { isAbsolute, join } from 'path'
 import { z } from 'zod'
 import type { Settings } from '@shared/api'
-import { findCodex, findGitBash } from '../runtime/detect'
+import { findCodex, findGitBash, findOpenCode } from '../runtime/detect'
 
 const SHELL_WRAPPER = /\.(cmd|bat|ps1)$/i
 
+function chosenProgram(path: string, name: string, file: string): string {
+  if (!isAbsolute(path) || !existsSync(path) || SHELL_WRAPPER.test(path))
+    throw new Error(
+      `The ${name} path in Settings (${path}) is not a ${file} that exists. Select ${file}, or clear the field to find ${name} automatically.`
+    )
+  return path
+}
+
 export function providerExecutable(s: Settings): string {
-  if (s.codex) {
-    if (!isAbsolute(s.codex) || !existsSync(s.codex) || SHELL_WRAPPER.test(s.codex))
-      throw new Error(
-        `The Codex path in Settings (${s.codex}) is not a codex.exe that exists. Select codex.exe, or clear the field to find Codex automatically.`
-      )
-    return s.codex
-  }
+  if (s.codex) return chosenProgram(s.codex, 'Codex', 'codex.exe')
   const found = findCodex()
   if (!found)
     throw new Error(
       'Codex is not installed on this PC. Install the Codex app or run npm install -g @openai/codex, then check again. Ollama also runs through Codex.'
+    )
+  return found
+}
+
+export function opencodeExecutable(s: Settings): string {
+  if (s.opencode) return chosenProgram(s.opencode, 'OpenCode', 'opencode.exe')
+  const found = findOpenCode()
+  if (!found)
+    throw new Error(
+      'OpenCode is not installed on this PC. Run npm install -g @opencode/cli, then check again.'
     )
   return found
 }
@@ -47,9 +59,11 @@ export function claudePrerequisites(s: Settings): string | null {
   return bash
 }
 
-export function ollamaEndpoint(value: string): URL {
-  const url = new URL(value)
+/** An http(s) server address with nothing after the port. */
+function serverOrigin(value: string, name: string): URL {
+  const url = URL.canParse(value) ? new URL(value) : null
   if (
+    !url ||
     !['http:', 'https:'].includes(url.protocol) ||
     url.username ||
     url.password ||
@@ -58,10 +72,13 @@ export function ollamaEndpoint(value: string): URL {
     url.pathname !== '/'
   )
     throw new Error(
-      'Ollama endpoint must be an http(s) server origin without credentials, a path, query or fragment.'
+      `${name} must be an http(s) server origin without credentials, a path, query or fragment.`
     )
   return url
 }
+export const ollamaEndpoint = (value: string): URL => serverOrigin(value, 'Ollama endpoint')
+export const opencodeOrigin = (value: string): string =>
+  serverOrigin(value, 'The OpenCode server URL').origin
 
 export async function ollamaModels(s: Settings): Promise<string[]> {
   const url = ollamaEndpoint(s.ollamaEndpoint)

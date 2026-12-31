@@ -1,19 +1,37 @@
-import { execFile, spawn } from 'child_process'
+import { exec, execFile, spawn } from 'child_process'
 import { existsSync } from 'fs'
 import { homedir } from 'os'
 import { join } from 'path'
 import type { ProviderInstall } from '@shared/api'
 import { killTree } from '../engine/kill-tree'
 
-const packages: Record<ProviderInstall, string> = {
+const packages: Record<Exclude<ProviderInstall, 'opencode'>, string> = {
   claude: 'Anthropic.ClaudeCode',
   codex: 'OpenAI.Codex',
   antigravity: 'Google.AntigravityCLI',
   gitBash: 'Git.Git'
 }
 let installing = false
+/** OpenCode has no WinGet package. npm is a script on Windows, so it needs a shell. */
+const npmInstall = (): Promise<void> =>
+  new Promise((resolve, reject) => {
+    const command = 'npm install -g @opencode/cli'
+    exec(command, { cwd: homedir(), windowsHide: true, timeout: 600000 }, (error) => {
+      if (!error) return resolve()
+      reject(
+        new Error(
+          `npm could not install OpenCode (${error.code}). Install Node.js if you do not have it, run ${command} in a terminal to see why, then check again. Other ways to install it are at opencode.ai.`
+        )
+      )
+    })
+  })
+
 export async function installProvider(tool: ProviderInstall): Promise<void> {
   if (installing) throw new Error('Another provider installation is running.')
+  if (tool === 'opencode') {
+    installing = true
+    return npmInstall().finally(() => (installing = false))
+  }
   const winget = join(process.env.LOCALAPPDATA ?? '', 'Microsoft', 'WindowsApps', 'winget.exe')
   if (process.platform !== 'win32' || !process.env.LOCALAPPDATA || !existsSync(winget))
     throw new Error(
