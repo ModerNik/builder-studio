@@ -2,11 +2,9 @@ import { randomUUID } from 'crypto'
 import type { AgentQuestion, PermissionAsk, Permit } from '@shared/api'
 
 export const questionInstruction = (tool: string, fallback?: string): string =>
-  `\nWhen you need a decision, preference or missing detail from the user, call ${tool} in this chat. ` +
-  'Do not write a list of questions in a message or silently assume the answers. Check the available context first. ' +
-  'Group related questions in one call. Give concise choices and a recommendation when useful, or omit options for free text such as a link. ' +
-  'Wait for answers before doing work that depends on them. Respect skipped questions and do not ask them again. ' +
-  'Keep formal render reviews separate from chat questions. ' +
+  `\nMake creative and technical decisions yourself, and mention the important ones in your reply. Ask only when the answer would change the build a lot and you cannot find or infer it. To ask, call ${tool} in this chat with all questions together, not as a list in a message. ` +
+  'Offer short choices with a recommendation, or omit options for free text such as a link. ' +
+  'If a question is skipped, decide yourself and do not ask it again. Render reviews are separate from questions. ' +
   (fallback ? `If the quiz tool is unavailable, use ${fallback}. ` : '') +
   '\n'
 
@@ -84,8 +82,8 @@ export class AskQueue {
 }
 
 export const targetInstruction = (build: string, version?: string): string =>
-  `\nThis conversation belongs to builds/${build}. Agents may be working on other builds in this workspace right now, and the user may have another one open: work only on builds/${build} unless the user names another build, whatever status says is open. Never run Git commands that touch the whole workspace (stash, reset, checkout, clean, add -A); limit them to builds/${build}.\n` +
-  `Your replies show Markdown images. Put renders in the reply, next to the words about them: ![Roof from the southeast](builds/${build}/out/<run>/iso_se.png), path from the workspace root, a short caption in the brackets. Use the single view files. Pictures on consecutive lines form one group, best view first. To compare options, give each option a heading and its own pictures, with the option's name in every caption. Never show the user sheet.png or views tiled into one image (render.compare): those are for your own checks. Keep show_sheet for renders the user needs before your reply, and do not repeat those in the reply.\n` +
+  `\nThis conversation belongs to builds/${build}. Other agents may be working on other builds in this workspace: work only on builds/${build} unless the user names another, whatever status says is open. Never run Git commands that touch the whole workspace (stash, reset, checkout, clean, add -A); limit them to builds/${build}.\n` +
+  `Your replies show Markdown images. Put renders next to the words about them: ![Roof from the southeast](builds/${build}/out/<run>/iso_se.png), path from the workspace root, short caption in the brackets. Pictures on consecutive lines form one group. When comparing options, name the option in every caption. Use single view files; sheet.png and tiled images (render.compare) are for your own checks. Use show_sheet only for renders the user needs before your reply, and do not repeat those in it.\n` +
   (version
     ? `This build targets Minecraft Java ${version}. Use its block catalog and state properties.\n`
     : '')
