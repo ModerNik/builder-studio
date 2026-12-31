@@ -113,7 +113,7 @@ export const ToolOutputExportRequestSchema = z
     message: 'Provide either a tool output id or inline text.'
   })
 export type ToolOutputExportRequest = z.infer<typeof ToolOutputExportRequestSchema>
-export type ProviderInstall = 'claude' | 'codex' | 'antigravity' | 'gitBash'
+export type ProviderInstall = 'claude' | 'codex' | 'antigravity' | 'opencode' | 'gitBash'
 export interface ProviderDiagnostic {
   install?: ProviderInstall
   signIn?: boolean
@@ -210,6 +210,8 @@ export const SettingsSchema = z.object({
   claude: z.string().default(''), // claude.exe; empty = detected (main/detect.ts)
   provider: ProviderSchema.default('claude'),
   codex: z.string().default(''), // codex.exe; empty = detected (main/detect.ts)
+  opencode: z.string().default(''), // opencode.exe; empty = detected (main/detect.ts)
+  opencodeUrl: z.string().trim().default(''), // a server the user runs; empty = the app starts its own
   gitBash: z.string().default(''), // Claude's separate Windows prerequisite, never MinGit
   ollamaEndpoint: z.string().default('http://127.0.0.1:11434'),
   ollamaModel: z.string().trim().default(''), // already installed; never downloaded by the app
@@ -1284,6 +1286,7 @@ export const SiteSaveMetaSchema = z.object({
 export type Detected = {
   claude: string | null
   codex: string | null
+  opencode: string | null
   gitBash: string | null
   jar: string | null
   saves: string | null
@@ -1539,6 +1542,9 @@ export interface StudioApi {
     install(tool: ProviderInstall): Promise<void>
     login(): Promise<void>
     cancelLogin(): Promise<void>
+    /** For the server in `opencodeUrl`; kept encrypted, so only whether there is one comes back. Empty forgets it. */
+    setOpencodePassword(password: string): Promise<void>
+    hasOpencodePassword(): Promise<boolean>
     send(thread: string, a: AgentSend): Promise<string | undefined>
     interrupt(thread: string): Promise<void>
     close(thread: string): Promise<void> // ends the thread's live session; it stays resumable
@@ -1770,6 +1776,8 @@ export type Channel =
   | 'agent:install'
   | 'agent:login'
   | 'agent:cancelLogin'
+  | 'agent:setOpencodePassword'
+  | 'agent:hasOpencodePassword'
   | 'agent:interrupt'
   | 'agent:close'
   | 'agent:configure'

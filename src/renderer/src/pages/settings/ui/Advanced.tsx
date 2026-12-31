@@ -21,6 +21,7 @@ const FIELDS: {
   key:
     | 'claude'
     | 'codex'
+    | 'opencode'
     | 'gitBash'
     | 'python'
     | 'runtimeHome'
@@ -34,6 +35,7 @@ const FIELDS: {
 }[] = [
   { key: 'claude', label: 'Claude Code program' },
   { key: 'codex', label: 'Codex program', empty: 'Found on PATH', hint: reloadHint },
+  { key: 'opencode', label: 'OpenCode program', empty: 'Found on PATH', hint: reloadHint },
   { key: 'gitBash', label: 'Git Bash program', empty: 'Found automatically', hint: reloadHint },
   { key: 'python', label: 'Python runtime', empty: 'Managed by Builder Studio' },
   {

@@ -85,6 +85,19 @@ const PROVIDER_MODELS: ProviderModels[] = [
     error: null
   },
   {
+    provider: 'opencode',
+    check: { provider: 'opencode', ok: true, detail: '' },
+    models: [
+      { value: 'opencode/big-pickle', name: 'Big Pickle · OpenCode Zen', efforts: [] },
+      {
+        value: 'openrouter/z-ai/glm-5',
+        name: 'GLM-5 · OpenRouter',
+        efforts: ['low', 'medium', 'high']
+      }
+    ],
+    error: null
+  },
+  {
     provider: 'ollama',
     check: { provider: 'ollama', ok: true, detail: '' },
     models: [{ value: 'qwen3-coder', name: 'Qwen3 Coder' }],
@@ -307,6 +320,12 @@ const LIMITS: ProviderLimits[] = [
   {
     provider: 'antigravity',
     check: { provider: 'antigravity', ok: false, detail: '' },
+    error: null
+  },
+  {
+    provider: 'opencode',
+    check: { provider: 'opencode', ok: true, detail: '' },
+    usage: { plan: null, limits: [] },
     error: null
   },
   {

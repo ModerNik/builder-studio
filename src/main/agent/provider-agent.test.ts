@@ -12,9 +12,17 @@ import {
   type Provider,
   type ThreadEvent
 } from '@shared/api'
+import { PROVIDERS } from '@shared/constants'
 import type { AgentDeps } from './agent'
 import { CodexAgent } from './codex-agent'
+import type { TokenStore } from '../publish/token-store'
 
+const noPassword = (): Pick<TokenStore, 'get' | 'set' | 'clear' | 'sessionOnly'> => ({
+  get: () => null,
+  set: vi.fn(),
+  clear: vi.fn(),
+  sessionOnly: false
+})
 vi.mock('../app/settings', () => ({ pythonEnv: () => ({}) }))
 const fake = vi.hoisted(() => ({
   made: [] as {
@@ -147,7 +155,8 @@ const pool = async (
       emit: (channel, payload) => void emitted.push({ channel, payload } as Emitted)
     } as Partial<AgentDeps> as AgentDeps,
     root,
-    async () => {}
+    async () => {},
+    noPassword
   )
   const send = (thread: string, resume?: string): Promise<string | undefined> =>
     agent.send(thread, {
@@ -278,11 +287,12 @@ it('enforces capabilities consistently across providers, modes and unavailable a
     return new ProviderAgent(
       { settings: () => s, emit: () => {} } as unknown as AgentDeps,
       root,
-      async () => {}
+      async () => {},
+      noPassword
     )
   }
 
-  for (const provider of ['claude', 'codex', 'antigravity', 'ollama'] as const) {
+  for (const provider of PROVIDERS) {
     const agent = makeAgent(provider)
     expect(agent.capabilities).toEqual(CAPABILITIES[provider])
     expect(agent.state().primary.capabilities).toEqual(CAPABILITIES[provider])
@@ -371,6 +381,37 @@ it('enforces capabilities consistently across providers, modes and unavailable a
       mode: 'acceptEdits'
     })
   ).resolves.toBe('turn-1')
+})
+
+it('keeps the OpenCode password by server and says when it could not be saved', async () => {
+  root = mkdtempSync(join(tmpdir(), 'studio opencode '))
+  const { ProviderAgent } = await import('./provider-agent')
+  const s = SettingsSchema.parse({ workspace: root, provider: 'opencode' })
+  const saved = new Map<string, string>()
+  let sessionOnly = false
+  const agent = new ProviderAgent(
+    { settings: () => s, emit: () => {} } as unknown as AgentDeps,
+    root,
+    async () => {},
+    (origin) => ({
+      get: () => saved.get(origin) ?? null,
+      set: (password) => void saved.set(origin, password),
+      clear: () => void saved.delete(origin),
+      sessionOnly
+    })
+  )
+  expect(agent.hasOpencodePassword()).toBe(false)
+  s.opencodeUrl = 'http://localhost:4096/'
+  agent.setOpencodePassword('secret')
+  expect([...saved]).toEqual([['http://localhost:4096', 'secret']])
+  expect(agent.hasOpencodePassword()).toBe(true)
+  s.opencodeUrl = 'http://localhost:4097'
+  expect(agent.hasOpencodePassword()).toBe(false)
+  s.opencodeUrl = 'http://localhost:4096'
+  agent.setOpencodePassword('')
+  expect(agent.hasOpencodePassword()).toBe(false)
+  sessionOnly = true
+  expect(() => agent.setOpencodePassword('x')).toThrow(/not saved/)
 })
 
 it('steers a running turn, starts one when it just ended, and checkpoints a follow-on turn', async () => {
@@ -490,7 +531,8 @@ it('persists turn checkpoints across ProviderAgent restarts and coordinates rewi
   const restarted = new ProviderAgent(
     { settings: () => s, emit: () => {} } as Partial<AgentDeps> as AgentDeps,
     root,
-    async () => {}
+    async () => {},
+    noPassword
   )
 
   fake.sessions.mockResolvedValue([{ id: S1 }, { id: S2 }])
@@ -636,7 +678,7 @@ it('hands a chat over to another provider and still shows it as one', async () =
   // removing one end keeps what the other still shows, removing the last takes the rest along
   fake.remove.mockClear()
   const { ProviderAgent } = await import('./provider-agent')
-  const restarted = new ProviderAgent(agent['d'], root, async () => {})
+  const restarted = new ProviderAgent(agent['d'], root, async () => {}, noPassword)
   await restarted.remove({ provider: 'claude', id: third })
   expect(fake.remove.mock.calls).toEqual([[third]])
   await restarted.remove({ provider: 'claude', id: fourth })

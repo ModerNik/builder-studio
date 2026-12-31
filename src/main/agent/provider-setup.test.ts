@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'events'
 import { accountEnv, CliLogin, installProvider, signedIn } from './provider-setup'
 
-const cli = vi.hoisted(() => ({ execFile: vi.fn(), spawn: vi.fn() }))
+const cli = vi.hoisted(() => ({ exec: vi.fn(), execFile: vi.fn(), spawn: vi.fn() }))
 vi.mock('child_process', () => cli)
 vi.mock('fs', () => ({ existsSync: () => true }))
 afterEach(() => {
@@ -62,4 +62,13 @@ it.skipIf(process.platform !== 'win32').each([
     done(null)
   })
   await installProvider(tool)
+})
+it('installs OpenCode with npm, and can try again after a failure', async () => {
+  cli.exec.mockImplementationOnce((_command, _options, done) => done({ code: 1 }))
+  await expect(installProvider('opencode')).rejects.toThrow(/npm install -g @opencode\/cli/)
+  cli.exec.mockImplementationOnce((command, _options, done) => {
+    expect(command).toBe('npm install -g @opencode/cli')
+    done(null)
+  })
+  await installProvider('opencode')
 })

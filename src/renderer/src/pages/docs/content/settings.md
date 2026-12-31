@@ -49,9 +49,9 @@ skips automatic checks in the workspace. **Export** never shows lint results. Tu
 
 ## Providers
 
-The provider for new threads (Claude, Codex, Antigravity or Ollama), each one's installation and
-sign-in status, and Ollama's server address and model. Changing Ollama's address or model reloads the
-window and ends background work. See [Providers](ai-assistant.md).
+The provider for new threads (Claude, Codex, Antigravity, OpenCode or Ollama), each one's installation and
+sign-in status, Ollama's server address and model, and the address and password of an OpenCode server
+you run yourself. Changing an address or Ollama's model reloads the window and ends background work. See [Providers](ai-assistant.md).
 
 ## External agents
 
@@ -94,13 +94,14 @@ Features still being worked on. They are off by default, and may change or stop 
 - **Documentation**: opens these pages inside the app.
 - **Diagnostics**: every requirement checked again, with **Copy report** for support.
 - **Custom program and folder locations**: manual overrides. Only change them if you were asked to;
-  an empty field uses the detected location shown in gray. Changing the Codex or Git Bash program
+  an empty field uses the detected location shown in gray. Changing the Codex, OpenCode or Git Bash program
   reloads the window and ends background work.
 
 | Field                | Default when empty                                                               |
 | -------------------- | -------------------------------------------------------------------------------- |
 | Claude Code program  | Detected `claude.exe` (usually `~/.local/bin/claude.exe`)                        |
 | Codex program        | Found on PATH                                                                    |
+| OpenCode program     | Found on PATH                                                                    |
 | Git Bash program     | Found automatically                                                              |
 | Python runtime       | `<active build tools>/python.exe`                                                |
 | Build tools folder   | `%APPDATA%\builder-studio\runtime`                                               |
@@ -116,37 +117,39 @@ Set **Build tools folder** before installing tools to keep them somewhere else.
 Stored at `%APPDATA%\builder-studio\settings.json`. Relative paths resolve against the workspace.
 Older settings files are migrated automatically and backed up to `settings.json.v1.bak`.
 
-| Key                | Type                                                      | Default                                 | Meaning                                                                          |
-| ------------------ | --------------------------------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------- |
-| `version`          | `2`                                                       | `2`                                     | Schema version                                                                   |
-| `workspace`        | path                                                      | `""`                                    | The workspace folder                                                             |
-| `setup`            | object                                                    | `{ step: "welcome", completed: false }` | First-run setup progress                                                         |
-| `saves`            | path                                                      | `""`                                    | Worlds folder                                                                    |
-| `resources`        | path                                                      | `""` (bundled)                          | Engine resources: workflow, catalogs, renderer assets                            |
-| `runtime`          | path                                                      | `""`                                    | Active build tools folder                                                        |
-| `runtimeHome`      | path                                                      | `""` (`<userData>/runtime`)             | Where managed tool versions are kept                                             |
-| `previousRuntime`  | path                                                      | `""`                                    | Previous build engine folder, for **Roll back**                                  |
-| `browser`          | path                                                      | `""`                                    | Managed preview browser folder                                                   |
-| `git`              | path                                                      | `""`                                    | Managed Git; an installed Git takes precedence                                   |
-| `cache`            | path                                                      | `""` (`<userData>/cache`)               | Packs, temporary renders and export staging                                      |
-| `assets`           | path                                                      | `""` (`<workspace>/assets`)             | Prefab library                                                                   |
-| `importSource`     | path                                                      | `""`                                    | An older checkout offered as an import suggestion; never activated automatically |
-| `python`           | path                                                      | `""` (`<runtime>/python.exe`)           | Python interpreter with the engine installed                                     |
-| `schematics`       | path                                                      | `""`                                    | Export destination                                                               |
-| `jar`              | path                                                      | `""`                                    | Minecraft client jar                                                             |
-| `claude`           | path                                                      | `""` (detected)                         | `claude.exe`                                                                     |
-| `provider`         | `"claude"` \| `"codex"` \| `"antigravity" \| "ollama"`    | `"claude"`                              | Provider for new threads                                                         |
-| `codex`            | path                                                      | `""` (detected)                         | `codex.exe`                                                                      |
-| `gitBash`          | path                                                      | `""` (detected)                         | Git Bash, needed by Claude Code on Windows                                       |
-| `ollamaEndpoint`   | URL                                                       | `"http://127.0.0.1:11434"`              | Ollama server                                                                    |
-| `ollamaModel`      | string                                                    | `""`                                    | An installed Ollama model                                                        |
-| `minecraftVersion` | Java release ID                                           | `26.3`                                  | Default target for new projects                                                  |
-| `minecraftFiles`   | Paths keyed by Java release ID                            | `{}`                                    | Game jar and texture pack overrides per version                                  |
-| `pack`             | path                                                      | `""`                                    | Older 26.3 texture pack override                                                 |
-| `agentAllow`       | `{ [build]: string[] }`                                   | `{}`                                    | Per-build **Always** permission rules, `Tool` or `Tool(prefix)`                  |
-| `variantCap`       | 2–6                                                       | `3`                                     | Variant sessions at once for each build                                          |
-| `appearance`       | `{ theme: "dark" \| "light" \| "system", scale: 0.67–2 }` | `{ theme: "dark", scale: 1 }`           | Color theme (`system` follows the OS) and UI zoom scale                          |
-| `linter`           | `{ enabled: boolean, rules: Record<LintRule, boolean> }`  | `{ enabled: true, rules: { ... } }`     | Master linter switch and per-rule toggles (`floating` defaults to `false`)       |
-| `experimental`     | `{ variants: boolean }`                                   | `{ variants: false }`                   | Unfinished features, each off until you turn it on                               |
+| Key                | Type                                                                     | Default                                 | Meaning                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `version`          | `2`                                                                      | `2`                                     | Schema version                                                                                                |
+| `workspace`        | path                                                                     | `""`                                    | The workspace folder                                                                                          |
+| `setup`            | object                                                                   | `{ step: "welcome", completed: false }` | First-run setup progress                                                                                      |
+| `saves`            | path                                                                     | `""`                                    | Worlds folder                                                                                                 |
+| `resources`        | path                                                                     | `""` (bundled)                          | Engine resources: workflow, catalogs, renderer assets                                                         |
+| `runtime`          | path                                                                     | `""`                                    | Active build tools folder                                                                                     |
+| `runtimeHome`      | path                                                                     | `""` (`<userData>/runtime`)             | Where managed tool versions are kept                                                                          |
+| `previousRuntime`  | path                                                                     | `""`                                    | Previous build engine folder, for **Roll back**                                                               |
+| `browser`          | path                                                                     | `""`                                    | Managed preview browser folder                                                                                |
+| `git`              | path                                                                     | `""`                                    | Managed Git; an installed Git takes precedence                                                                |
+| `cache`            | path                                                                     | `""` (`<userData>/cache`)               | Packs, temporary renders and export staging                                                                   |
+| `assets`           | path                                                                     | `""` (`<workspace>/assets`)             | Prefab library                                                                                                |
+| `importSource`     | path                                                                     | `""`                                    | An older checkout offered as an import suggestion; never activated automatically                              |
+| `python`           | path                                                                     | `""` (`<runtime>/python.exe`)           | Python interpreter with the engine installed                                                                  |
+| `schematics`       | path                                                                     | `""`                                    | Export destination                                                                                            |
+| `jar`              | path                                                                     | `""`                                    | Minecraft client jar                                                                                          |
+| `claude`           | path                                                                     | `""` (detected)                         | `claude.exe`                                                                                                  |
+| `provider`         | `"claude"` \| `"codex"` \| `"antigravity"` \| `"opencode"` \| `"ollama"` | `"claude"`                              | Provider for new threads                                                                                      |
+| `codex`            | path                                                                     | `""` (detected)                         | `codex.exe`                                                                                                   |
+| `gitBash`          | path                                                                     | `""` (detected)                         | Git Bash, needed by Claude Code on Windows                                                                    |
+| `opencode`         | path                                                                     | `""` (detected)                         | `opencode.exe`                                                                                                |
+| `opencodeUrl`      | URL                                                                      | `""`                                    | An OpenCode server you run yourself; empty starts one when needed. Its password is stored encrypted, not here |
+| `ollamaEndpoint`   | URL                                                                      | `"http://127.0.0.1:11434"`              | Ollama server                                                                                                 |
+| `ollamaModel`      | string                                                                   | `""`                                    | An installed Ollama model                                                                                     |
+| `minecraftVersion` | Java release ID                                                          | `26.3`                                  | Default target for new projects                                                                               |
+| `minecraftFiles`   | Paths keyed by Java release ID                                           | `{}`                                    | Game jar and texture pack overrides per version                                                               |
+| `pack`             | path                                                                     | `""`                                    | Older 26.3 texture pack override                                                                              |
+| `agentAllow`       | `{ [build]: string[] }`                                                  | `{}`                                    | Per-build **Always** permission rules, `Tool` or `Tool(prefix)`                                               |
+| `variantCap`       | 2–6                                                                      | `3`                                     | Variant sessions at once for each build                                                                       |
+| `appearance`       | `{ theme: "dark" \| "light" \| "system", scale: 0.67–2 }`                | `{ theme: "dark", scale: 1 }`           | Color theme (`system` follows the OS) and UI zoom scale                                                       |
+| `linter`           | `{ enabled: boolean, rules: Record<LintRule, boolean> }`                 | `{ enabled: true, rules: { ... } }`     | Master linter switch and per-rule toggles (`floating` defaults to `false`)                                    |
+| `experimental`     | `{ variants: boolean }`                                                  | `{ variants: false }`                   | Unfinished features, each off until you turn it on                                                            |
 
 The schema is `SettingsSchema` in `src/shared/api.ts`.

@@ -29,6 +29,8 @@ const STRING_SETTINGS: ReadonlyArray<readonly [envKey: string, settingKey: Strin
   ['BS_PACK', 'pack'],
   ['BS_CLAUDE', 'claude'],
   ['BS_CODEX', 'codex'],
+  ['BS_OPENCODE', 'opencode'],
+  ['BS_OPENCODE_URL', 'opencodeUrl'],
   ['BS_GIT_BASH', 'gitBash'],
   ['BS_OLLAMA_ENDPOINT', 'ollamaEndpoint'],
   ['BS_OLLAMA_MODEL', 'ollamaModel']

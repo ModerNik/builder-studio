@@ -4,13 +4,13 @@
 
 ## Requirements
 
-| Need                                       | Why                                                                               | Required     |
-| ------------------------------------------ | --------------------------------------------------------------------------------- | ------------ |
-| Windows 10/11 x64                          | The installer and the managed build engine are Windows x64                        | Yes          |
-| A workspace folder                         | Where your builds, references and reviews are kept                                | Yes          |
-| Minecraft Java 1.12–26.3 game files        | Block textures and models for the 3D view and previews (default target: 26.3)     | For textures |
-| A schematics folder (usually Litematica's) | Where **Export** copies finished builds (`.litematic`, `.schem`, or `.schematic`) | For export   |
-| Claude, Codex, Antigravity or Ollama                    | An AI assistant that drafts and revises builds                                    | No           |
+| Need                                           | Why                                                                               | Required     |
+| ---------------------------------------------- | --------------------------------------------------------------------------------- | ------------ |
+| Windows 10/11 x64                              | The installer and the managed build engine are Windows x64                        | Yes          |
+| A workspace folder                             | Where your builds, references and reviews are kept                                | Yes          |
+| Minecraft Java 1.12–26.3 game files            | Block textures and models for the 3D view and previews (default target: 26.3)     | For textures |
+| A schematics folder (usually Litematica's)     | Where **Export** copies finished builds (`.litematic`, `.schem`, or `.schematic`) | For export   |
+| Claude, Codex, Antigravity, OpenCode or Ollama | An AI assistant that drafts and revises builds                                    | No           |
 
 ## Install
 
@@ -26,14 +26,14 @@ and AI can be skipped. Tools and Minecraft textures must be ready before setup f
 Run it again any time from **Settings → General → Setup guide**.
 Your builds and settings are kept.
 
-| Step            | What you do                                                                                                                                                | Where to change it later      |
+| Step           | What you do                                                                                                                                                | Where to change it later      |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| 1. Welcome      | Overview                                                                                                                                                   | —                             |
-| 2. Workspace    | Keep `%APPDATA%\builder-studio\workspace` or choose another folder. Assets, tool storage and cache have defaults too. You can also import existing builds. | Settings → General / Advanced |
-| 3. Build tools  | Wait for automatic checks and preparation of Engine, Git, a preview browser and local build history                                                        | Settings → Build tools        |
-| 4. Minecraft    | Check detected game files or choose a texture pack. Keep the default export folder or customize it. Worlds are optional.                                   | Settings → Minecraft          |
-| 5. Providers   | Pick Claude, Codex, Antigravity or Ollama and connect it                                                                                                   | Settings → Providers          |
-| 6. Ready        | Required checks must pass before opening the app; AI can be added later                                                                                    | —                             |
+| 1. Welcome     | Overview                                                                                                                                                   | —                             |
+| 2. Workspace   | Keep `%APPDATA%\builder-studio\workspace` or choose another folder. Assets, tool storage and cache have defaults too. You can also import existing builds. | Settings → General / Advanced |
+| 3. Build tools | Wait for automatic checks and preparation of Engine, Git, a preview browser and local build history                                                        | Settings → Build tools        |
+| 4. Minecraft   | Check detected game files or choose a texture pack. Keep the default export folder or customize it. Worlds are optional.                                   | Settings → Minecraft          |
+| 5. Providers   | Pick Claude, Codex, Antigravity, OpenCode or Ollama and connect it                                                                                         | Settings → Providers          |
+| 6. Ready       | Required checks must pass before opening the app; AI can be added later                                                                                    | —                             |
 
 ### Build tools
 
@@ -59,11 +59,12 @@ A failed or canceled install keeps the tools that already worked. See
 
 ### Providers
 
-Select **Install** if a CLI is missing. Studio uses Windows Package Manager (WinGet) and checks again after installation.
+Select **Install** if a CLI is missing. Studio uses Windows Package Manager (WinGet), or npm for OpenCode, and checks again after installation.
 
 - **Claude** uses the account signed in to Claude Code on this PC.
 - **Antigravity** uses **Sign in with Google** through Antigravity CLI.
 - **Codex** signs in with **Sign in with ChatGPT**, which opens your browser.
+- **OpenCode** uses the model providers you connect to it with **Connect a model provider**.
 - **Ollama** uses a server you already run and a model you already installed. Builder Studio never
   downloads models.
 

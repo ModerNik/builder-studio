@@ -9,6 +9,8 @@ import {
   codexMcp,
   ollamaEndpoint,
   ollamaModels,
+  opencodeExecutable,
+  opencodeOrigin,
   providerExecutable
 } from './provider-config'
 
@@ -49,7 +51,9 @@ it('validates endpoint origins and checks only already-installed models', async 
     'http://localhost/v1',
     'http://localhost?token=x'
   ])
-    expect(() => ollamaEndpoint(bad)).toThrow()
+    for (const read of [ollamaEndpoint, opencodeOrigin]) expect(() => read(bad)).toThrow(/origin/)
+  expect(() => opencodeOrigin('localhost')).toThrow(/OpenCode server URL/)
+  expect(opencodeOrigin('http://localhost:4096/')).toBe('http://localhost:4096')
   const fetcher = vi
     .fn<typeof fetch>()
     .mockResolvedValue(new Response(JSON.stringify({ models: [{ name: 'installed:latest' }] })))
@@ -72,6 +76,9 @@ it('requires a native Codex executable and does not mistake MinGit for Git Bash'
   expect(providerExecutable(settings())).toBe(codex)
   expect(() => providerExecutable({ ...settings(), codex: join(root, 'codex.cmd') })).toThrow(
     'codex.exe'
+  )
+  expect(() => opencodeExecutable({ ...settings(), opencode: join(root, 'x.cmd') })).toThrow(
+    'opencode.exe'
   )
   if (process.platform === 'win32') {
     const git = join(root, 'mingit/cmd/git.exe')
