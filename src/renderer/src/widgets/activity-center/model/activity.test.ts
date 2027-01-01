@@ -76,6 +76,7 @@ describe('collectActivities', () => {
       displayName: 'Harbor Lighthouse',
       version: 'builds/harbor/out/harbor_v1.litematic',
       cover: 'builds/harbor/out/harbor_v1_3d/iso_se.png',
+      schematic: true,
       update: false,
       state: 'running',
       stage: 'pictures',

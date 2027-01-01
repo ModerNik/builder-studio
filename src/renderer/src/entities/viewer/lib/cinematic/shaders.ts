@@ -30,26 +30,26 @@ const mixColor = (a: number, b: number, t: number): THREE.Color =>
 // no sun crosses these skies, so their colors hold at any light angle
 const DIMENSION_SKY: Record<Exclude<Dimension, 'overworld'>, () => SkyPalette> = {
   nether: () => ({
-    zenith: hexColor(0x1a0605),
-    horizon: hexColor(0x6e1c0e),
-    ground: hexColor(0x5c1c0c),
-    sunColor: hexColor(0xffb27a),
-    hemiSky: hexColor(0x8a4a3a),
-    hemiGround: hexColor(0xe07a48),
-    fogColor: hexColor(0x6e1c0e),
+    zenith: hexColor(0x1f0d0d),
+    horizon: hexColor(0x562a21),
+    ground: hexColor(0x391c18),
+    sunColor: hexColor(0xffc7a0),
+    hemiSky: hexColor(0x9a7064),
+    hemiGround: hexColor(0xcf8a62),
+    fogColor: hexColor(0x562a21),
     stars: 0,
     sunStrength: 0.62,
     disc: false
   }),
   end: () => ({
-    zenith: hexColor(0x0d0916),
-    horizon: hexColor(0x33264a),
-    ground: hexColor(0x0a0711),
-    sunColor: hexColor(0xe9e2ff),
-    hemiSky: hexColor(0xa493cc),
-    hemiGround: hexColor(0x6f6a86),
-    fogColor: hexColor(0x33264a),
-    stars: 0.75,
+    zenith: hexColor(0x171228),
+    horizon: hexColor(0x3b3159),
+    ground: hexColor(0x171228),
+    sunColor: hexColor(0xf1edff),
+    hemiSky: hexColor(0xada5c6),
+    hemiGround: hexColor(0x767089),
+    fogColor: hexColor(0x3b3159),
+    stars: 0.85,
     sunStrength: 0.8,
     disc: false
   })
@@ -61,29 +61,30 @@ export function skyPalette(elevationDeg: number, dimension: Dimension = 'overwor
   const golden = smoothstep(-6, 10, elevationDeg) * (1 - smoothstep(14, 34, elevationDeg))
   const night = 1 - smoothstep(-10, 6, elevationDeg)
 
-  const zenith = mixColor(0x0b132b, 0x2b6fe8, day)
-    .lerp(hexColor(0x1f2d5a), golden * 0.45)
-    .lerp(hexColor(0x060a18), night * 0.85)
+  const zenith = mixColor(0x1a2444, 0x4b88de, day)
+    .lerp(hexColor(0x5d6fa3), golden * 0.6)
+    .lerp(hexColor(0x0d1530), night * 0.85)
 
-  const horizon = mixColor(0x1a2647, 0x9ecbff, day)
-    .lerp(hexColor(0xff9b54), golden * 0.92)
-    .lerp(hexColor(0x101830), night * 0.85)
+  const horizon = mixColor(0x3a4a78, 0xb7d5f3, day)
+    .lerp(hexColor(0xf5c594), golden * 0.9)
+    .lerp(hexColor(0x26355e), night * 0.85)
 
-  const ground = mixColor(0x111520, 0x6f839c, day)
-    .lerp(hexColor(0x8a4a34), golden * 0.65)
-    .lerp(hexColor(0x080b14), night * 0.9)
+  const ground = mixColor(0x222a42, 0x92aac4, day)
+    .lerp(hexColor(0xd2ab88), golden * 0.85)
+    .lerp(hexColor(0x121a30), night * 0.9)
 
-  const sunColor = mixColor(0x9ec5ff, 0xfff8eb, day)
-    .lerp(hexColor(0xffa458), golden * 0.95)
-    .lerp(hexColor(0x88b4ff), night)
+  const sunColor = mixColor(0xa9c2f0, 0xfff6e8, day)
+    .lerp(hexColor(0xffc283), golden * 0.95)
+    .lerp(hexColor(0xa9c2f0), night)
 
-  const hemiSky = mixColor(0x2d4375, 0xd8ecff, day)
-    .lerp(hexColor(0xffc99e), golden * 0.55)
-    .lerp(hexColor(0x46619c), night * 0.85)
+  // a low sun keeps a cool sky fill, so shadows read blue against the warm light
+  const hemiSky = mixColor(0x5a6c9c, 0xdceaf8, day)
+    .lerp(hexColor(0xd3cee2), golden * 0.7)
+    .lerp(hexColor(0x5f74a6), night * 0.85)
 
-  const hemiGround = mixColor(0x181c26, 0x8b8378, day)
-    .lerp(hexColor(0x5b443d), golden * 0.5)
-    .lerp(hexColor(0x232c48), night * 0.85)
+  const hemiGround = mixColor(0x343b52, 0x9b938a, day)
+    .lerp(hexColor(0x8c7068), golden * 0.6)
+    .lerp(hexColor(0x333d5e), night * 0.85)
 
   const fogColor = horizon.clone().lerp(zenith, 0.12)
   const stars = smoothstep(4, -8, elevationDeg)
@@ -238,8 +239,9 @@ export function createSkyDome(): SkyDome {
         float up = clamp(d.y, 0.0, 1.0);
         float down = clamp(-d.y, 0.0, 1.0);
 
-        vec3 sky = mix(uHorizon, uZenith, pow(up, 0.55));
-        sky = mix(sky, uGround, pow(down, 0.45));
+        // both blends start flat, so no seam shows along the horizon
+        vec3 sky = mix(uHorizon, uZenith, smoothstep(0.0, 0.75, up));
+        sky = mix(sky, uGround, smoothstep(0.0, 0.6, down));
 
         float sunCos = max(dot(d, normalize(uSunDir)), 0.0);
         float mieHalo = pow(sunCos, 10.0) * 0.32 + pow(sunCos, 96.0) * 0.55;
@@ -249,11 +251,12 @@ export function createSkyDome(): SkyDome {
         // stars fade at the ground, which a sky without a sun does not have
         float above = uDisc > 0.5 ? smoothstep(0.02, 0.25, d.y) : 1.0;
         if (uStars > 0.01 && above > 0.0) {
-          vec3 grid = floor(d * 190.0);
-          float h = hash(grid);
-          float star = step(0.9955, h) * above;
-          float twinkle = 0.65 + 0.35 * fract(h * 71.0);
-          sky += vec3(0.85, 0.92, 1.0) * star * twinkle * uStars * 1.1;
+          vec3 cell = d * 130.0;
+          float h = hash(floor(cell));
+          float disc = 1.0 - smoothstep(0.1, 0.5, length(fract(cell) - 0.5));
+          float star = step(0.9955, h) * disc * above;
+          float size = 0.35 + 0.65 * fract(h * 7919.0);
+          sky += vec3(0.88, 0.92, 1.0) * star * size * uStars;
         }
 
         gl_FragColor = vec4(sky, 1.0);
@@ -299,7 +302,8 @@ export function createStudioBackdrop(): StudioBackdrop {
       uniform vec3 uBottom;
       void main() {
         float y = clamp(backdropRay().y, -1.0, 1.0);
-        vec3 col = y >= 0.0 ? mix(uMid, uTop, pow(y, 0.65)) : mix(uMid, uBottom, pow(-y, 0.65));
+        vec3 col = mix(uBottom, uTop, smoothstep(-0.9, 0.9, y));
+        col = mix(uMid, col, smoothstep(0.0, 0.5, abs(y)));
         gl_FragColor = vec4(col, 1.0);
       }
     `
@@ -364,7 +368,7 @@ export const CinematicGradeShader = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uResolution: { value: new THREE.Vector2(1280, 720) },
-    uToneMapping: { value: 1 }, // 0 = linear, 1 = ACES Filmic
+    uToneMapping: { value: 2 }, // 0 = linear, 1 = ACES Filmic, 2 = neutral
     uExposure: { value: 1.0 },
     uContrast: { value: 0.0 },
     uSaturation: { value: 0.0 },
@@ -402,6 +406,16 @@ export const CinematicGradeShader = {
       const float d = 0.59;
       const float e = 0.14;
       return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+    }
+
+    // The shoulder of Khronos PBR Neutral: block colors stay as drawn and only highlights roll off, keeping their hue.
+    vec3 neutralTone(vec3 c) {
+      const float start = 0.8;
+      const float d = 1.0 - start;
+      float peak = max(c.r, max(c.g, c.b));
+      if (peak <= start) return c;
+      float newPeak = 1.0 - d * d / (peak + d - start);
+      return mix(vec3(newPeak), c * newPeak / peak, 1.0 / (0.15 * (peak - newPeak) + 1.0));
     }
 
     vec4 sampleBlur(vec2 uv, float radiusPx) {
@@ -443,6 +457,8 @@ export const CinematicGradeShader = {
 
       if (uToneMapping == 1) {
         col = acesFilm(col);
+      } else if (uToneMapping == 2) {
+        col = neutralTone(col);
       } else {
         col = clamp(col, 0.0, 1.0);
       }

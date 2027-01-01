@@ -42,6 +42,7 @@ const RUN: PublishRun = {
   displayName: NAME,
   version: VERSION,
   cover: PICTURES[0].id,
+  schematic: true,
   update: false,
   state: 'running',
   stage: 'pictures',
@@ -84,6 +85,7 @@ const FORM: FormView = {
     style: null,
     tags: ['lighthouse', 'harbor'],
     madeWithAi: true,
+    schematic: true,
     pictures: PICTURES.slice(0, 5).map((p) => p.id)
   },
   errors: {},
@@ -158,6 +160,7 @@ const GROUPS: { title: string; states: Record<string, PublishView> }[] = [
     states: {
       'New build': FORM,
       Update: { ...FORM, update: true, atOnce: true },
+      'Without the schematic': { ...FORM, form: { ...FORM.form, schematic: false } },
       'Missing fields': {
         ...FORM,
         form: { ...FORM.form, title: '', pictures: [] },
@@ -170,6 +173,7 @@ const GROUPS: { title: string; states: Record<string, PublishView> }[] = [
       },
       Offline: { ...FORM, problem: { kind: 'offline' } },
       'No space': { ...FORM, problem: { kind: 'space', needed: 14_600_000, left: 3_200_000 } },
+      'Too large': { ...FORM, problem: { kind: 'too-large', size: 14_600_000, limit: 10_485_760 } },
       'No username': { ...FORM, problem: { kind: 'username' }, username: null },
       Paused: { ...FORM, problem: { kind: 'paused' } },
       Blocked: { ...FORM, problem: { kind: 'blocked' } }
@@ -186,6 +190,7 @@ const GROUPS: { title: string; states: Record<string, PublishView> }[] = [
     title: 'Upload and result',
     states: {
       Uploading: upload({}),
+      'Uploading without the schematic': upload({ schematic: false }),
       'Connection lost': upload({ state: 'failed', problem: { kind: 'offline' } }),
       Online: { name: 'done', result: SITE, update: false, cover: COVER },
       'Sent for approval': {

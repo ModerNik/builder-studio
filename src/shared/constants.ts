@@ -7,12 +7,13 @@ export const PROJECT_NAME_MAX_LENGTH = 100
 export const MCP_PORT = 7341
 export const MCP_URL = `http://127.0.0.1:${MCP_PORT}/mcp`
 
-export const PROVIDERS = ['claude', 'codex', 'antigravity', 'ollama'] as const
+export const PROVIDERS = ['claude', 'codex', 'antigravity', 'opencode', 'ollama'] as const
 export type Provider = (typeof PROVIDERS)[number]
 export const PROVIDER_NAMES: Record<Provider, string> = {
   claude: 'Claude',
   codex: 'Codex',
   antigravity: 'Antigravity',
+  opencode: 'OpenCode',
   ollama: 'Ollama'
 }
 /** The transcript line where a chat goes on with another provider. */
@@ -106,6 +107,17 @@ export const CAPABILITIES: Record<Provider, AgentCapabilities> = {
     mcpToggle: false,
     skillPrefix: null,
     planRevision: false,
+    modes: CLAUDE.modes
+  },
+  opencode: {
+    ...CODEX,
+    variants: false,
+    cost: true,
+    speed: false,
+    mcpToggle: false,
+    skillPrefix: '/',
+    planRevision: false,
+    sessionRemove: 'delete',
     modes: CLAUDE.modes
   },
   ollama: { ...CODEX, effort: false, speed: false, modelSelect: false }

@@ -53,6 +53,7 @@ const WORKSPACE_IGNORE = `# Builder Studio workspace data
 /.builder-import-*/
 /.claude/
 /.codex/
+/.opencode/
 /.env*
 *.pyc
 `

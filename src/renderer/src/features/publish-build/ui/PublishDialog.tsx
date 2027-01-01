@@ -192,13 +192,14 @@ function ProblemAlert({
           action={account('Your builds', '/account/builds')}
         >
           This build needs {fileSize(problem.needed)}, but you have {fileSize(problem.left)} left.
-          Remove an old build or use fewer pictures.
+          Remove an old build, use fewer pictures or leave out the schematic.
         </Alert>
       )
     case 'too-large':
       return (
         <Alert tone="danger" title="This build is too large">
-          Its schematic is {fileSize(problem.size)}. The limit is {fileSize(problem.limit)}.
+          Its schematic is {fileSize(problem.size)}. The limit is {fileSize(problem.limit)}. You can
+          still publish the pictures and text without it.
         </Alert>
       )
     case 'username':
@@ -432,7 +433,7 @@ function Stages({ run, onStop }: { run: PublishRun; onStop: () => void }): React
   return (
     <JobStageIndicator
       title="Publish"
-      stages={STAGES}
+      stages={run.schematic ? STAGES : STAGES.slice(2)}
       current={run.stage}
       state={running ? 'running' : 'failed'}
       seconds={running ? seconds : undefined}

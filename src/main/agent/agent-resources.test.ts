@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
+import { deflateSync } from 'zlib'
 import { afterEach, expect, it } from 'vitest'
 import { SettingsSchema } from '@shared/api'
 import { agentResources } from './agent-resources'
@@ -11,62 +12,62 @@ afterEach(() => {
   if (root) rmSync(root, { force: true, recursive: true })
 })
 
-function fixture(skill: string, review = ''): ReturnType<typeof agentResources> {
+function fixture(skill: string, python = ''): ReturnType<typeof agentResources> {
   root = mkdtempSync(join(tmpdir(), 'studio workflow '))
   const settings = SettingsSchema.parse({
     workspace: root,
     resources: root,
-    python: '',
+    python: python && join(root, python),
     claude: '',
     jar: '',
     pack: '',
     schematics: ''
   })
   for (const [file, text] of Object.entries({
-    'CLAUDE.md': 'Build workflow',
+    'CLAUDE.md': 'Repository rules',
     '.claude/skills/mc-build/SKILL.md': '---\r\nname: build-meta\r\n---\r\n' + skill,
-    '.claude/agents/render-critic.md':
-      '---\nname: critic-meta\n---\nInspect docs/design.md' + review
+    '.claude/agents/render-critic.md': '---\nname: critic-meta\n---\nInspect docs/design.md'
   })) {
     const path = join(root, file)
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, text)
   }
+  const data = join(root, 'Lib/site-packages/schematica/blocks/data')
+  mkdirSync(data, { recursive: true })
+  writeFileSync(
+    join(data, 'release_catalog.json.z'),
+    deflateSync(
+      JSON.stringify({
+        versions: { '1.21.4': { registry: 'a' }, '26.3': { registry: 'b' } },
+        registries: { a: [0], b: [0, 1] },
+        definitions: [{ name: 'stone' }, { name: 'cinnabar' }]
+      })
+    )
+  )
   return agentResources(settings)
 }
 
-it('gives older engines original design guidance and a short self-review', () => {
-  const { instructions, critic } = fixture('Build a window.')
-  expect(instructions).toContain('Build a window.')
-  expect(instructions).toContain('Reserve routes')
-  expect(instructions).toContain('Do not reuse agent-made pre-builds')
-  expect(instructions).toContain('All style sheets, palettes and colour ratios are optional')
-  expect(instructions).toContain('review the views yourself')
-  for (const text of [instructions, critic]) {
-    expect(text).toContain('Never require a preset')
-    expect(text).not.toContain('-meta')
-  }
-})
-
-it('uses the installed detailing workflow once, without a second rubric', () => {
+it('injects the build skill and critic with absolute resource paths', () => {
   const { instructions, critic } = fixture(
-    '## Detailing\r\nDesign for this site. See docs/design.md'
+    'Design for this site. See docs/design.md and `.claude/skills/schematica/SKILL.md`'
   )
-  expect(instructions.match(/## Detailing/g)).toHaveLength(1)
-  expect(instructions).toContain(join(root, 'docs/design.md').replace(/\\/g, '/'))
-  expect(critic).toContain(join(root, 'docs/design.md').replace(/\\/g, '/'))
+  const at = (path: string): string => join(root, path).replace(/\\/g, '/')
+  expect(instructions).toContain('Design for this site. See ' + at('docs/design.md'))
+  expect(instructions).toContain('`' + at('.claude/skills/schematica/SKILL.md') + '`')
+  expect(critic).toContain('Inspect ' + at('docs/design.md'))
   expect(instructions + critic).not.toContain('-meta')
-  expect(instructions + critic).not.toContain('Never require a preset')
-  expect(instructions).not.toContain('Reserve routes')
 })
 
-it('removes conflicting legacy requirements while retaining the surrounding instructions', () => {
-  const { instructions, critic } = fixture(
-    'Ask for style (a sheet from `docs/styles.md`), site and palette. ' +
-      'Use a value plan (roof / walls / plinth / timber in bands, one accent) and check it.',
-    ' The user wants rich detail: flag flat, single-tone faces at every scale. Check the pass.'
-  )
-  expect(instructions).toContain('Ask for style, site and palette. Use a value plan and check it.')
-  expect(critic).not.toContain('user wants rich detail')
-  expect(critic).toContain('Check the pass.')
+it('leaves out the engine repository rules and frees the build from coding minimalism', () => {
+  const { instructions } = fixture('Build a window.')
+  expect(instructions).not.toContain('Repository rules')
+  expect(instructions).toContain('never limit the size, detail or ambition of a build')
+  expect(instructions).toContain('data/edits.json')
+  expect(instructions).toContain('out/main.json')
+})
+
+it('names the blocks the target version added when the engine has a catalog', () => {
+  expect(fixture('Build.', 'python.exe').instructions).toMatch(/26\.3 has .*: cinnabar\.\n/)
+  rmSync(root, { force: true, recursive: true })
+  expect(fixture('Build.').instructions).not.toContain('cinnabar')
 })

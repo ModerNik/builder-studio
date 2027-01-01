@@ -95,8 +95,8 @@ export function Assistant({ form, patch, act, save }: StepProps): ReactElement {
       </RadioGroup>
       {checks.error && <InlineNotice tone="danger">{String(checks.error)}</InlineNotice>}
       <p className="text-sm text-fg-secondary">
-        Claude, Codex and Antigravity send your prompts to their online services. Ollama stays on
-        your PC.
+        Claude, Codex and Antigravity send your prompts to their online services, OpenCode to the
+        model providers you connect to it. Ollama stays on your PC.
       </p>
     </div>
   )

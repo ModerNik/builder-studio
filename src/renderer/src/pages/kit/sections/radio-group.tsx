@@ -89,6 +89,16 @@ export default function RadioGroupSection(): ReactElement {
               </div>
             </RadioCard>
             <RadioCard
+              value="opencode"
+              title="OpenCode"
+              description="The model providers you connect to it"
+              badge={<Badge variant="success">Ready</Badge>}
+            >
+              <Button variant="outline" size="sm" className="self-start">
+                Connect a model provider
+              </Button>
+            </RadioCard>
+            <RadioCard
               value="ollama"
               title="Ollama"
               description="Local models; no account"

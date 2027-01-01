@@ -1,26 +1,26 @@
 {
-  "identity": "engine-1.0.7-cp314-win_amd64-e0211b5272a4",
-  "engineVersion": "1.0.7",
+  "identity": "engine-1.0.8-cp314-win_amd64-e05769f32d58",
+  "engineVersion": "1.0.8",
   "schematicaVersion": "0.3.0",
   "pythonVersion": "3.14.7",
   "platform": "win32-x64",
   "source": {
     "repository": "https://github.com/ModerNik/builder-studio-engine",
-    "commit": "e0211b5272a41d6d47586e002595008acc6c594a",
-    "tree": "a613992f13f47e0d4c5bebf2801b03e2e9636998"
+    "commit": "e05769f32d58ed7b2ec1a1032c69eebec36a012f",
+    "tree": "e5052efac8f95b3e523ef8eeabae61a0a05381db"
   },
   "publication": {
     "kind": "release",
-    "tag": "v1.0.7",
-    "sha256": "96c54598ba210c44d38501b95ae125aaef3ce7add524f0e782ecd63f4529e090",
-    "manifestSha256": "a20052ab289eeea9b631601a86b7ea492989864f900a952f3d68925d708055d6"
+    "tag": "v1.0.8",
+    "sha256": "7d3425ff4add6aa98adc49b4f165a8e220fd0774a02f9e1fd4c1e9cc1183385d",
+    "manifestSha256": "11f69b46704987442746f6b04d009e2615a18d70622fe242008753a254d6911a"
   },
   "inputs": [
     {
       "kind": "release",
-      "tag": "v1.0.7",
-      "sha256": "96c54598ba210c44d38501b95ae125aaef3ce7add524f0e782ecd63f4529e090",
-      "manifestSha256": "a20052ab289eeea9b631601a86b7ea492989864f900a952f3d68925d708055d6"
+      "tag": "v1.0.8",
+      "sha256": "7d3425ff4add6aa98adc49b4f165a8e220fd0774a02f9e1fd4c1e9cc1183385d",
+      "manifestSha256": "11f69b46704987442746f6b04d009e2615a18d70622fe242008753a254d6911a"
     }
   ]
 }

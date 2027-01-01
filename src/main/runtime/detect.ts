@@ -11,9 +11,10 @@ import { savesDirs } from '../workspace/site'
 const exe = (name: string): string => (process.platform === 'win32' ? `${name}.exe` : name)
 const usable = (p: string | undefined | false): p is string => !!p && isAbsolute(p) && existsSync(p)
 
-const packages: Record<string, string> = {
-  claude: '@anthropic-ai/claude-code',
-  codex: '@openai/codex'
+const packages: Record<string, string[]> = {
+  claude: ['@anthropic-ai/claude-code'],
+  codex: ['@openai/codex'],
+  opencode: ['@opencode/cli', 'opencode-ai'] // OpenCode 2 and 1
 }
 
 /** The package folder an npm (`%dp0%\…`) or pnpm (`%~dp0\…`) .cmd shim launches. */
@@ -35,13 +36,12 @@ export function shimPackage(shim: string, pkg: string): string | null {
 // WinGet can create a .cmd shim instead of a native link. Resolve only known package binaries.
 function wingetBinary(name: string): string | undefined {
   const local = process.env.LOCALAPPDATA
-  if (!local) return
-  const id =
-    name === 'agy'
-      ? 'Google.AntigravityCLI'
-      : name === 'claude'
-        ? 'Anthropic.ClaudeCode'
-        : 'OpenAI.Codex'
+  const id = {
+    agy: 'Google.AntigravityCLI',
+    claude: 'Anthropic.ClaudeCode',
+    codex: 'OpenAI.Codex'
+  }[name]
+  if (!local || !id) return
   const dir = join(
     local,
     'Microsoft',
@@ -85,14 +85,22 @@ function onPath(name: string, fromPackage: (pkg: string) => string | undefined):
     const file = join(dir, exe(name))
     if (usable(file)) return file
     const shim = join(dir, `${name}.cmd`)
-    const pkg = isAbsolute(shim) && existsSync(shim) && shimPackage(shim, packages[name])
-    const found = pkg && fromPackage(pkg)
-    if (found) return found
+    if (!isAbsolute(shim) || !existsSync(shim)) continue
+    for (const id of packages[name]) {
+      const pkg = shimPackage(shim, id)
+      const found = pkg && fromPackage(pkg)
+      if (found) return found
+    }
   }
   return wingetBinary(name) ?? null
 }
-const npmPackage = (name: string): string =>
-  join(process.env.APPDATA ?? '', 'npm', 'node_modules', packages[name])
+const inNpm = (
+  name: string,
+  fromPackage: (pkg: string) => string | undefined
+): string | undefined =>
+  packages[name]
+    .map((id) => fromPackage(join(process.env.APPDATA ?? '', 'npm', 'node_modules', id)))
+    .find(Boolean)
 
 /** claude-code's bin/claude.exe is a 500-byte placeholder until its postinstall copies the native binary in. */
 const npmClaude = (pkg: string): string | undefined =>
@@ -114,7 +122,7 @@ export function findClaude(): string | null {
     onPath('claude', npmClaude) ??
     [
       join(homedir(), '.local', 'bin', exe('claude')),
-      npmClaude(npmPackage('claude')),
+      inNpm('claude', npmClaude),
       local && join(local, 'Programs', 'claude', exe('claude'))
     ].find(usable) ??
     null
@@ -149,7 +157,32 @@ function installedCodex(): string | undefined {
 }
 
 export function findCodex(): string | null {
-  return onPath('codex', npmCodex) ?? npmCodex(npmPackage('codex')) ?? installedCodex() ?? null
+  return onPath('codex', npmCodex) ?? inNpm('codex', npmCodex) ?? installedCodex() ?? null
+}
+
+/** Like claude.exe above, the package's own bin/opencode.exe may be a placeholder. */
+const npmOpenCode = (pkg: string): string | undefined => {
+  const file = join('bin', exe('opencode'))
+  return ['@opencode/cli', 'opencode']
+    .map(
+      (name) =>
+        `${name}-${process.platform === 'win32' ? 'windows' : process.platform}-${process.arch}`
+    )
+    .flatMap((name) => [
+      join(pkg, 'node_modules', name, file),
+      join(pkg.slice(0, pkg.lastIndexOf('node_modules')), 'node_modules', name, file) // hoisted
+    ])
+    .concat(join(pkg, file))
+    .find((p) => usable(p) && statSync(p).size > 1_000_000)
+}
+
+export function findOpenCode(): string | null {
+  return (
+    onPath('opencode', npmOpenCode) ??
+    inNpm('opencode', npmOpenCode) ??
+    [join(homedir(), '.opencode', 'bin', exe('opencode'))].find(usable) ??
+    null
+  )
 }
 
 /** Git for Windows' bash.exe. MinGit is deliberately not treated as Git Bash. */
@@ -199,6 +232,7 @@ export function detected(
   return {
     claude: findClaude(),
     codex: findCodex(),
+    opencode: findOpenCode(),
     gitBash: findGitBash(s.git),
     jar: findJar(appData, s.minecraftVersion),
     saves: savesDirs(resolve(s).schematics, appData)[0] ?? null,

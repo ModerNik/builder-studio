@@ -25,10 +25,19 @@ import type {
 } from '@shared/api'
 import { AgentService, type AgentDeps } from './agent'
 import { CodexAgent } from './codex-agent'
-import { claudePrerequisites, ollamaModels, providerExecutable } from './provider-config'
+import {
+  claudePrerequisites,
+  ollamaModels,
+  opencodeExecutable,
+  opencodeOrigin,
+  providerExecutable
+} from './provider-config'
 import { CliLogin, signedIn } from './provider-setup'
-import { findAntigravity, findCodex, findGitBash } from '../runtime/detect'
+import { findAntigravity, findCodex, findGitBash, findOpenCode } from '../runtime/detect'
 import { AntigravityAgent } from './antigravity-agent'
+import { OpenCodeAgent } from './opencode-agent'
+import { OpenCodeHost } from './opencode-server'
+import type { TokenStore } from '../publish/token-store'
 import { CAPABILITIES, PROVIDERS, switchNote } from '@shared/constants'
 import { AgentCheckpoints, type CheckpointPlan } from './agent-checkpoints'
 import { ToolOutputStore } from './tool-output'
@@ -36,7 +45,7 @@ import { ChatLinks, stripHandoff, withHandoff } from './handoff'
 import { parseTitle, titlePrompt, titleTalk } from './thread-title'
 
 const MAX_IDLE = 4 // idle sessions kept live; working ones are never limited
-export type Service = AgentService | CodexAgent | AntigravityAgent
+export type Service = AgentService | CodexAgent | AntigravityAgent | OpenCodeAgent
 const working = (s: AgentState): boolean => s.status === 'running' || s.status === 'starting'
 const typed = <M extends AgentMsg | AgentRewindPoint>(m: M): M =>
   'text' in m && (!('type' in m) || m.type === 'user') ? { ...m, text: stripHandoff(m.text!) } : m
@@ -65,12 +74,19 @@ export class ProviderAgent {
   private handoffs = new Map<string, { from: SessionRef; id?: string }>()
   // threads whose chat still goes by its first message
   private unnamed = new Map<string, Unnamed>()
+  private opencode: OpenCodeHost
 
   constructor(
     private d: AgentDeps,
     private home: string,
-    private openAuth: (url: string) => Promise<void>
+    private openAuth: (url: string) => Promise<void>,
+    private opencodePassword: (
+      origin: string
+    ) => Pick<TokenStore, 'get' | 'set' | 'clear' | 'sessionOnly'>
   ) {
+    this.opencode = new OpenCodeHost(join(home, 'opencode'), (origin) =>
+      this.opencodePassword(origin).get()
+    )
     this.checkpoints = new AgentCheckpoints({ storeDir: join(home, 'checkpoints') })
     this.links = new ChatLinks(join(home, 'chat-links.json'))
     void this.checkpoints.recoverInterruptedRestores().catch(() => undefined)
@@ -106,6 +122,12 @@ export class ProviderAgent {
       throw new Error('The selected provider cannot isolate parallel variant edits.')
     if (provider === 'antigravity')
       return new AntigravityAgent({ ...this.d, emit, checkpoint }, join(this.home, 'antigravity'))
+    if (provider === 'opencode')
+      return new OpenCodeAgent(
+        { ...this.d, emit, checkpoint },
+        join(this.home, 'opencode'),
+        this.opencode
+      )
     return provider === 'claude'
       ? new AgentService({ ...this.d, emit, checkpoint }, lane)
       : new CodexAgent(
@@ -226,6 +248,7 @@ export class ProviderAgent {
     const primaries = [...this.primaries.values()]
     this.primaries.clear()
     for (const p of primaries) p.close()
+    this.opencode.dispose()
   }
   private liveIn(id: string): string | undefined {
     return [...this.threads].find(
@@ -720,6 +743,9 @@ export class ProviderAgent {
       if (!file) throw new Error('Install Antigravity CLI first.')
       return this.cliLogin.start(file, false)
     }
+    if (s.provider === 'opencode')
+      // a running server knows only the accounts it started with
+      return this.cliLogin.start(opencodeExecutable(s), true).finally(() => this.opencode.dispose())
     const primary = this.primaryOf(s.provider)
     if (primary instanceof CodexAgent) return primary.loginAndWait()
     throw new Error('This provider has no sign-in.')
@@ -727,6 +753,19 @@ export class ProviderAgent {
   cancelLogin(): Promise<void> {
     this.cliLogin.cancel()
     return this.codex?.cancelLogin() ?? Promise.resolve()
+  }
+  setOpencodePassword(password: string): void {
+    if (this.busy()) throw new Error('Finish active turns or sign-in first.')
+    const store = this.opencodePassword(opencodeOrigin(this.d.settings().opencodeUrl))
+    if (password) store.set(password)
+    else store.clear()
+    if (store.sessionOnly)
+      throw new Error('Windows could not encrypt the password, so it was not saved.')
+    this.opencode.dispose()
+  }
+  hasOpencodePassword(): boolean {
+    const { opencodeUrl } = this.d.settings()
+    return !!opencodeUrl && !!this.opencodePassword(opencodeOrigin(opencodeUrl)).get()
   }
   async diagnose(only?: Provider): Promise<ProviderDiagnostic[]> {
     const s = this.d.settings()
@@ -777,6 +816,29 @@ export class ProviderAgent {
               detail: ok
                 ? 'Signed in through Claude Code. Your Claude plan limits apply.'
                 : 'Sign in to Claude Code on this PC.'
+            }
+          }
+          if (provider === 'opencode') {
+            if (!s.opencodeUrl && !s.opencode && !findOpenCode())
+              return {
+                provider,
+                ok: false,
+                install: 'opencode' as const,
+                detail: 'Install OpenCode with npm, which comes with Node.js.'
+              }
+            const models = (await this.primaryOf(provider).models()).length
+            // it reads its accounts when it starts, so the next check has to see a new one
+            if (!models) this.opencode.dispose()
+            const connect = s.opencodeUrl
+              ? 'Connect a model provider on that server.'
+              : 'Connect a model provider, such as an API key or a subscription.'
+            return {
+              provider,
+              ok: models > 0,
+              signIn: !s.opencodeUrl,
+              detail: models
+                ? `${models} ${models === 1 ? 'model' : 'models'} available through OpenCode.`
+                : `OpenCode has no models yet. ${connect}`
             }
           }
           if (!s.codex && !findCodex())

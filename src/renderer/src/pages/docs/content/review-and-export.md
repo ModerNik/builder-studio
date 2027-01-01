@@ -11,10 +11,16 @@ tool. Review is where you tell the assistant (or yourself) what works and what d
 - Up to **4 versions** side by side, each with its own view and its paste position.
 - **Pick** the version you prefer.
 - **Approve parts** chips: mark named parts that are done, so the next drafts keep them.
-- **Pins**: click a block to drop a numbered pin with a note. A block pin records the cell (in the
+- **Pins**: click a block to drop a numbered pin and write a note on it; click the pin to read or
+  change the note. Remove a pin with the trash button on it or the × in the Review panel, or take
+  it back with `Ctrl+Z` (`Ctrl+Y` brings it back). A block pin records the cell (in the
   file's own coordinates), the block state and the camera view. Pins on a preview sheet record the
   pixel.
 - **Notes**: free text for the whole review.
+
+The Review panel on the right opens with the screen. It has the question, the notes, every pin, and
+**Save review**, which reads **Save and send** while the assistant waits for your answer. While the panel
+is closed, that button is in the toolbar.
 
 ### Saving a review
 
@@ -101,13 +107,14 @@ in.
 
 1. Give the build a title and at least one picture. Description, category, style and tags are optional.
    **Choose pictures** offers what you saved from Render Studio and the automatic views; the first picture
-   is the cover.
+   is the cover. **Include the schematic** is on, so people can download the build. Turn it off to publish
+   only the pictures and text: the page then has no download, size or material list.
 2. Choose **Send for approval**. A moderator checks every new build before it goes online. You can close
    the dialog while it uploads: **Background activity** shows the progress, and an upload that lost the
    connection continues where it stopped.
 3. Open **Publish** again to see whether the build is online, to update it, or to **Remove** it. An update
    of a build that is online replaces it at once.
 
-Only this is sent: the pictures you chose, what you typed, the material list, the list of parts, and the
-schematic of the version you picked. The build script, `DESIGN.md`, chats, references and your worlds stay
+Only this is sent: the pictures you chose, what you typed, and, with **Include the schematic** on, the
+schematic of the version you picked with its material list and list of parts. The build script, `DESIGN.md`, chats, references and your worlds stay
 on your PC. Builds for Minecraft 1.12 can't be published.

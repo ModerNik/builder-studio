@@ -1,4 +1,4 @@
-import { app, BrowserWindow, nativeTheme, net, shell } from 'electron'
+import { app, BrowserWindow, nativeTheme, net, safeStorage, shell } from 'electron'
 import { delimiter, join, relative, resolve } from 'path'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -55,6 +55,7 @@ import { registerEditor } from './ipc/editor'
 import { registerRender } from './ipc/render'
 import { createPublishServices, registerPublish } from './ipc/publish'
 import { website } from './publish/record'
+import { TokenStore } from './publish/token-store'
 import { perfMark } from './app/perf'
 
 perfMark('main-entry')
@@ -253,7 +254,9 @@ const agent = new ProviderAgent(
     }
   },
   join(app.getPath('userData'), 'providers'),
-  (url) => shell.openExternal(url)
+  (url) => shell.openExternal(url),
+  (origin) =>
+    new TokenStore(join(app.getPath('userData'), 'opencode-password.bin'), safeStorage, origin)
 )
 const variants = new VariantService(
   (build, lane, provider, emit) => agent.lane(build, lane, provider, emit),
@@ -491,9 +494,9 @@ const saveSettings = (s: Settings, checked = false): Settings => {
   if (changed && !checked) servicesIdle()
   // choosing another provider only decides where the next thread runs
   const providerChanged = old.provider !== next.provider
-  const programChanged = (['codex', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const).some(
-    (key) => old[key] !== next[key]
-  )
+  const programChanged = (
+    ['codex', 'opencode', 'opencodeUrl', 'gitBash', 'ollamaEndpoint', 'ollamaModel'] as const
+  ).some((key) => old[key] !== next[key])
   const variantsOff = old.experimental.variants && !next.experimental.variants
   if (variantsOff && variants.busy())
     throw new Error('Stop the running variants before turning Variants off.')

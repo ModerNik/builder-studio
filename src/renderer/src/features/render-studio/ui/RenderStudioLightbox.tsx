@@ -33,6 +33,7 @@ import type { CameraState } from '@/entities/viewer/lib/render/renderer'
 import { RenderStage, type CaptureSheetOptions, type RenderStageHandle } from './RenderStage'
 import { ResolutionPopover } from './ResolutionField'
 import { NO_SHADER_PACK, useShaderPacks } from '../model/shader-packs'
+import type { StudioWorld } from '../model/world-scene'
 import { StudioRail, type StudioRailTab } from './StudioRail'
 import {
   copyCanvasToClipboard,
@@ -66,6 +67,7 @@ export function RenderStudioLightbox({
   initialView,
   initialCamera,
   initialClipY,
+  world,
   onCopyCanvas,
   onSaveCanvas,
   onSaveBatch,
@@ -94,6 +96,7 @@ export function RenderStudioLightbox({
   initialView?: StudioCameraPreset
   initialCamera?: CameraState
   initialClipY?: number | null
+  world?: StudioWorld
   onCopyCanvas: (canvas: HTMLCanvasElement) => Promise<void>
   onSaveCanvas: (canvas: HTMLCanvasElement, suffix?: string) => Promise<void>
   onSaveBatch: (
@@ -367,6 +370,7 @@ export function RenderStudioLightbox({
               clipY={clipY}
               initialView={initialView}
               initialCamera={initialCamera}
+              world={world}
               packed={packStatus.active}
               onShaderPack={setPackStatus}
               onShaderPackFallback={(reason) => {
@@ -442,6 +446,7 @@ export function RenderStudioHost(): ReactElement | null {
       initialView={target.launch.initialView}
       initialCamera={target.launch.initialCamera}
       initialClipY={target.launch.initialClipY}
+      world={target.launch.world}
       onCopyCanvas={(canvas) =>
         copyCanvasToClipboard(canvas, target.launch!.build, target.version?.path ?? null)
       }

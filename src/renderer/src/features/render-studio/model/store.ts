@@ -8,6 +8,7 @@ import {
   type StudioSettings
 } from '@/entities/viewer/lib/cinematic/presets'
 import type { CameraState, Projection } from '@/entities/viewer/lib/render/renderer'
+import type { StudioWorld } from './world-scene'
 
 export interface RenderStudioLaunch {
   build: string
@@ -17,6 +18,8 @@ export interface RenderStudioLaunch {
   /** Where to open instead of `initialView`. */
   initialCamera?: CameraState
   initialClipY?: number | null
+  /** Renders the build standing in this world instead of on its own. */
+  world?: StudioWorld
 }
 
 interface RenderStudioStore {
@@ -103,10 +106,10 @@ export const useStudioSettings = create<StudioSettingsStore>()(
       partialize: (s) => ({ settings: s.settings }),
       merge: (persisted, current) => {
         const stored = (persisted as { settings?: Partial<StudioSettings> } | undefined)?.settings
-        return {
-          ...current,
-          settings: { ...defaultStudioSettings(), ...(stored ?? {}) }
-        }
+        const settings = { ...defaultStudioSettings(), ...stored }
+        // a named preset always shows its current look, not the one saved by an older version
+        if (settings.preset !== 'custom') Object.assign(settings, getPreset(settings.preset).look)
+        return { ...current, settings }
       }
     }
   )

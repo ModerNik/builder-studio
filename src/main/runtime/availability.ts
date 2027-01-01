@@ -15,6 +15,8 @@ const AI_SETTINGS = [
   'provider',
   'claude',
   'codex',
+  'opencode',
+  'opencodeUrl',
   'gitBash',
   'git',
   'ollamaEndpoint',

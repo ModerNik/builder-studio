@@ -6,6 +6,7 @@ import { errorMessage } from '@/shared/ui/feedback/errors'
 import { queryClient, studio } from '@/shared/api/studio'
 import { useBuild, useReportOpenView } from '@/entities/build/model/builds'
 import { useJobs } from '@/entities/job/model/jobs'
+import { editPins, stepPins } from '@/entities/review/model/pins'
 import { blank, stem, useReview, type Draft, type Xyz } from '@/entities/review/model/review'
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- the screen reads most of this state
@@ -66,7 +67,11 @@ export function useReviewRound(name: string) {
     versions.find((v) => v.path === picked.files.find((f) => f.name === picked.pick)?.path)
 
   const nextPin = Math.max(0, ...d.pins.map((p) => p.n)) + 1
-  const addPin = (pin: ReviewPin): void => patch({ pins: [...d.pins, pin] })
+  const addPin = (pin: ReviewPin): void => patch(editPins(d, { pins: [pin], added: true }))
+  const removePins = (pins: ReviewPin[]): void => patch(editPins(d, { pins, added: false }))
+  const notePin = (n: number, text: string): void =>
+    patch({ pins: d.pins.map((p) => (p.n === n ? { ...p, text } : p)) })
+  const stepPin = (from: 'undo' | 'redo'): void => patch(stepPins(d, from))
   const togglePick = (s: string): void => patch({ pick: d.pick === s ? null : s })
   const toggleFile = (p: string): void =>
     patch({
@@ -138,6 +143,9 @@ export function useReviewRound(name: string) {
     lastPick,
     nextPin,
     addPin,
+    removePins,
+    notePin,
+    stepPin,
     togglePick,
     toggleFile,
     save,

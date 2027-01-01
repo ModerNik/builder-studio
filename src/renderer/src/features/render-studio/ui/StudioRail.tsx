@@ -522,11 +522,12 @@ export function StudioRail({
                 </button>
               </CollapsibleTrigger>
               <CollapsibleContent className="flex flex-col gap-3 pt-2">
-                <SegmentedField<'linear' | 'aces'>
+                <SegmentedField<StudioSettings['toneMapping']>
                   label="Tone mapping"
                   value={settings.toneMapping}
                   options={[
-                    ['aces', 'ACES Filmic'],
+                    ['neutral', 'Neutral'],
+                    ['aces', 'ACES'],
                     ['linear', 'Linear']
                   ]}
                   onChange={set('toneMapping', true)}

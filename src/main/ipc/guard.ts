@@ -112,6 +112,7 @@ const RUNTIME_EXCLUSIVE_CHANNELS = new Set<Channel>([
   'agent:rewind',
   'agent:install',
   'agent:login',
+  'agent:setOpencodePassword',
   'variants:start',
   'variants:send',
   'ship:commit',

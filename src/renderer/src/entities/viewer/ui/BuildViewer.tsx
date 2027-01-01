@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type ReactElement,
+  type ReactNode,
   type Ref
 } from 'react'
 import * as THREE from 'three'
@@ -43,7 +44,12 @@ export type { Cell } from '../model/inspection'
 export interface Marker {
   cell: Cell
   color: string
-  label?: string
+}
+/** HTML that stays on a cell while the camera moves; (0, 0) in `node` is the cell's center. */
+export interface ViewerPin {
+  key: string
+  cell: Cell
+  node: ReactNode
 }
 /** A cell the pointer is over: the face it hit points along `normal`; `adjacent` is the cell beyond that face. */
 export interface ViewerHit {
@@ -112,6 +118,7 @@ interface Props {
   look?: Look
   clipY?: number | null
   markers?: Marker[]
+  pins?: ViewerPin[]
   focus?: { cell: Cell; t: number } | null // fly the camera to a cell (t: change it to fly again)
   inspectCell?: { cell: Cell; t: number } | null // inspect and focus a coordinate in the current file
   // state: the build's block at cell, also where an overlay was hit; add: shift was held
@@ -285,6 +292,7 @@ export function BuildViewer({
   look = 'game',
   clipY = null,
   markers = [],
+  pins,
   focus,
   inspectCell,
   onPick,
@@ -885,6 +893,36 @@ export function BuildViewer({
     }
   }, [ready, showGizmo])
 
+  const pinLayer = useRef<HTMLDivElement>(null)
+  const pinCells = useRef<Cell[]>([])
+  const pinned = !!pins?.length && ready && loaded > 0 && !progress
+  useLayoutEffect(() => {
+    pinCells.current = pins?.map((p) => p.cell) ?? []
+    if (pinned && r.current)
+      placePins(pinLayer.current!, r.current.cameras.active, pinCells.current)
+  }, [pins, pinned])
+  useEffect(() => {
+    const cm = r.current?.cameras
+    const layer = pinLayer.current
+    if (!pinned || !cm || !layer) return
+    let frame: number | null = null
+    const follow = (): void => {
+      if (frame !== null) return
+      frame = requestAnimationFrame(() => {
+        frame = null
+        placePins(layer, cm.active, pinCells.current)
+      })
+    }
+    cm.addEventListener('change', follow)
+    const ro = new ResizeObserver(follow)
+    ro.observe(layer)
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame)
+      cm.removeEventListener('change', follow)
+      ro.disconnect()
+    }
+  }, [pinned])
+
   const [step, setStep] = useState(1)
   useEffect(() => {
     const cm = r.current?.cameras
@@ -1022,7 +1060,7 @@ export function BuildViewer({
     const edges = new THREE.EdgesGeometry(geo)
     const mats = new Map<string, THREE.Material>()
     const lines = new Map<string, THREE.Material>()
-    for (const { cell, color, label } of list) {
+    for (const { cell, color } of list) {
       if (!mats.has(color))
         mats.set(
           color,
@@ -1038,7 +1076,6 @@ export function BuildViewer({
       e.position.set(...cell)
       e.renderOrder = 11
       group.add(e)
-      if (label) group.add(labelSprite(label, color, cell))
     }
     obj.group.add(group)
     renderer.invalidate()
@@ -1331,9 +1368,8 @@ export function BuildViewer({
       return l
     }
     const mid = (a: Cell, b: Cell): Cell => a.map((v, i) => (v + b[i]) / 2) as Cell
-    // labelSprite lifts its badge 1.5 blocks above the cell it is given; these sit on their line
     const badge = (text: string, color: string, at: Cell, ink: string): void =>
-      void group.add(labelSprite(text, color, [at[0], at[1] - 1.5, at[2]], ink))
+      void group.add(labelSprite(text, color, at, ink))
     const ink = cssColor('--fg-inverse')
     for (const leg of legs(m)) {
       const color = cssColor(`--axis-${leg.axis}`)
@@ -1405,6 +1441,15 @@ export function BuildViewer({
           freeCamera ? `3D build preview, free camera: ${FREE_CAMERA_HINT}` : '3D build preview'
         }
       />
+      {pinned && (
+        <div ref={pinLayer} className="pointer-events-none absolute inset-0 overflow-clip">
+          {pins.map((p) => (
+            <div key={p.key} className="absolute top-0 left-0 size-0">
+              {p.node}
+            </div>
+          ))}
+        </div>
+      )}
       {gizmo &&
         (gizmoTarget === undefined ? gizmo : gizmoTarget && createPortal(gizmo, gizmoTarget))}
       {contextLost && !contextStuck && <ViewerLoadingCard label="Restoring 3D graphics" />}
@@ -1438,13 +1483,21 @@ export function BuildViewer({
   )
 }
 
-/** A number badge 1.5 blocks above a cell, a constant size on screen. */
-function labelSprite(
-  text: string,
-  color: string,
-  cell: Cell,
-  textColor = cssColor('--pin-open-text')
-): THREE.Sprite {
+/** Moves each child of `layer` onto its cell's spot on screen; those out of view are hidden, also from Tab. */
+function placePins(layer: HTMLElement, camera: THREE.Camera, cells: Cell[]): void {
+  camera.updateMatrixWorld()
+  const { clientWidth, clientHeight } = layer
+  cells.forEach((cell, i) => {
+    const el = layer.children[i] as HTMLElement | undefined
+    if (!el) return
+    const p = new THREE.Vector3(...cell).project(camera)
+    el.style.visibility = p.toArray().every((v) => Math.abs(v) <= 1) ? '' : 'hidden'
+    el.style.transform = `translate(${((p.x + 1) / 2) * clientWidth}px, ${((1 - p.y) / 2) * clientHeight}px)`
+  })
+}
+
+/** A text badge centered on a point, a constant size on screen. */
+function labelSprite(text: string, color: string, at: Cell, textColor: string): THREE.Sprite {
   const c = document.createElement('canvas')
   const font = 'bold 34px "JetBrains Mono Variable", monospace'
   let g = c.getContext('2d')!
@@ -1467,7 +1520,7 @@ function labelSprite(
   const sprite = new THREE.Sprite(
     new THREE.SpriteMaterial({ map, depthTest: false, sizeAttenuation: false, toneMapped: false })
   )
-  sprite.position.set(cell[0], cell[1] + 1.5, cell[2])
+  sprite.position.set(...at)
   // sizeAttenuation only holds the size for perspective cameras; an ortho one needs its view height
   sprite.onBeforeRender = (_r, _s, cam) => {
     const o = cam as THREE.OrthographicCamera

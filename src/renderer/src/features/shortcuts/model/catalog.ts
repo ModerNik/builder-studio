@@ -61,6 +61,7 @@ export const CATEGORY_ORDER: readonly string[] = [
   'Screens',
   'View',
   'Editor',
+  'Review',
   'Design log',
   'Focus',
   'Help'
@@ -399,6 +400,25 @@ export const COMMAND_CATALOG: readonly CommandCatalogEntry[] = [
     scope: 'viewer',
     defaultKeys: ']',
     keywords: ['clip', 'height', 'layer', 'up']
+  },
+
+  // Review
+  {
+    id: COMMAND_IDS.reviewUndo,
+    label: 'Undo pin',
+    category: 'Review',
+    scope: 'review',
+    defaultKeys: 'Ctrl+Z',
+    keywords: ['undo', 'pin', 'note', 'review']
+  },
+  {
+    id: COMMAND_IDS.reviewRedo,
+    label: 'Redo pin',
+    category: 'Review',
+    scope: 'review',
+    defaultKeys: 'Ctrl+Y',
+    altKeys: ['Ctrl+Shift+Z'],
+    keywords: ['redo', 'pin', 'note', 'review']
   },
 
   // Editor

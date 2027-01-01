@@ -1,10 +1,11 @@
 // The Review screen's drafts, in their own module so a hot reload of the screen keeps them.
 import { create } from 'zustand'
-import type { ReviewPin, ReviewRequest } from '@shared/api'
+import type { ReviewRequest } from '@shared/api'
 import { studio } from '@/shared/api/studio'
+import type { PinHistory } from './pins'
 
 export type Xyz = [number, number, number]
-export interface Draft {
+export interface Draft extends PinHistory {
   requestId: string | null
   requestedAt?: number
   question: string
@@ -13,7 +14,6 @@ export interface Draft {
   pick: string | null
   approved: string[]
   notes: string
-  pins: ReviewPin[]
   paste: Record<string, Xyz | null> // edits over what the jobs and old rounds say
 }
 
@@ -27,6 +27,8 @@ export const blank = (files: string[] = []): Draft => ({
   approved: [],
   notes: '',
   pins: [],
+  undo: [],
+  redo: [],
   paste: {}
 })
 
