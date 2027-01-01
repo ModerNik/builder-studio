@@ -1,6 +1,8 @@
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import type { Settings } from '@shared/api'
+import { DEFAULT_MINECRAFT_VERSION } from '@shared/minecraft'
+import { newBlocksText } from '../runtime/blocks'
 
 // Skill discovery metadata is redundant when injecting the workflow directly.
 function instructionsOnly(text: string): string {
@@ -29,7 +31,14 @@ Hand edits: builds/<name>/data/edits.json holds blocks the user placed, changed 
 Main version: builds/<name>/out/main.json, when present, names the version the user set as main, which may not be the newest. Never change it.
 `
   return {
-    instructions: [locations, brief, read('.claude/skills/mc-build/SKILL.md')].join('\n'),
+    instructions: [
+      locations,
+      brief,
+      newBlocksText(s.python, s.minecraftVersion ?? DEFAULT_MINECRAFT_VERSION),
+      read('.claude/skills/mc-build/SKILL.md')
+    ]
+      .filter(Boolean)
+      .join('\n'),
     critic: locations + '\n' + read('.claude/agents/render-critic.md')
   }
 }

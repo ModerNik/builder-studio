@@ -3,7 +3,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { deflateSync } from 'zlib'
 import { describe, expect, it } from 'vitest'
-import { blocksOf, catalogPath, readCatalog, type Catalog } from './blocks'
+import { blocksOf, catalogPath, newBlocks, readCatalog, type Catalog } from './blocks'
 
 const catalog: Catalog = {
   versions: { '1.21.4': { registry: 'r' } },
@@ -83,5 +83,38 @@ describe('blocksOf', () => {
     expect(catalogPath(join(root, 'Scripts', 'python.exe'))).toBe(path)
     expect(readCatalog(path).versions['1.21.4']).toBeTruthy()
     expect(catalogPath(join(tmpdir(), 'nowhere', 'python.exe'))).toBeNull()
+  })
+})
+
+describe('newBlocks', () => {
+  const DYES =
+    'white light_gray gray black brown red orange yellow lime green cyan light_blue blue purple magenta pink'
+  const old = ['stone', 'chain', ...DYES.split(' ').map((d) => `${d}_concrete`)]
+  const concrete = DYES.split(' ').flatMap((d) => [`${d}_concrete_stairs`, `${d}_concrete_slab`])
+  const added = ['iron_chain', 'test_block', 'cinnabar', 'cinnabar_wall', 'red_shrub', ...concrete]
+  const names = [...old, ...added]
+  const at = (list: string[]): number[] => list.map((n) => names.indexOf(n))
+  const made: Catalog = {
+    versions: {
+      '1.20.1': { registry: 'old' },
+      '1.21.4': { registry: 'old' },
+      '1.21.11': { registry: 'new' },
+      '26.3': { registry: 'new' }
+    },
+    registries: { old: at(old), new: at(names.filter((n) => n !== 'chain')) },
+    definitions: names.map((name) => ({ name }))
+  }
+
+  it('groups new shapes by block and shares a line between the colours', () => {
+    expect(newBlocks(made, '26.3')).toBe(
+      'Blocks Minecraft 26.3 has and 1.21.4 did not (in brackets: new shapes of that block): ' +
+        '<dye>_concrete [stairs slab], cinnabar [wall], iron_chain, red_shrub.\n' +
+        'Names it no longer has: chain.\n'
+    )
+  })
+
+  it('says nothing for versions that are not newer or not in the catalog', () => {
+    expect(newBlocks(made, '1.21.11')).toContain('1.21.11 has') // 11 is after 4
+    for (const v of ['1.20.1', '1.21.4', '99.1']) expect(newBlocks(made, v)).toBe('')
   })
 })

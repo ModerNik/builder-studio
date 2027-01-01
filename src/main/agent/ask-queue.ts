@@ -85,7 +85,7 @@ export const targetInstruction = (build: string, version?: string): string =>
   `\nThis conversation belongs to builds/${build}. Other agents may be working on other builds in this workspace: work only on builds/${build} unless the user names another, whatever status says is open. Never run Git commands that touch the whole workspace (stash, reset, checkout, clean, add -A); limit them to builds/${build}.\n` +
   `Your replies show Markdown images. Put renders next to the words about them: ![Roof from the southeast](builds/${build}/out/<run>/iso_se.png), path from the workspace root, short caption in the brackets. Pictures on consecutive lines form one group. When comparing options, name the option in every caption. Use single view files; sheet.png and tiled images (render.compare) are for your own checks. Use show_sheet only for renders the user needs before your reply, and do not repeat those in it.\n` +
   (version
-    ? `This build targets Minecraft Java ${version}. Use its block catalog and state properties.\n`
+    ? `This build targets Minecraft Java ${version}. "$MCB_PYTHON" -m tools.blocks lists its blocks and the shapes each comes in.\n`
     : '')
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object'
