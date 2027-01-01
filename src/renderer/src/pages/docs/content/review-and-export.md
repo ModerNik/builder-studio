@@ -11,10 +11,16 @@ tool. Review is where you tell the assistant (or yourself) what works and what d
 - Up to **4 versions** side by side, each with its own view and its paste position.
 - **Pick** the version you prefer.
 - **Approve parts** chips: mark named parts that are done, so the next drafts keep them.
-- **Pins**: click a block to drop a numbered pin with a note. A block pin records the cell (in the
+- **Pins**: click a block to drop a numbered pin and write a note on it; click the pin to read or
+  change the note. Remove a pin with the trash button on it or the × in the Review panel, or take
+  it back with `Ctrl+Z` (`Ctrl+Y` brings it back). A block pin records the cell (in the
   file's own coordinates), the block state and the camera view. Pins on a preview sheet record the
   pixel.
 - **Notes**: free text for the whole review.
+
+The Review panel on the right opens with the screen. It has the question, the notes, every pin, and
+**Save review**, which reads **Save and send** while the assistant waits for your answer. While the panel
+is closed, that button is in the toolbar.
 
 ### Saving a review
 

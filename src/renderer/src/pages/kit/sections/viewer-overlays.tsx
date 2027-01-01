@@ -10,7 +10,7 @@ import {
 import { ViewerErrorCard, ViewerLoadingCard } from '@/entities/viewer/ui/ViewerCards'
 import { AxisGizmo } from '@/entities/viewer/ui/AxisGizmo'
 import { ClipHeightControl, PartsToolbar, type ColorBy } from '@/entities/viewer/ui/ViewerControls'
-import { PinMarker } from '@/entities/viewer/ui/PinMarker'
+import { PinGhost, PinMarker } from '@/entities/viewer/ui/PinMarker'
 import { ToolHud } from '@/widgets/block-editor/ui/ToolHud'
 import { ToolRail } from '@/widgets/block-editor/ui/ToolRail'
 import type { ToolId } from '@/entities/block-edit/model/edit'
@@ -217,7 +217,7 @@ export default function ViewerOverlaysDemo(): ReactElement {
             />
           </ViewerStage>
         </Specimen>
-        <Specimen label="Pins: open, selected, resolved" className="h-64 p-0">
+        <Specimen label="Pins: open (with Remove), selected, resolved, ghost" className="h-64 p-0">
           <ViewerStage>
             <BridgeSketch />
             <PinMarker
@@ -227,6 +227,7 @@ export default function ViewerOverlaysDemo(): ReactElement {
               state="open"
               where="v4 · 4 6 0 · lantern"
               note="Keep this one on the corner post."
+              onRemove={() => {}}
             />
             <PinMarker
               n={2}
@@ -244,6 +245,7 @@ export default function ViewerOverlaysDemo(): ReactElement {
               where="v4_oak · 7 4 1 · oak_planks"
               note="Too bright against the bricks."
             />
+            <PinGhost x="88%" y="60%" />
           </ViewerStage>
         </Specimen>
       </div>

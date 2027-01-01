@@ -52,6 +52,8 @@ export const COMMAND_IDS = {
   editorApplyTransform: 'editor.applyTransform',
   editorCancelTransform: 'editor.cancelTransform',
   editorCancelStroke: 'editor.cancelStroke',
+  reviewUndo: 'review.undo',
+  reviewRedo: 'review.redo',
   logSave: 'log.save',
   logCancel: 'log.cancel'
 } as const
@@ -80,6 +82,7 @@ export type CommandCategory =
   | 'Screens'
   | 'View'
   | 'Editor'
+  | 'Review'
   | 'Focus'
   | 'Design log'
   | 'Help'
