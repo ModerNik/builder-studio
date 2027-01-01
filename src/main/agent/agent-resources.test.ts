@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
+import { deflateSync } from 'zlib'
 import { afterEach, expect, it } from 'vitest'
 import { SettingsSchema } from '@shared/api'
 import { agentResources } from './agent-resources'
@@ -11,12 +12,12 @@ afterEach(() => {
   if (root) rmSync(root, { force: true, recursive: true })
 })
 
-function fixture(skill: string): ReturnType<typeof agentResources> {
+function fixture(skill: string, python = ''): ReturnType<typeof agentResources> {
   root = mkdtempSync(join(tmpdir(), 'studio workflow '))
   const settings = SettingsSchema.parse({
     workspace: root,
     resources: root,
-    python: '',
+    python: python && join(root, python),
     claude: '',
     jar: '',
     pack: '',
@@ -31,6 +32,18 @@ function fixture(skill: string): ReturnType<typeof agentResources> {
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, text)
   }
+  const data = join(root, 'Lib/site-packages/schematica/blocks/data')
+  mkdirSync(data, { recursive: true })
+  writeFileSync(
+    join(data, 'release_catalog.json.z'),
+    deflateSync(
+      JSON.stringify({
+        versions: { '1.21.4': { registry: 'a' }, '26.3': { registry: 'b' } },
+        registries: { a: [0], b: [0, 1] },
+        definitions: [{ name: 'stone' }, { name: 'cinnabar' }]
+      })
+    )
+  )
   return agentResources(settings)
 }
 
@@ -51,4 +64,10 @@ it('leaves out the engine repository rules and frees the build from coding minim
   expect(instructions).toContain('never limit the size, detail or ambition of a build')
   expect(instructions).toContain('data/edits.json')
   expect(instructions).toContain('out/main.json')
+})
+
+it('names the blocks the target version added when the engine has a catalog', () => {
+  expect(fixture('Build.', 'python.exe').instructions).toMatch(/26\.3 has .*: cinnabar\.\n/)
+  rmSync(root, { force: true, recursive: true })
+  expect(fixture('Build.').instructions).not.toContain('cinnabar')
 })
