@@ -1,4 +1,4 @@
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { Fragment, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import {
   ArrowLeft,
@@ -8,6 +8,10 @@ import {
   ClipboardCheck,
   Ellipsis,
   Layers,
+  MessageSquarePlus,
+  Redo2,
+  Trash2,
+  Undo2,
   X
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -49,14 +53,15 @@ import {
   ViewerSegmented,
   ViewerStatusToast
 } from '@/entities/viewer/ui/ViewerOverlay'
-import { PinMarker } from '@/entities/viewer/ui/PinMarker'
+import { PinBadge, PinGhost, PinMarker } from '@/entities/viewer/ui/PinMarker'
 import { buildUrl } from '@/shared/lib/urls'
 import { usePortalPanel } from '@/widgets/workbench-shell/model/screenPanels'
 import { CAMERA_LABELS } from '@/entities/build/model/workspace'
 import { cssColor, useResolvedTheme } from '@/shared/lib/theme'
 import { blank, stem, type Xyz } from '@/entities/review/model/review'
 import { cn } from '@/shared/lib/utils'
-import type { Marker } from '@/entities/viewer/ui/BuildViewer'
+import { COMMAND_IDS, useCommands } from '@/shared/lib/commands'
+import type { Marker, ViewerPin } from '@/entities/viewer/ui/BuildViewer'
 import { VIEWS, type ViewName } from '@/entities/viewer/model/look'
 import type { ReviewPin } from '@shared/api'
 import { short } from '@/shared/lib/format'
@@ -74,10 +79,12 @@ export function Review(): ReactElement {
 
 function BuildReview({ name }: { name: string }): ReactElement {
   const navigate = useNavigate()
-  const { tier } = useWorkbench()
+  const { tier, openPanels } = useWorkbench()
   const phone = tier === 'phone'
   // read per theme: the compiler caches a value only on what it reads
-  const pinFill = useResolvedTheme() && cssColor('--pin-open-fill')
+  const theme = useResolvedTheme()
+  const pinFill = theme && cssColor('--pin-open-fill')
+  const openFill = theme && cssColor('--pin-selected-fill')
   const [view, setView] = useState<ViewName>('iso_se')
   const [tab, setTab] = useState<Tab>('3d')
   const [page, setPage] = useState(0)
@@ -109,11 +116,17 @@ function BuildReview({ name }: { name: string }): ReactElement {
     lastPick,
     nextPin,
     addPin,
+    removePins,
+    notePin,
+    stepPin,
     togglePick,
     toggleFile,
     save,
     decline
   } = useReviewRound(name)
+  const [openN, setOpenN] = useState<number | null>(null)
+  const openPin = d.pins.find((p) => p.n === openN)
+  const closing = useRef(false) // this press closes the open pin, so its click drops none
   const [diffOf, setDiffOf] = useState<string | null>(null)
   const diffFile =
     files.find((v) => v.path === diffOf) ?? files.find((v) => v.path !== lastPick?.path)
@@ -121,9 +134,77 @@ function BuildReview({ name }: { name: string }): ReactElement {
   const markers = (path: string): Marker[] =>
     d.pins.flatMap((p) =>
       'block' in p && p.file === stem(path)
-        ? [{ cell: p.block, color: pinFill, label: String(p.n) }]
+        ? [{ cell: p.block, color: p === openPin ? openFill : pinFill }]
         : []
     )
+  const pinMarker = (p: ReviewPin, x?: string, y?: string): ReactElement => (
+    <PinMarker
+      n={p.n}
+      x={x}
+      y={y}
+      state={p === openPin ? 'selected' : 'open'}
+      open={p === openPin}
+      onOpenChange={(open) => setOpenN(open ? p.n : null)}
+      where={pinPlace(p)}
+      note={
+        <Input
+          aria-label={`Note for pin ${p.n}`}
+          autoFocus
+          placeholder="What about it?"
+          value={p.text}
+          onChange={(e) => notePin(p.n, e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && setOpenN(null)}
+        />
+      }
+      onRemove={() => removePins([p])}
+    />
+  )
+  const blockPins = (path: string): ViewerPin[] =>
+    d.pins.flatMap((p) =>
+      'block' in p && p.file === stem(path)
+        ? [{ key: String(p.n), cell: p.block, node: pinMarker(p) }]
+        : []
+    )
+  const dropPin = (pin: ReviewPin): void => {
+    if (closing.current) return
+    const there =
+      'block' in pin &&
+      d.pins.find((p) => 'block' in p && p.file === pin.file && `${p.block}` === `${pin.block}`)
+    if (!there) addPin(pin)
+    setOpenN(there ? there.n : pin.n)
+  }
+  const step = (from: 'undo' | 'redo'): void => {
+    setOpenN(null)
+    stepPin(from)
+  }
+  const pinKeys = { category: 'Review', scope: 'review' } as const
+  useCommands(
+    tab === 'diff'
+      ? []
+      : [
+          {
+            ...pinKeys,
+            id: COMMAND_IDS.reviewUndo,
+            keys: 'Ctrl+Z',
+            label: 'Undo pin',
+            keywords: ['undo', 'pin', 'note', 'review'],
+            enabled: () => d.undo.length > 0,
+            run: () => step('undo'),
+            inFields: openPin?.text === '' // its empty field has the focus and nothing of its own to undo
+          },
+          {
+            ...pinKeys,
+            id: COMMAND_IDS.reviewRedo,
+            keys: 'Ctrl+Y',
+            altKeys: ['Ctrl+Shift+Z'],
+            label: 'Redo pin',
+            keywords: ['redo', 'pin', 'note', 'review'],
+            enabled: () => d.redo.length > 0,
+            run: () => step('redo'),
+            inFields: false
+          }
+        ]
+  )
   const discard = (): void => {
     set(name, blank(d.files))
     void navigate({ to: '/build/$name', params: { name } })
@@ -138,6 +219,13 @@ function BuildReview({ name }: { name: string }): ReactElement {
       onClick={() => togglePick(stem(path))}
     />
   )
+
+  const sendButton = (size: 'sm' | 'default'): ReactElement => (
+    <Button size={size} onClick={() => void save()} disabled={!files.length} loading={saving}>
+      {saving ? `Saving review ${nextRound}` : d.requestId ? 'Save and send' : 'Save review'}
+    </Button>
+  )
+  const railShown = !!openPanels?.includes('review')
 
   const toolbar = (
     <Toolbar
@@ -216,15 +304,42 @@ function BuildReview({ name }: { name: string }): ReactElement {
                     ))}
               </span>
             ) : (
-              <span className="text-sm text-fg-secondary">
-                Click {tab === 'sheets' ? 'a sheet' : 'a block'} to drop a pin.
+              <span className="flex items-center gap-1.5 text-sm text-fg-secondary">
+                <MessageSquarePlus aria-hidden className="size-4" />
+                Click {tab === 'sheets' ? 'a sheet' : 'a block'} to pin a note
               </span>
             )
-        }
+        },
+        ...(tab !== 'diff'
+          ? [
+              {
+                id: 'pins',
+                label: 'Pins',
+                overflow: null,
+                content: (
+                  <>
+                    <IconButton
+                      size="sm"
+                      icon={Undo2}
+                      label="Undo pin"
+                      commandId={COMMAND_IDS.reviewUndo}
+                    />
+                    <IconButton
+                      size="sm"
+                      icon={Redo2}
+                      label="Redo pin"
+                      commandId={COMMAND_IDS.reviewRedo}
+                    />
+                  </>
+                )
+              }
+            ]
+          : [])
       ]}
       end={
         phone ? (
           <>
+            {!railShown && sendButton('sm')}
             {files.length > 1 && (
               <span className="flex items-center gap-1 text-sm tabular-nums text-fg-secondary">
                 <IconButton
@@ -274,7 +389,9 @@ function BuildReview({ name }: { name: string }): ReactElement {
               </DropdownMenuContent>
             </DropdownMenu>
           </>
-        ) : undefined
+        ) : railShown ? undefined : (
+          sendButton('sm')
+        )
       }
     />
   )
@@ -290,8 +407,10 @@ function BuildReview({ name }: { name: string }): ReactElement {
         view={view}
         onViewChange={setView}
         markers={markers}
+        pins={blockPins}
+        ghost={openPin ? undefined : <PinGhost />}
         onPick={(path, p) =>
-          addPin({
+          dropPin({
             n: nextPin,
             file: stem(path),
             block: p.cell,
@@ -340,9 +459,10 @@ function BuildReview({ name }: { name: string }): ReactElement {
                 (p): p is Extract<ReviewPin, { px: unknown }> => 'px' in p && p.sheet === v.sheet
               )}
               onPin={(px) =>
-                addPin({ n: nextPin, file: stem(v.path), sheet: v.sheet!, px, text: '' })
+                dropPin({ n: nextPin, file: stem(v.path), sheet: v.sheet!, px, text: '' })
               }
-              onRemove={(n) => patch({ pins: d.pins.filter((x) => x.n !== n) })}
+              ghost={!openPin}
+              pinMarker={pinMarker}
             />
           ) : (
             <p className="text-sm text-fg-muted">No sheet for this version.</p>
@@ -408,39 +528,39 @@ function BuildReview({ name }: { name: string }): ReactElement {
               placeholder="What to keep, what to change"
             />
           </Field>
-          <RailGroup title={`Pins (${d.pins.length})`}>
+          <RailGroup
+            title={`Pins (${d.pins.length})`}
+            end={
+              d.pins.length > 1 && (
+                <IconButton
+                  size="sm"
+                  icon={Trash2}
+                  label="Remove all pins"
+                  onClick={() => removePins(d.pins)}
+                />
+              )
+            }
+          >
             {d.pins.length ? (
               <ol className="flex flex-col gap-3">
-                {d.pins.map((p, i) => (
+                {d.pins.map((p) => (
                   <li key={p.n} className="flex flex-col gap-1">
                     <div className="flex items-center gap-2 text-sm">
-                      <span className="grid size-5 shrink-0 place-items-center rounded-full bg-pin-open font-mono text-xs text-pin-open-text">
-                        {p.n}
-                      </span>
+                      <PinBadge>{p.n}</PinBadge>
                       <span className="min-w-0 flex-1 truncate font-mono text-fg-secondary">
-                        {p.file} ·{' '}
-                        {'block' in p
-                          ? `${p.block.join(' ')} · ${short(p.state)}`
-                          : `sheet ${p.px.join(', ')}`}
+                        {p.file} · {pinPlace(p)}
                       </span>
                       <IconButton
                         icon={X}
                         label={`Remove pin ${p.n}`}
-                        onClick={() => patch({ pins: d.pins.filter((x) => x.n !== p.n) })}
+                        onClick={() => removePins([p])}
                       />
                     </div>
                     <Input
                       aria-label={`Note for pin ${p.n}`}
-                      autoFocus={i === d.pins.length - 1 && !p.text}
                       placeholder="What about it?"
                       value={p.text}
-                      onChange={(e) =>
-                        patch({
-                          pins: d.pins.map((x) =>
-                            x.n === p.n ? { ...x, text: e.target.value } : x
-                          )
-                        })
-                      }
+                      onChange={(e) => notePin(p.n, e.target.value)}
                     />
                   </li>
                 ))}
@@ -497,9 +617,7 @@ function BuildReview({ name }: { name: string }): ReactElement {
         </div>
       )}
       <footer className="flex shrink-0 flex-col gap-2 border-t border-border-subtle p-3">
-        <Button onClick={() => void save()} disabled={!files.length} loading={saving}>
-          {saving ? `Saving review ${nextRound}` : d.requestId ? 'Save and send' : 'Save review'}
-        </Button>
+        {sendButton('default')}
         <div className="flex gap-2">
           {d.requestId && (
             <Button variant="ghost" className="flex-1" onClick={() => decline()}>
@@ -518,7 +636,13 @@ function BuildReview({ name }: { name: string }): ReactElement {
     <div className="flex h-full min-w-0 flex-col">
       <h1 className="sr-only">Review</h1>
       {toolbar}
-      <div aria-label="Review canvas" className="relative min-h-0 flex-1">
+      <div
+        aria-label="Review canvas"
+        className="relative min-h-0 flex-1"
+        onPointerDownCapture={() => {
+          closing.current = !!openPin
+        }}
+      >
         {canvas}
         <ViewerStatusToast message={status.message} at={status.at} />
       </div>
@@ -535,10 +659,24 @@ function ChooseVariants(): ReactElement {
   )
 }
 
-function RailGroup({ title, children }: { title: string; children: ReactNode }): ReactElement {
+const pinPlace = (p: ReviewPin): string =>
+  'block' in p ? `${p.block.join(' ')} · ${short(p.state)}` : `sheet ${p.px.join(', ')}`
+
+function RailGroup({
+  title,
+  end,
+  children
+}: {
+  title: string
+  end?: ReactNode
+  children: ReactNode
+}): ReactElement {
   return (
     <div role="group" aria-label={title} className="flex flex-col gap-2">
-      <h3 className="text-sm font-medium">{title}</h3>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-medium">{title}</h3>
+        {end}
+      </div>
       {children}
     </div>
   )
@@ -662,15 +800,18 @@ function SheetPins({
   name,
   pins,
   onPin,
-  onRemove
+  ghost,
+  pinMarker
 }: {
   src: string
   name: string
-  pins: { n: number; px: [number, number]; text: string }[]
+  pins: Extract<ReviewPin, { px: unknown }>[]
   onPin: (px: [number, number]) => void
-  onRemove: (n: number) => void
+  ghost: boolean
+  pinMarker: (p: ReviewPin, x: string, y: string) => ReactElement
 }): ReactElement {
   const [size, setSize] = useState<[number, number] | null>(null)
+  const [over, setOver] = useState<[number, number] | null>(null) // from the sheet's top left
   return (
     <div className="relative inline-block max-w-full self-start">
       <img
@@ -686,25 +827,19 @@ function SheetPins({
             Math.round(((e.clientY - r.top) / r.height) * size[1])
           ])
         }}
+        onPointerMove={(e) =>
+          e.pointerType === 'mouse' && setOver([e.nativeEvent.offsetX, e.nativeEvent.offsetY])
+        }
+        onPointerLeave={() => setOver(null)}
         className="max-w-full cursor-crosshair [image-rendering:pixelated]"
       />
       {size &&
         pins.map((p) => (
-          <PinMarker
-            key={p.n}
-            n={p.n}
-            state="open"
-            x={`${(p.px[0] / size[0]) * 100}%`}
-            y={`${(p.px[1] / size[1]) * 100}%`}
-            where={`${name} · sheet ${p.px.join(', ')}`}
-            note={p.text || <span className="text-fg-muted">No note yet.</span>}
-            actions={
-              <Button size="sm" variant="ghost" onClick={() => onRemove(p.n)}>
-                Remove
-              </Button>
-            }
-          />
+          <Fragment key={p.n}>
+            {pinMarker(p, `${(p.px[0] / size[0]) * 100}%`, `${(p.px[1] / size[1]) * 100}%`)}
+          </Fragment>
         ))}
+      {ghost && over && <PinGhost x={`${over[0]}px`} y={`${over[1]}px`} />}
     </div>
   )
 }

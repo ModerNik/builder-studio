@@ -1,4 +1,4 @@
-import { lazy, Profiler, Suspense, useEffect, useState, type ReactElement } from 'react'
+import { lazy, Profiler, Suspense, useEffect, useRef, useState, type ReactElement } from 'react'
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { DropdownMenu } from 'radix-ui'
 import {
@@ -39,6 +39,7 @@ import { useActivityCenter, useActivityCounts } from '@/widgets/activity-center/
 import { IconButton, TabBadge } from '@/shared/ui/common/parts'
 import { menuItem } from '@/shared/ui/common/styles'
 import { useWorkbench } from '@/widgets/workbench-shell/model/context'
+import { docked } from '@/shared/lib/layout'
 import type { WorkbenchPanel } from '@/widgets/workbench-shell/ui/Dock'
 import { buildDisplayName, requestShowCompare, useBuilds } from '@/entities/build/model/builds'
 import { useGalleryDialog } from '@/entities/build/model/gallery'
@@ -605,6 +606,10 @@ export function Shell(): ReactElement {
         skipLabel="Skip to the page"
       >
         <AssistantBridge enabled={chatEnabled} />
+        <ReviewDockBridge
+          build={panels.some((p) => p.id === 'review') ? current : null}
+          requestId={(current && drafts[current]?.requestId) || null}
+        />
         <ActivityDockBridge
           current={current}
           hasActivityPanel={panels.some((p) => p.id === 'activity')}
@@ -655,6 +660,33 @@ function AssistantBridge({ enabled }: { enabled: boolean }): null {
     dock({ type: 'open', id: 'assistant' })
     useAgentPrefs.setState({ open: false })
   }, [asked, enabled, dock])
+  return null
+}
+
+/**
+ * Review's panel holds the notes, the pins and Send, so it comes to the front each time Review opens and each time
+ * the agent asks, whatever the remembered layout says. Narrow windows keep their view: there it is a sheet over it.
+ */
+function ReviewDockBridge({
+  build,
+  requestId
+}: {
+  build: string | null
+  requestId: string | null
+}): null {
+  const { dock, tier } = useWorkbench()
+  const shownFor = docked(tier) ? build : null
+  const last = useRef<{ build: string | null; requestId: string | null }>({
+    build: null,
+    requestId: null
+  })
+  useEffect(() => {
+    const prev = last.current
+    last.current = { build: shownFor, requestId }
+    if (!shownFor) return
+    if (prev.build !== shownFor || (requestId && requestId !== prev.requestId))
+      dock({ type: 'open', id: 'review' })
+  }, [shownFor, requestId, dock])
   return null
 }
 

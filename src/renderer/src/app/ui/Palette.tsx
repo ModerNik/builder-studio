@@ -26,6 +26,7 @@ const CATEGORY_ORDER: readonly string[] = [
   'Panels',
   'Screens',
   'Editor',
+  'Review',
   'View',
   'Design log',
   'App',
