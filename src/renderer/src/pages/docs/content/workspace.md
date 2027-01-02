@@ -72,7 +72,7 @@ their Minecraft version, and projects created before this setting use 26.3.
 | `refs/`                                                      | The **References** board, and the assistant's reference tools                                                                   |
 | `project.json`                                               | **New build** and **Rename**                                                                                                    |
 | `minecraft.json`                                             | **New build** and **⋯ → Change version**                                                                                        |
-| `publish.json`                                               | **⋯ → Publish**                                                                                                                 |
+| `publish.json`                                               | **Publish**                                                                                                                     |
 | `data/edits.json`                                            | The **Editor** (hand block edits)                                                                                               |
 | `data/site.json`, `data/terrain.npz`, `ORIGIN` in `build.py` | **Build location → Save location** (confirms before overwriting terrain), and the assistant's `save_location` tool (asks first) |
 | `data/schematics/`                                           | **New build → Start from a schematic** and **Import schematic**                                                                 |

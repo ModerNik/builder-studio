@@ -4,7 +4,7 @@ import { Camera, ChevronDown, FolderOpen, Rocket, RotateCcw, Send } from 'lucide
 import { EXPORT_FORMAT_INFO, type ExportFormat } from '@shared/minecraft'
 import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/primitives/button'
-import { Badge, BetaBadge } from '@/shared/ui/primitives/badge'
+import { Badge } from '@/shared/ui/primitives/badge'
 import { Card } from '@/shared/ui/primitives/card'
 import {
   Collapsible,
@@ -342,7 +342,7 @@ function Export({ name, initialVersion }: { name: string; initialVersion?: strin
             className="h-12 w-full"
             onClick={() => openPublish(name, version?.path)}
           >
-            <Send aria-hidden="true" /> Publish <BetaBadge />
+            <Send aria-hidden="true" /> Publish
           </Button>
         )}
 
