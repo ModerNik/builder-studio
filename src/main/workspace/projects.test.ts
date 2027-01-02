@@ -203,8 +203,16 @@ describe('build file operations', () => {
     expect(initial.sheet).toBe('builds/ring/out/v1_3d/sheet.png')
 
     put('builds/ring/out/window_closeup/iso_se.png', 5000)
-    put('builds/ring/out/v1_3d/elev_s.png', 4000)
+    put('builds/ring/out/v1_3d/camera.png', 4000)
     expect((await listBuilds(r.root)).find((b) => b.name === 'ring')!.preview).toBeUndefined()
+
+    // a version rendered without isometric views shows its best other view
+    for (const view of ['elev_s', 'front_e', 'oblique_e']) {
+      put(`builds/ring/out/v1_3d/${view}.png`, 4000)
+      expect((await listBuilds(r.root)).find((b) => b.name === 'ring')!.preview).toBe(
+        `builds/ring/out/v1_3d/${view}.png`
+      )
+    }
 
     utimesSync(join(r.root, 'builds/ring/out/v1.litematic'), 1000, 1000)
     put('builds/ring/out/v1_3d/iso_sw.png', 1000)

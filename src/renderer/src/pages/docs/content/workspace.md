@@ -44,7 +44,7 @@ builds/<name>/
   out/                        generated output; not tracked by Git
     <stem>.litematic          a version (draft or full build)
     <stem>.parts.npz          named parts of that version, when the script uses c.op
-    <stem>_3d/iso_*.png       isometric renders used for Gallery project previews
+    <stem>_3d/*.png           renders of that version; the Gallery shows an isometric one, or the best other view
     <stem>_3d/sheet.png       render sheet of that version
     <stem>_ctx/sheet.png      render sheet in context
     <stem>_pictures/          pictures saved from Render Studio

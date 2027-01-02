@@ -19,7 +19,19 @@ import { readRecord } from '../publish/record'
 import { isMissing, toolPath, under, writeAtomic } from './paths'
 
 const PROJECT_META_FILE = 'project.json'
-const ISO_VIEWS = ['preview.png', 'iso_se.png', 'iso_sw.png', 'iso_ne.png', 'iso_nw.png'] as const
+/** The engine's views of a whole version, best Gallery preview first. Agents choose which ones a build renders. */
+const PREVIEW_VIEWS = [
+  /^iso_se\.png$/i,
+  /^iso_sw\.png$/i,
+  /^iso_ne\.png$/i,
+  /^iso_nw\.png$/i,
+  /^iso_.*\.png$/i,
+  /^oblique_.*\.png$/i,
+  /^front_.*\.png$/i,
+  /^eye_.*\.png$/i,
+  /^elev_.*\.png$/i,
+  /^top\.png$/i
+]
 
 export function readProjectDisplayName(repo: string, name: string): string {
   try {
@@ -136,7 +148,7 @@ function listedVersion(read: () => string): string | undefined {
   }
 }
 
-async function findIsoRender(
+async function findVersionRender(
   out: string,
   rel: (...p: string[]) => string,
   renders: Set<string>,
@@ -144,19 +156,15 @@ async function findIsoRender(
 ): Promise<{ path: string; mtime: number } | undefined> {
   for (const dir of [`${stem}_3d`, `${stem}_ctx`]) {
     if (!renders.has(dir)) continue
-    const fullDir = join(out, dir)
-    for (const file of ISO_VIEWS) {
-      const s = await stat(join(fullDir, file)).catch(() => null)
-      if (s?.isFile()) return { path: rel('out', dir, file), mtime: s.mtimeMs }
-    }
-    const entries = await readdir(fullDir, { withFileTypes: true }).catch(() => [])
-    const extra = entries
-      .filter((e) => e.isFile() && /^iso_.*\.png$/i.test(e.name))
+    const entries = await readdir(join(out, dir), { withFileTypes: true }).catch(() => [])
+    const names = entries
+      .filter((e) => e.isFile())
       .map((e) => e.name)
-      .sort()[0]
-    if (extra) {
-      const s = await stat(join(fullDir, extra)).catch(() => null)
-      if (s?.isFile()) return { path: rel('out', dir, extra), mtime: s.mtimeMs }
+      .sort()
+    for (const view of PREVIEW_VIEWS) {
+      const file = names.find((n) => view.test(n))
+      const s = file && (await stat(join(out, dir, file)).catch(() => null))
+      if (s) return { path: rel('out', dir, file), mtime: s.mtimeMs }
     }
   }
   return undefined
@@ -224,7 +232,7 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
   ]
   const seen = new Set<string>()
   let preview: { path: string; mtime: number } | undefined
-  // Custom Render Studio thumbnails (preview.png) take priority over auto-rendered iso views
+  // Custom Render Studio thumbnails (preview.png) take priority over the engine's renders
   for (const dir of renders) {
     if (!dir.endsWith('_3d') && !dir.endsWith('_ctx')) continue
     const s = await stat(join(out, dir, 'preview.png')).catch(() => null)
@@ -235,7 +243,7 @@ async function summary(repo: string, name: string): Promise<BuildSummary> {
     for (const stem of previewCandidates) {
       if (!stem || seen.has(stem)) continue
       seen.add(stem)
-      preview = await findIsoRender(out, rel, renders, stem)
+      preview = await findVersionRender(out, rel, renders, stem)
       if (preview) break
     }
   }
