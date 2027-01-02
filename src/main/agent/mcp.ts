@@ -3,9 +3,10 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { MCP_PORT, VERSION_PATH, type Settings } from '@shared/api'
 import { assertRoundHeading, resolveReviewVariants } from '../services/review-service'
-import { defineTool, text, type McpDeps, type StudioTool } from './studio-tool'
+import { defineTool, text, type McpDeps, type StudioTool, type ToolCaller } from './studio-tool'
 import { briefTools } from './tools/brief'
 import { locationTools } from './tools/location'
+import { orchestrationTools } from './tools/orchestration'
 import { questionTools } from './tools/questions'
 import { refTools } from './tools/refs'
 import { variantTools } from './tools/variants'
@@ -112,7 +113,8 @@ export const STUDIO_TOOLS: readonly StudioTool[] = [
   ...refTools,
   ...briefTools,
   ...locationTools,
-  ...variantTools
+  ...variantTools,
+  ...orchestrationTools
 ]
 
 /** The tools an agent is offered: none of a feature that is off in Settings → Experimental. */
@@ -123,7 +125,10 @@ const instructions = (s: Settings): string =>
   'Builder Studio is the desktop app where the user designs Minecraft builds (Python drawings exported as ' +
   'schematics, checked by render sheets). Call guide first: it gives the workspace (use it as your cwd), the ' +
   'Python command and the build workflow. Then use show and sheet to put results in front of the user, status to ' +
-  'see what they have open, and request_review to get their pick and notes on versions. When the user asks for ' +
+  'see what they have open, and request_review to get their pick and notes on versions. Use orchestrator_capabilities ' +
+  'to inspect available AI providers, models, and reasoning efforts, launch_thread or create_threads to open new threads ' +
+  'with any available model and effort, delegate_task to run focused child agents, and list_threads/read_thread/send_to_thread/' +
+  'wait_for_thread/configure_thread/interrupt_thread/rename_thread to coordinate threads. When the user asks for ' +
   (s.experimental.variants
     ? 'it, use the refs, brief, location and variants tools to manage the reference board, write the brief, place the ' +
       'build in a world and draft several directions at once.'
@@ -149,7 +154,8 @@ function tools(
   McpServerClass: typeof McpServer,
   d: McpDeps,
   guide: () => string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  caller?: () => ToolCaller
 ): McpServer {
   const settings = d.build.settings()
   const s = new McpServerClass(
@@ -189,7 +195,7 @@ function tools(
       const combined =
         signal && extra.signal ? AbortSignal.any([signal, extra.signal]) : (signal ?? extra.signal)
       try {
-        return await t.run(d, (args ?? {}) as Record<string, unknown>, combined)
+        return await t.run(d, (args ?? {}) as Record<string, unknown>, combined, caller?.())
       } finally {
         clearInterval(ping)
       }
@@ -198,19 +204,23 @@ function tools(
   return s
 }
 
-// Only an embedded ACP client has a chat to receive its questions. Other MCP clients
+// Only an embedded ACP client has a chat to receive its questions and caller context. Other MCP clients
 // (including other sessions on the same build) must not be routed to that chat.
-const questionSessions = new Map<string, NonNullable<McpDeps['questions']>>()
+const chatSessions = new Map<
+  string,
+  { questions: NonNullable<McpDeps['questions']>; caller?: () => ToolCaller }
+>()
 const sessionHeader = 'x-studio-chat'
 export function bindChat(
   key: string,
-  ask: NonNullable<McpDeps['questions']>
+  ask: NonNullable<McpDeps['questions']>,
+  caller?: () => ToolCaller
 ): { name: string; value: string } {
-  questionSessions.set(key, ask)
+  chatSessions.set(key, { questions: ask, caller })
   return { name: sessionHeader, value: key }
 }
 export function unbindChat(key: string): void {
-  questionSessions.delete(key)
+  chatSessions.delete(key)
 }
 
 export function startMcp(d: McpDeps, guide: () => string, port = MCP_PORT): Server {
@@ -230,8 +240,14 @@ export function startMcp(d: McpDeps, guide: () => string, port = MCP_PORT): Serv
       .then(([{ McpServer }, { StreamableHTTPServerTransport }]) => {
         const ac = new AbortController()
         const key = req.headers[sessionHeader]
-        const questions = typeof key === 'string' ? questionSessions.get(key) : undefined
-        const server = tools(McpServer, questions ? { ...d, questions } : d, guide, ac.signal)
+        const session = typeof key === 'string' ? chatSessions.get(key) : undefined
+        const server = tools(
+          McpServer,
+          session ? { ...d, questions: session.questions } : d,
+          guide,
+          ac.signal,
+          session?.caller
+        )
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
         res.on('close', () => {
           if (!res.writableEnded) ac.abort()

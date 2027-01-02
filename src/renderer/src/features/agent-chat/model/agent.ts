@@ -66,6 +66,7 @@ export type Thread = {
   steers?: UserItem[] // sent into the running turn, not read yet
   asks: PermissionAsk[]
   suggestion: string | null
+  pick?: Partial<ModelPick> // per-thread model/effort/speed set by orchestration or user
   state: AgentState
   mode: AgentMode
 }
@@ -113,6 +114,15 @@ export function setPick(provider: Provider, pick: Partial<ModelPick>): void {
     picks: { ...s.picks, [provider]: { ...s.picks[provider], ...pick } }
   }))
 }
+export function setThreadPick(
+  id: string,
+  pick: Partial<ModelPick> | undefined,
+  replace = false
+): void {
+  patch(id, (t) => ({
+    pick: pick === undefined ? undefined : replace ? { ...pick } : { ...t.pick, ...pick }
+  }))
+}
 export function toggleFavorite(key: string): void {
   useAgentPrefs.setState(({ favorites }) => ({
     favorites: favorites.includes(key) ? favorites.filter((k) => k !== key) : [...favorites, key]
@@ -157,11 +167,15 @@ export function resolveAgentPrefs(
 export const effortLabel = (effort: Effort): string =>
   effort === 'xhigh' ? 'Extra high' : effort[0].toUpperCase() + effort.slice(1)
 
-export async function requestAgentPrefs(provider: Provider): Promise<ModelPick> {
+export async function requestAgentPrefs(
+  provider: Provider,
+  override?: Partial<ModelPick>
+): Promise<ModelPick> {
   const models = await queryClient.ensureQueryData(agentModelsQuery(provider))
+  const base = useAgentPrefs.getState().picks[provider]
   const { model, effort, speed } = resolveAgentPrefs(
     provider,
-    useAgentPrefs.getState().picks[provider],
+    override ? { ...base, ...override } : base,
     models
   )
   if (!model) throw new Error('No models are available. Check your provider in Settings.')
@@ -207,6 +221,8 @@ export const pristine = (t: Thread | undefined): boolean =>
   !t.sending &&
   !sessionRef(t) &&
   !t.items.length &&
+  !t.title &&
+  !t.pick &&
   t.state.status === 'off'
 
 // the stand-in while no thread is active, cached so selectors that return it stay stable
@@ -306,6 +322,7 @@ function reprovide(t: Thread, provider: Provider): void {
     state: { ...offState(provider), build: t.build },
     mode: CAPABILITIES[provider].modes.includes(t.mode) ? t.mode : 'default',
     suggestion: null,
+    pick: undefined,
     // picked back before a message was sent: the session goes on as if nothing happened
     ...(from?.provider === provider
       ? { session: from.id, from: undefined }
@@ -330,15 +347,25 @@ const interruptedThreads = new Map<string, number>() // when Stop was pressed
 // threads stopped before their message was accepted: it returns to the composer without an error
 const stoppedSends = new Set<string>()
 
+function statePick(state: AgentState): Partial<ModelPick> | undefined {
+  if (state.model === null && state.effort === null && state.speed === null) return undefined
+  return {
+    ...(state.model !== null ? { model: state.model } : {}),
+    effort: state.effort,
+    speed: state.speed
+  }
+}
+
 function receiveState(id: string, state: AgentState): void {
   const t = useAgent.getState().threads[id]
-  // main dropping what the thread had on its earlier provider
-  if (t && t.state.provider !== state.provider) return
+  // main dropping what the thread had on its earlier provider (offState has build: null)
+  if (t && t.state.provider !== state.provider && !state.build) return
   if (state.sessionId && state.build && (!t || state.build === t.build))
     associate(t ?? { id, build: state.build, state, session: null }, state.sessionId)
   if (!t) {
     if (state.build) {
       const now = Date.now()
+      const pick = statePick(state)
       useAgent.setState((s) => ({
         threads: {
           ...s.threads,
@@ -347,6 +374,7 @@ function receiveState(id: string, state: AgentState): void {
             session: state.sessionId,
             state,
             mode: state.mode,
+            ...(pick ? { pick } : {}),
             ...(busy(state) ? { runStartedAt: now } : {}),
             ...(state.error ? { runStartedAt: now, runEndedAt: now, lastOutcome: 'failed' } : {})
           }
@@ -356,6 +384,7 @@ function receiveState(id: string, state: AgentState): void {
     return
   }
   patch(id, (cur) => {
+    const providerSwitched = cur.state.provider !== state.provider && !!state.build
     const wasBusy = busy(cur.state)
     const isBusy = busy(state)
     const now = Date.now()
@@ -378,15 +407,32 @@ function receiveState(id: string, state: AgentState): void {
         lastOutcome: 'failed'
       }
     }
+    const nextPick = statePick(state)
+    const pickChanged =
+      providerSwitched ||
+      (nextPick !== undefined &&
+        (cur.pick !== undefined ||
+          state.status === 'off' ||
+          (state.model !== null &&
+            (state.model !== cur.state.model ||
+              state.effort !== cur.state.effort ||
+              state.speed !== cur.state.speed))))
+    const prevRef = providerSwitched ? sessionRef(cur) : null
     return {
       state,
       ...lifecycle,
       ...(wasBusy && !isBusy ? { compacting: false } : {}),
       ...(isBusy ? { suggestion: null } : {}),
-      ...(state.status !== 'off' ? { mode: state.mode } : {}),
-      ...(state.build === cur.build && state.sessionId
-        ? { session: state.sessionId, from: undefined }
-        : {})
+      ...(state.status !== 'off' || providerSwitched ? { mode: state.mode } : {}),
+      ...(pickChanged ? { pick: nextPick } : {}),
+      ...(providerSwitched
+        ? {
+            session: state.sessionId,
+            from: prevRef?.provider === state.provider ? undefined : (prevRef ?? undefined)
+          }
+        : state.build === cur.build && state.sessionId
+          ? { session: state.sessionId, from: undefined }
+          : {})
     }
   })
   const now = useAgent.getState().threads[id]
@@ -647,7 +693,7 @@ export async function send(
       items: appendTranscriptItem(note ? appendTranscriptItem(t.items, note) : t.items, item)
     }))
   } else patch(active, () => ({ suggestion: null, compacting: true }))
-  return requestAgentPrefs(provider)
+  return requestAgentPrefs(provider, t.pick)
     .then((pick) => {
       if (!useAgent.getState().threads[active]) throw Error('The conversation was closed.')
       return studio.agent.send(active, {

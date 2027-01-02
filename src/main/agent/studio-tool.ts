@@ -13,7 +13,10 @@ import type {
 import type { ReviewService } from '../services/review-service'
 import type { World } from '../workspace/site'
 import type { WorldWorkerPool } from '../world/world-worker-pool'
+import type { OrchestratorService } from './orchestrator'
 import type { VariantService } from './variants'
+
+export type ToolCaller = AgentState & { threadId?: string }
 
 export interface McpDeps {
   questions?(questions: AgentQuestion[], signal?: AbortSignal): Promise<Record<string, string[]>>
@@ -27,6 +30,7 @@ export interface McpDeps {
     signal?: AbortSignal
   ): Promise<SavedRound | null>
   logRound(build: string, markdown: string): Promise<void>
+  orchestrator?: OrchestratorService
   build: BuildDeps
 }
 
@@ -68,7 +72,7 @@ export interface StudioTool {
     d: McpDeps,
     args: Record<string, unknown>,
     signal?: AbortSignal,
-    caller?: AgentState
+    caller?: ToolCaller
   ): Promise<Result>
 }
 
@@ -82,7 +86,7 @@ export function defineTool<S extends z.ZodRawShape>(def: {
     d: McpDeps,
     args: z.infer<z.ZodObject<S>>,
     signal?: AbortSignal,
-    caller?: AgentState
+    caller?: ToolCaller
   ): Promise<Result>
 }): StudioTool {
   return def as unknown as StudioTool

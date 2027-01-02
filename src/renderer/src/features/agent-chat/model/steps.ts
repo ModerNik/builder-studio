@@ -19,6 +19,9 @@ export type StepKind =
   | 'mcp'
   | 'other'
 
+const ORCHESTRATION_TOOL =
+  /^(?:mcp__studio__)?(orchestrator_capabilities|launch_thread|create_threads|delegate_task|task_status|task_cancel|list_threads|read_thread|send_to_thread|wait_for_thread|configure_thread|interrupt_thread|rename_thread)$/
+
 const KINDS: [RegExp, StepKind][] = [
   [/^(Bash|PowerShell|shell)$/, 'command'],
   [/^(Edit|MultiEdit|Write|NotebookEdit|file changes)$/, 'edit'],
@@ -30,6 +33,7 @@ const KINDS: [RegExp, StepKind][] = [
   [/^ExitPlanMode$/, 'plan'],
   [/^(AskUserQuestion|request_user_input|(?:mcp__studio__)?ask_questions)$/, 'question'],
   [/^(Agent|Task|collabAgentToolCall)$/, 'agent'],
+  [ORCHESTRATION_TOOL, 'agent'],
   [/^mcp__/, 'mcp']
 ]
 
@@ -141,8 +145,54 @@ export function toolLabel({ name, input }: ToolCall): { text: string; isCode?: b
       return { text: 'Proposed a plan' }
     case 'question':
       return { text: 'Asked you' }
-    case 'agent':
+    case 'agent': {
+      const orch = ORCHESTRATION_TOOL.exec(name)?.[1]
+      if (orch) {
+        switch (orch) {
+          case 'orchestrator_capabilities':
+            return {
+              text: s('search') ? `Searched models: ${s('search')}` : 'Checked available models'
+            }
+          case 'launch_thread': {
+            const label = s('title') || s('build') || s('model')
+            return { text: label ? `Launched thread: ${label}` : 'Launched thread' }
+          }
+          case 'create_threads': {
+            const n = Array.isArray(input.threads) ? input.threads.length : 0
+            return { text: n > 0 ? `Created ${count(n, 'thread')}` : 'Created threads' }
+          }
+          case 'delegate_task': {
+            const label = s('title') || s('task')
+            return { text: label ? `Delegated task: ${label}` : 'Delegated task' }
+          }
+          case 'task_status':
+            return { text: 'Checked delegated task' }
+          case 'task_cancel':
+            return { text: 'Canceled delegated task' }
+          case 'list_threads':
+            return { text: s('build') ? `Listed threads in ${s('build')}` : 'Listed threads' }
+          case 'read_thread':
+            return { text: 'Read thread' }
+          case 'send_to_thread':
+            return { text: 'Sent message to thread' }
+          case 'wait_for_thread':
+            return { text: 'Waited for thread' }
+          case 'configure_thread': {
+            const updating =
+              input.provider !== undefined ||
+              input.model !== undefined ||
+              input.effort !== undefined ||
+              input.speed !== undefined
+            return { text: updating ? 'Configured thread' : 'Checked thread configuration' }
+          }
+          case 'interrupt_thread':
+            return { text: 'Interrupted thread' }
+          case 'rename_thread':
+            return { text: s('title') ? `Renamed thread: ${s('title')}` : 'Renamed thread' }
+        }
+      }
       return { text: s('description') || s('prompt') || 'Subagent' }
+    }
     case 'mcp':
       return { text: mcpParts(name).join(': ') }
     default: {

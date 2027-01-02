@@ -39,6 +39,7 @@ import {
   send,
   setMode,
   setPick,
+  setThreadPick,
   switchProvider,
   toggleFavorite,
   unstarted,
@@ -132,6 +133,7 @@ export function AgentComposer({
   const live = useThread((t) => t.state.status !== 'off')
   const suggestion = useThread((t) => (t.asks.length ? null : t.suggestion))
   const capabilities = useThread((t) => t.state.capabilities)
+  const threadPick = useThread((t) => t.pick)
   const picks = useAgentPrefs((s) => s.picks)
   const favorites = useAgentPrefs((s) => s.favorites)
   const primary = useAgent((s) => s.primary.provider)
@@ -139,7 +141,11 @@ export function AgentComposer({
   const providers = useProviderModels(modelOpen)
   const saveSettings = useSaveSettings()
   const models = useAgentModels(provider)
-  const resolved = resolveAgentPrefs(provider, picks[provider], models.data)
+  const resolved = resolveAgentPrefs(
+    provider,
+    threadPick ? { ...picks[provider], ...threadPick } : picks[provider],
+    models.data
+  )
   const board = useRefs(build)
   // what the board has now, so a ref deleted or re-noted there goes as it is
   const refs = (board.data ?? []).filter((r) => refIds.includes(r.id))
@@ -177,12 +183,16 @@ export function AgentComposer({
       return
     }
     setPick(to, p)
+    setThreadPick(id, p, to !== provider)
     // new threads and the setup checks follow the provider used last
     if (to !== primary) saveSettings.mutate({ provider: to })
     if (!live || to !== provider) return
+    const nextThreadPick = useAgent.getState().threads[id]?.pick
     const { model, effort, speed } = resolveAgentPrefs(
       to,
-      useAgentPrefs.getState().picks[to],
+      nextThreadPick
+        ? { ...useAgentPrefs.getState().picks[to], ...nextThreadPick }
+        : useAgentPrefs.getState().picks[to],
       models.data
     )
     if (model) configureModel(id, { model, effort, speed })

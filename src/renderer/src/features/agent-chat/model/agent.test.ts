@@ -1029,3 +1029,69 @@ it('keeps a draft written outside the chat with the conversation when a moved ch
   expect(await openRow(rows()[0], 'castle')).toBe(true)
   expect(d.getDraft(active().id)?.refIds).toEqual(['ref-1'])
 })
+
+it('preserves per-thread model/effort picks and accepts main-driven provider switches on orchestrated threads', async () => {
+  const { useAgent, follow, activate, send, setPick } = await import('./agent')
+  await Promise.resolve()
+  follow('tower')
+  setPick('claude', { model: 'sonnet', effort: 'low' })
+  setPick('codex', { model: 'fixture-codex', effort: 'low', speed: null })
+
+  // Main launches an idle thread configured with codex + custom effort/speed
+  const launchedId = 'orch-thread-1'
+  state.onState({
+    thread: launchedId,
+    data: {
+      ...OFF,
+      provider: 'codex',
+      capabilities: CAPABILITIES.codex,
+      build: 'tower',
+      status: 'off',
+      model: 'fixture-codex',
+      effort: 'xhigh',
+      speed: 'priority',
+      mode: 'auto'
+    }
+  })
+  state.onMsg({ thread: launchedId, data: { type: 'title', id: launchedId, text: 'Tree stump' } })
+
+  // Switching builds must not drop the orchestrated idle thread because it has a title & pick
+  follow('castle')
+  expect(useAgent.getState().threads[launchedId]).toMatchObject({
+    title: 'Tree stump',
+    pick: { model: 'fixture-codex', effort: 'xhigh', speed: 'priority' }
+  })
+
+  // Replying in the orchestrated thread keeps its model/effort/speed instead of global picks
+  follow('tower')
+  activate(launchedId)
+  await send('Start building')
+  expect(state.api.send).toHaveBeenLastCalledWith(
+    launchedId,
+    expect.objectContaining({
+      provider: 'codex',
+      model: 'fixture-codex',
+      effort: 'xhigh',
+      speed: 'priority'
+    })
+  )
+
+  // Main-driven provider switch (build non-null) updates provider & pick cleanly
+  state.onState({
+    thread: launchedId,
+    data: {
+      ...OFF,
+      provider: 'claude',
+      capabilities: CAPABILITIES.claude,
+      build: 'tower',
+      status: 'off',
+      model: 'opus',
+      effort: 'max',
+      speed: null
+    }
+  })
+  expect(useAgent.getState().threads[launchedId]).toMatchObject({
+    state: { provider: 'claude', model: 'opus', effort: 'max' },
+    pick: { model: 'opus', effort: 'max', speed: null }
+  })
+})

@@ -157,6 +157,7 @@ export interface AgentDeps {
   projectSettings?(build: string): Settings
   addRule(build: string, rule: string): void
   tools: McpDeps
+  threadId?: string
   /** more: the session goes straight on with another turn. turn: none when Claude started the ended one by itself. */
   checkpoint?(session: string, turn: string | undefined, more?: boolean): void | Promise<void>
 }
@@ -459,7 +460,10 @@ export class AgentService {
           t.description,
           t.shape,
           (args) =>
-            t.run(deps, args as Record<string, unknown>, this.reviewAbort.signal, this.state),
+            t.run(deps, args as Record<string, unknown>, this.reviewAbort.signal, {
+              ...this.state,
+              ...(this.d.threadId ? { threadId: this.d.threadId } : {})
+            }),
           { alwaysLoad: true }
         )
       )

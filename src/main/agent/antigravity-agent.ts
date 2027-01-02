@@ -206,27 +206,40 @@ export class AntigravityAgent {
       if (this.rpc !== rpc) throw new Error('Antigravity session closed.')
       this.chatKey = randomUUID()
       headers.push(
-        bindChat(this.chatKey, async (questions, signal) => {
-          if (this.rpc !== rpc || this.state.status !== 'running')
-            throw new Error('No active turn.')
-          const turn = this.abort.signal
-          const replies = await this.asks.quiz(
-            build,
-            questions,
-            signal ? AbortSignal.any([signal, turn]) : turn
-          )
-          // ACP tool titles and raw output are optional. Keep the actual answers in our local history.
-          const id = randomUUID()
-          this.textId = randomUUID()
-          this.emit({ type: 'tool', id, name: 'ask_questions', input: { questions }, parent: null })
-          this.emit({
-            type: 'tool-result',
-            id,
-            error: false,
-            text: JSON.stringify(questionResult(questions, replies))
+        bindChat(
+          this.chatKey,
+          async (questions, signal) => {
+            if (this.rpc !== rpc || this.state.status !== 'running')
+              throw new Error('No active turn.')
+            const turn = this.abort.signal
+            const replies = await this.asks.quiz(
+              build,
+              questions,
+              signal ? AbortSignal.any([signal, turn]) : turn
+            )
+            // ACP tool titles and raw output are optional. Keep the actual answers in our local history.
+            const id = randomUUID()
+            this.textId = randomUUID()
+            this.emit({
+              type: 'tool',
+              id,
+              name: 'ask_questions',
+              input: { questions },
+              parent: null
+            })
+            this.emit({
+              type: 'tool-result',
+              id,
+              error: false,
+              text: JSON.stringify(questionResult(questions, replies))
+            })
+            return replies
+          },
+          () => ({
+            ...this.state,
+            ...(this.d.threadId ? { threadId: this.d.threadId } : {})
           })
-          return replies
-        })
+        )
       )
     }
     return rpc.request(sessionId ? 'session/resume' : 'session/new', {
