@@ -8,9 +8,9 @@ import {
   Drone,
   MoreHorizontal,
   Pyramid,
-  Rocket
+  Rocket,
+  Share2
 } from 'lucide-react'
-import { BetaBadge } from '@/shared/ui/primitives/badge'
 import { Button } from '@/shared/ui/primitives/button'
 import { IconButton } from '@/shared/ui/primitives/icon-button'
 import { Shortcut } from '@/shared/ui/primitives/kbd'
@@ -300,6 +300,14 @@ export function WorkspaceToolbar({
             <span className={fold}>Render</span>
           </Button>
         </Tip>
+        {onPublish && (
+          <Tip side="bottom" label="Publish build">
+            <Button size="sm" variant="outline" disabled={!version} onClick={onPublish}>
+              <Share2 aria-hidden="true" />
+              <span className={fold}>Publish</span>
+            </Button>
+          </Tip>
+        )}
         <Button size="sm" variant="primary" asChild>
           <Link
             to="/build/$name/ship"
@@ -322,14 +330,6 @@ export function WorkspaceToolbar({
               if (onMenuCloseFocus()) event.preventDefault()
             }}
           >
-            {onPublish && (
-              <>
-                <DropdownMenuItem disabled={!version} onSelect={onPublish}>
-                  Publish <BetaBadge className="ms-auto" />
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-              </>
-            )}
             <DropdownMenuItem disabled={!canDraft} onSelect={onDraft}>
               Generate draft
               {draftKeys && (

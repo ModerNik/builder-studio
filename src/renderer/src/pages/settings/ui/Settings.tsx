@@ -12,7 +12,6 @@ import {
   TestTubes,
   Wrench
 } from 'lucide-react'
-import { BetaBadge } from '@/shared/ui/primitives/badge'
 import { LoadingText } from '@/shared/ui/primitives/spinner'
 import { PageHeader } from '@/shared/ui/layout/PageHeader'
 import { SideNavLayout } from '@/shared/ui/layout/SideNavLayout'
@@ -159,7 +158,6 @@ export function SettingsPage(): ReactElement {
           <PageHeader
             title={SECTION[section].label}
             description={SECTION[section].lead}
-            meta={section === 'account' && <BetaBadge />}
             actions={
               section !== 'account' && (
                 <span className="text-sm text-fg-secondary">

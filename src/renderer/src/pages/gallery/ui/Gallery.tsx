@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Download, FolderOpen, LayoutGrid, List, MoreHorizontal, Plus, Search } from 'lucide-react'
-import { BetaBadge } from '@/shared/ui/primitives/badge'
 import { Button } from '@/shared/ui/primitives/button'
 import { Chip } from '@/shared/ui/primitives/chip'
 import {
@@ -462,7 +461,7 @@ function Card({
       {b.published && <Item onSelect={() => window.open(b.published)}>View on site</Item>}
       {publishOffered && (
         <Item disabled={!b.versions.length} onSelect={() => openPublish(b.name)}>
-          Publish <BetaBadge className="ms-auto" />
+          Publish
         </Item>
       )}
       <Item disabled={busy} onSelect={onRename}>
