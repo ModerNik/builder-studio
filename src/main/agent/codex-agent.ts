@@ -723,7 +723,7 @@ export class CodexAgent {
       },
       input,
       signal,
-      this.state
+      { ...this.state, ...(this.d.threadId ? { threadId: this.d.threadId } : {}) }
     )
   }
 

@@ -100,8 +100,8 @@ Once finished, **Show in folder** opens the exported file in your file manager.
 
 ## Publish
 
-**Publish** (beta) shares a build on the Builder Studio site, with pictures, a description and the
-schematic. It is in the Workspace **⋯** menu, in a build card's menu, and on the Export screen after an
+**Publish** shares a build on the Builder Studio site, with pictures, a description and the
+schematic. It is in the Workspace toolbar, in a build card's menu, and on the Export screen after an
 export. It shows once the site takes builds, and needs a free account: the app opens your browser to sign
 in.
 

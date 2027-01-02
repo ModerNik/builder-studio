@@ -5,7 +5,12 @@ import icon from '../../resources/icon.png?asset'
 import { type Settings, type AppState, type JobUpdate, UI_SCALES } from '@shared/api'
 import { PythonBridge } from './engine/bridge'
 import { JobService } from './engine/jobs'
-import { createBuildDeltaEvent, draftMinecraftVersion, ProjectService } from './workspace/projects'
+import {
+  createBuildDeltaEvent,
+  draftMinecraftVersion,
+  listBuilds,
+  ProjectService
+} from './workspace/projects'
 import { disposeWorldPool, getWorldPool, handleProtocols, registerSchemes } from './app/protocols'
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { ReviewQueue } from './workspace/review'
@@ -24,6 +29,7 @@ import { loadDevEnv } from './app/dev-env'
 import { startMcp, type McpDeps } from './agent/mcp'
 import { batchDeltas } from './agent/delta-batch'
 import { agentResources } from './agent/agent-resources'
+import { OrchestratorService } from './agent/orchestrator'
 import { VariantService } from './agent/variants'
 import { startUpdater } from './app/updater'
 import { ProviderAgent } from './agent/provider-agent'
@@ -199,6 +205,9 @@ const toolDeps: McpDeps = {
     workspaceReady()
     await reviewService.logRound({ build, markdown })
   },
+  get orchestrator() {
+    return orchestrator
+  },
   build: {
     settings: () => resolved(),
     ready: async (feature, settings) => {
@@ -242,6 +251,7 @@ const agent = new ProviderAgent(
   {
     ...agentDeps,
     emit: (channel, payload) => {
+      orchestrator.observe(channel, payload as { thread: string | null; data: unknown })
       streamed(channel, payload)
       const { thread, data } = payload as { thread: string | null; data: unknown }
       if (channel === 'agent:state' && thread === null) {
@@ -249,7 +259,10 @@ const agent = new ProviderAgent(
         const next = JSON.stringify([state.auth, state.error])
         const before = authStates.get(state.provider) ?? JSON.stringify([null, null])
         authStates.set(state.provider, next)
-        if (before !== next) availability.invalidateAi()
+        if (before !== next) {
+          availability.invalidateAi()
+          orchestrator.invalidateCache()
+        }
       }
     }
   },
@@ -258,6 +271,22 @@ const agent = new ProviderAgent(
   (origin) =>
     new TokenStore(join(app.getPath('userData'), 'opencode-password.bin'), safeStorage, origin)
 )
+const orchestrator = new OrchestratorService({
+  settings: () => resolved(),
+  ready: async (feature, settings) => {
+    workspaceReady()
+    await availability.requireFor(settings, feature)
+    workspaceReady()
+  },
+  runtimeIdle: () => {
+    if (runtime.state.busy || state.preparing)
+      throw new Error('Wait for runtime installation to finish')
+  },
+  openBuild: () => state.appState?.build ?? null,
+  listBuilds: async () => (await listBuilds(resolved().workspace)).map((b) => b.name),
+  emit: (channel, payload) => streamed(channel, payload),
+  agent
+})
 const variants = new VariantService(
   (build, lane, provider, emit) => agent.lane(build, lane, provider, emit),
   () => agent.selected,
@@ -516,6 +545,7 @@ const saveSettings = (s: Settings, checked = false): Settings => {
   const now = resolved()
   if (programChanged || changed) {
     agent.reset()
+    orchestrator.invalidateCache()
     variants.park(() => true)
   } else if (providerChanged) agent.select()
   if (variantsOff) variants.park(() => true)
@@ -571,6 +601,7 @@ const ctx = {
   reviews,
   reviewService,
   agent,
+  orchestrator,
   variants,
   servicesIdle,
   workspaceReady,
