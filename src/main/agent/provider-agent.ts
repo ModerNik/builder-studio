@@ -116,25 +116,26 @@ export class ProviderAgent {
     provider: Provider,
     emit: AgentDeps['emit'],
     lane: string | null,
-    checkpoint?: AgentDeps['checkpoint']
+    checkpoint?: AgentDeps['checkpoint'],
+    threadId?: string
   ): Service {
     if (lane && !CAPABILITIES[provider].variants)
       throw new Error('The selected provider cannot isolate parallel variant edits.')
+    const deps: AgentDeps = {
+      ...this.d,
+      emit,
+      checkpoint,
+      ...(threadId ? { threadId } : {})
+    }
     if (provider === 'antigravity')
-      return new AntigravityAgent({ ...this.d, emit, checkpoint }, join(this.home, 'antigravity'))
+      return new AntigravityAgent(deps, join(this.home, 'antigravity'))
     if (provider === 'opencode')
-      return new OpenCodeAgent(
-        { ...this.d, emit, checkpoint },
-        join(this.home, 'opencode'),
-        this.opencode
-      )
+      return new OpenCodeAgent(deps, join(this.home, 'opencode'), this.opencode)
     return provider === 'claude'
-      ? new AgentService({ ...this.d, emit, checkpoint }, lane)
+      ? new AgentService(deps, lane)
       : new CodexAgent(
           {
-            ...this.d,
-            emit,
-            checkpoint,
+            ...deps,
             home: join(this.home, provider),
             openAuth: this.openAuth
           },
@@ -181,7 +182,8 @@ export class ProviderAgent {
             if (more && service.state.build && !this.checkpoints.capturing(thread))
               await this.capture(thread, service.state.build)
           }
-        : undefined
+        : undefined,
+      thread ?? undefined
     )
     return service
   }

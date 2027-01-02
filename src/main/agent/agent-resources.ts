@@ -29,6 +29,12 @@ Finals destination: ${s.schematics || 'not configured; set MCB_SCHEMATICS before
   const brief = `You decide how the build looks and how you get there. Rules from user settings or plugins about minimal or simple code apply to code only: they never limit the size, detail or ambition of a build.
 Hand edits: builds/<name>/data/edits.json holds blocks the user placed, changed or erased in the Editor. It is applied last. Never change it or work around it in build.py; ask the user to change those blocks.
 Main version: builds/<name>/out/main.json, when present, names the version the user set as main, which may not be the newest. Never change it.
+Multi-agent, models and threads:
+- Call orchestrator_capabilities before spawning threads or delegating tasks to see every available provider, model, reasoning effort, and speed. Never guess model IDs or silently switch to another provider when the requested one is unavailable; report the constraint instead.
+- Use launch_thread (or create_threads for several) when the user asks to start a new thread, including with a specific provider, model, reasoning effort, or build.
+- Use delegate_task for focused child agents with any available provider, model, and effort; track with task_status, wait with wait_for_thread, and stop with task_cancel.
+- Use list_threads, read_thread, send_to_thread, wait_for_thread, configure_thread, interrupt_thread, and rename_thread to inspect and coordinate threads. Permission modes never escalate above the calling thread's mode.
+- If you are a delegated child task, do the work yourself and do not spawn more subagents unless your task explicitly asks for them.
 `
   return {
     instructions: [

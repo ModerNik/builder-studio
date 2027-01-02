@@ -126,4 +126,27 @@ describe('steps', () => {
     expect(shownRenders(tool('show_sheet', { paths }, { result: undefined }))).toEqual([])
     expect(shownRenders(tool('mcp__docs__datasheet', { paths }))).toEqual([])
   })
+  it('labels and summarizes multi-agent orchestration tools across bare and MCP names', () => {
+    const label = (name: string, input: Record<string, unknown> = {}): string =>
+      toolRowLabel({ name, input }, 'done').text
+    expect(label('orchestrator_capabilities')).toBe('Checked available models')
+    expect(label('orchestrator_capabilities', { search: 'opus' })).toBe('Searched models: opus')
+    expect(
+      label('mcp__studio__launch_thread', { title: 'Tree stump city', model: 'gpt-5.4' })
+    ).toBe('Launched thread: Tree stump city')
+    expect(label('delegate_task', { title: 'Roof critic', provider: 'codex' })).toBe(
+      'Delegated task: Roof critic'
+    )
+    expect(label('mcp__studio__configure_thread')).toBe('Checked thread configuration')
+    expect(label('mcp__studio__configure_thread', { provider: 'claude', model: 'opus' })).toBe(
+      'Configured thread'
+    )
+    expect(label('send_to_thread', { delivery: 'steer' })).toBe('Sent message to thread')
+    expect(
+      stepsSummary([
+        tool('mcp__studio__launch_thread', { title: 'A' }),
+        tool('delegate_task', { task: 'B' })
+      ])
+    ).toBe('Used 2 tools')
+  })
 })

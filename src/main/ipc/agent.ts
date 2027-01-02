@@ -23,11 +23,12 @@ import type { IpcContext } from '../index'
 import { none, type Handle } from './guard'
 
 export function registerAgent(ctx: IpcContext, handle: Handle): void {
-  const { agent, variants, availability, idle } = ctx
+  const { agent, orchestrator, variants, availability, idle } = ctx
   const thread = z.uuid()
   handle('agent:send', ThreadSendSchema, (a) => agent.send(a.thread, a.send))
   handle('agent:diagnose', none, async () => {
     availability.invalidateAi()
+    orchestrator.invalidateCache()
     return agent.diagnose()
   })
   handle(
@@ -37,6 +38,7 @@ export function registerAgent(ctx: IpcContext, handle: Handle): void {
       await installProvider(tool)
       resetClaudeDetection()
       availability.invalidateAi()
+      orchestrator.invalidateCache()
     }
   )
   handle('agent:login', none, async () => {
@@ -44,12 +46,14 @@ export function registerAgent(ctx: IpcContext, handle: Handle): void {
       await agent.login()
     } finally {
       availability.invalidateAi()
+      orchestrator.invalidateCache()
     }
   })
   handle('agent:cancelLogin', none, () => agent.cancelLogin())
   handle('agent:setOpencodePassword', z.string().max(4096), (password) => {
     agent.setOpencodePassword(password)
     availability.invalidateAi()
+    orchestrator.invalidateCache()
   })
   handle('agent:hasOpencodePassword', none, () => agent.hasOpencodePassword())
   handle('agent:interrupt', thread, (t) => agent.interrupt(t))
