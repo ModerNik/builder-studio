@@ -4,8 +4,10 @@
 
 ## Gallery
 
-The home screen lists every build in the workspace with its full isometric preview (from the newest
-shipped build, full build, or latest draft), sorted by the most recent change.
+The home screen lists every build in the workspace with a preview of its main version, newest shipped
+build or latest draft, sorted by the most recent change. The preview is an isometric render, or the
+best other view when there is none. To choose your own, use **Set as Gallery thumbnail** in Render
+Studio.
 
 - **New build** creates the engine's starter scaffold in `builds/<slug>/` and opens it. Project
   names can use spaces, numbers, Unicode and printable symbols up to 100 characters; Builder Studio
